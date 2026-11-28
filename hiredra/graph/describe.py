@@ -20,7 +20,10 @@ How (the LLM reads, code decides -- CLAUDE.md rule 3):
   none, the skill is marked ``declined`` and stays embedded by its bare name;
 - budget (decision D6): at most ``describe.max_requests_per_day`` requests a day, and never into the last
   ``describe.reserve`` of the shared flash-lite meter, which extraction needs. Paced under 15 requests a minute;
-  passing failures are retried until they clear.
+  passing failures are retried until they clear;
+- when Gemini's day is done (that budget, or Google's quota), the same run goes on with extraction's fallback model
+  (NVIDIA's, ``fallback`` in ``config/extraction.yml``) on its own meter -- automatic, as for extraction (owner,
+  2026-11-28: "if gemini is done go for nvidia").
 
 Generated descriptions are stored, not yet embedded: ``embedding.description_sources`` decides that.
 """
@@ -38,20 +41,24 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from tenacity import Retrying, retry_if_exception, stop_never
 
 from hiredra.graph.descriptions import load_descriptions
 from hiredra.graph.merge import normalized_key
 from hiredra.lock import LockHeld, RunLock
+from hiredra.nvidia import NvidiaChain
 from hiredra.quota import DailyBudgetReached, DailyQuotaExceeded, DailyUsage, classify_failure, jittered_wait
 from hiredra.vocab import is_acronym
 
 MODEL_NAME = "gemini-3.5-flash-lite"  # the flash-lite meter extraction counts on, too
-PROMPT_VERSION = "describe-3"  # describe-3: the same-skill question, and specific (not generic) wording
+#: describe-3: the same-skill question, and specific (not generic) wording. describe-4: a description in every case,
+#: also with same_as (a same_as code refuses had left the skill with none; 2026-11-28, NVIDIA's model)
+PROMPT_VERSION = "describe-4"
 BATCH = 40
 CANDIDATES = 5
 REQUESTS_PER_MINUTE = 13  # the free tier's 15, with headroom
+NVIDIA_MAX_TOKENS = 8192  # 40 descriptions of ~30 words each, as JSON: past extraction's 4,096
 MERGES_PATH = Path(__file__).resolve().parents[2] / "data" / "describe" / "merges.csv"
 
 #: freehire descriptions shown as the standard: languages, platforms, tools, practices, soft skills, compliance,
@@ -71,7 +78,7 @@ _BANNED = re.compile(
 class Described(BaseModel):
     name: str
     same_as: str | None = None  # one of the known skills shown for this name, when it is the same skill
-    description: str | None = None  # None: ambiguous, too vague, not a skill -- or same_as is given
+    description: str | None = None  # None: ambiguous, too vague, not a skill
 
 
 class DescribedBatch(BaseModel):
@@ -123,7 +130,8 @@ def build_prompt(batch: Sequence[tuple[str, Sequence[str]]], examples: dict[str,
         "'tools', 'systems', 'framework' or 'programming'. Then set same_as to that known skill, copied exactly. A "
         "related tool, a competing product, or a broader or narrower skill is NOT the same: react native is not "
         "react, aws bedrock is not aws, gcp is not aws, mysql is not sql. When unsure, leave same_as null.\n\n"
-        "Otherwise write its description, to the standard of these entries:\n"
+        "Then write its description in every case, also when you set same_as (code checks each same_as and may "
+        "not accept it), to the standard of these entries:\n"
         f"{shown}\n\n"
         "Rules for a description:\n"
         "- 1 or 2 sentences, about 100-250 characters, ending with a full stop.\n"
@@ -206,6 +214,12 @@ class DescribeStats:
     requests: int = 0
     stopped: str | None = None
 
+    def joined(self, later: DescribeStats) -> DescribeStats:
+        """This stage's counts with a later stage's (the fallback model's), which asked about the ones left."""
+        return DescribeStats(self.asked, self.described + later.described, self.declined + later.declined,
+                             self.merged + later.merged, self.refused + later.refused, later.missing,
+                             self.requests + later.requests, later.stopped)  # fmt: skip
+
 
 def queue(conn) -> list[str]:
     """Nodes with no description yet: first those used by jobs waiting to be scored, then the owner's, then the
@@ -239,6 +253,8 @@ def nearest(names: Sequence[str], vectors: dict[str, np.ndarray], k: int = CANDI
 
 class Budget:
     """Decision D6: the describe step's own daily cap, and never into the shared meter's reserve."""
+
+    count_errors = True  # Google counts some requests it rejects: every attempt is counted before it is sent
 
     def __init__(self, shared: DailyUsage, own: DailyUsage, keep: int):
         self.shared, self.own, self.keep = shared, own, keep
@@ -291,9 +307,11 @@ def describe(
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     log: Callable[[str], None] = lambda _msg: None,
+    requests_per_minute: float = REQUESTS_PER_MINUTE,
 ) -> DescribeStats:
     """Ask about ``names`` in batches; each batch's answers are written before the next request (resumable: a
-    re-run asks only what is still undescribed)."""
+    re-run asks only what is still undescribed). ``budget`` is a ``Budget`` (Gemini) or a meter that counts only the
+    requests answered (``count_errors`` false: NVIDIA's)."""
     examples = examples if examples is not None else load_descriptions()
     mine = {r["name"] for r in conn.execute("SELECT name FROM skill_vocab WHERE mine")}
     stats = DescribeStats(asked=len(names))
@@ -304,34 +322,44 @@ def describe(
         sleep=sleep,
         reraise=True,
     )
-    gap, next_at = 60.0 / REQUESTS_PER_MINUTE, None
+    gap, next_at = 60.0 / requests_per_minute, None
 
     def call(prompt: str) -> DescribedBatch:
         nonlocal next_at
         if budget is not None:
             budget.reserve(1)
-            budget.record(1)  # counted before it is sent, failed attempts too (as extraction does)
+            if budget.count_errors:
+                budget.record(1)  # counted before it is sent, failed attempts too (as extraction does)
         if next_at is not None and clock() < next_at:
             sleep(next_at - clock())
         next_at = clock() + gap
         stats.requests += 1
-        return chain.invoke(prompt)
+        answer = chain.invoke(prompt)
+        if budget is not None and not budget.count_errors:
+            budget.record(1)  # NVIDIA counts a request once it is answered
+        return answer
 
     for start in range(0, len(names), BATCH):
         batch = list(names[start : start + BATCH])
         try:
             result = retrying(call, build_prompt([(n, candidates.get(n, [])) for n in batch], examples))
+        except ValidationError as exc:  # an answer that is not the schema (a cut-off one): asked again next run
+            result = None
+            log(f"  batch {start // BATCH + 1}: unusable answer ({str(exc).splitlines()[0][:120]})")
         except Exception as exc:
             kind = classify_failure(exc)
             if kind is None:
                 raise
             if isinstance(exc, DailyBudgetReached):
                 kind = "daily_budget"  # our own cap or the kept reserve: Google's quota is untouched
-            elif kind == "daily_quota" and budget is not None and not isinstance(exc, DailyQuotaExceeded):
+            elif kind == "daily_quota" and isinstance(budget, Budget) and not isinstance(exc, DailyQuotaExceeded):
                 budget.mark_exhausted(str(exc).splitlines()[0][:200])  # Google itself said the day is spent
             stats.stopped = kind
             log(f"STOPPED ({kind}): {str(exc).splitlines()[0][:200]} -- finished batches are saved")
             break
+        if result is None:
+            stats.missing += len(batch)
+            continue
         got = {" ".join(item.name.split()).lower(): item for item in result.items}
         for name in batch:
             item = got.get(name)
@@ -429,12 +457,24 @@ def main(argv: list[str] | None = None) -> int:
             log_merges([(name, into, why)])  # at once: a stop later in the run must not lose it
             return True
 
+        common = {"fillers": ext.same_skill_fillers, "apply_merge": apply_merge, "never": load_never_merge(),
+                  "log": lambda m: print(m, flush=True)}  # fmt: skip
         with RunLock("llm", what="skill descriptions", kind="flash-lite", url=args.db):
-            stats = describe(
-                conn, names, candidates, build_chain(), fillers=ext.same_skill_fillers, apply_merge=apply_merge,
-                never=load_never_merge(), budget=Budget(shared, own, ext.describe_reserve),
-                log=lambda m: print(m, flush=True),
-            )  # fmt: skip
+            stats = describe(conn, names, candidates, build_chain(), budget=Budget(shared, own, ext.describe_reserve),
+                             **common)  # fmt: skip
+            left = [n for n in queue(conn) if n in set(names)]
+            if stats.stopped in ("daily_budget", "daily_quota") and left and ext.fallback_provider == "nvidia":
+                # Gemini's day is done: the rest go to extraction's fallback model, automatically (owner, 2026-11-28)
+                meter = DailyUsage(ext.fallback_requests_per_day, conn, ext.fallback_provider,
+                                   ext.fallback_model.split("/", 1)[-1], count_errors=ext.fallback_count_errors)  # fmt: skip
+                print(f"gemini done ({stats.stopped}); {len(left)} skill(s) go to {ext.fallback_model}: "
+                      f"{meter.summary()}", flush=True)  # fmt: skip
+                chain = NvidiaChain(ext.fallback_model, DescribedBatch, base_url=ext.fallback_base_url,
+                                    timeout=ext.fallback_timeout_seconds, max_tokens=NVIDIA_MAX_TOKENS)  # fmt: skip
+                more = describe(conn, left, nearest(left, vectors), chain, budget=meter,
+                                requests_per_minute=max(1, int(ext.fallback_requests_per_minute * ext.fallback_headroom)),
+                                **common)  # fmt: skip
+                stats = stats.joined(more)
     except LockHeld as exc:
         print(f"NOT RUN: {exc}")
         return 4
