@@ -273,3 +273,44 @@ def test_a_boards_data_centre_is_read_from_its_host():
     assert dc("acme.wd103.myworkdayjobs.com/Careers") == "wd103"
     assert dc("wd1.myworkdaysite.com/acme/site") == "wd1"  # the shared host spells it first
     assert dc("not-a-board") is None
+
+
+def test_a_bot_challenge_parks_every_workday_board_not_only_the_tenant_that_met_it():
+    # crawl 8 (2026-11-28): the edge challenged the first request to each tenant; keyed per tenant, the crawl kept
+    # asking (12,071 refusals). One challenge now parks the platform: the next tenant is not asked at all.
+    import httpx
+
+    from hiredra.sourcing.http import Blocked, HttpClient, HttpConfig
+    from hiredra.sourcing.orchestrator import can_wait
+
+    hosts: list[str] = []
+
+    def handler(req):
+        hosts.append(req.url.host)
+        return httpx.Response(429, headers={"cf-mitigated": "challenge"})
+
+    http = HttpClient(HttpConfig(), transport=httpx.MockTransport(handler), sleep=lambda s: None, now=lambda: 1000.0)
+    with pytest.raises(Blocked, match="every Workday board waits") as err:
+        _fetch(http)
+    assert can_wait(err.value) and err.value.cooldown_key == workday.CHALLENGE_KEY
+    assert http.cooldowns.active()[workday.CHALLENGE_KEY] == 1000.0 + HttpConfig().cooldown_seconds
+    with pytest.raises(Blocked, match="workday is in cooldown"):
+        _fetch(http, "other.wd5.myworkdayjobs.com/External")
+    assert hosts == ["acme.wd1.myworkdayjobs.com"]
+
+
+def test_a_plain_rate_limit_parks_only_its_tenant():
+    import httpx
+
+    from hiredra.sourcing.http import Blocked, HttpClient, HttpConfig
+
+    def handler(req):
+        if req.url.host.startswith("acme."):
+            return httpx.Response(429)
+        return httpx.Response(200, json={"total": 0, "jobPostings": []})
+
+    http = HttpClient(HttpConfig(), transport=httpx.MockTransport(handler), sleep=lambda s: None, now=lambda: 1000.0)
+    with pytest.raises(Blocked):
+        _fetch(http)
+    assert workday.CHALLENGE_KEY not in http.cooldowns.active()
+    assert _fetch(http, "other.wd5.myworkdayjobs.com/External") == []

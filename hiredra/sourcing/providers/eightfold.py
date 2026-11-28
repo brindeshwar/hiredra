@@ -29,15 +29,17 @@ import html
 import re
 from collections import Counter
 from dataclasses import replace
+from urllib.parse import urlsplit
 
 from hiredra.sourcing._html import html_to_text
-from hiredra.sourcing.http import Blocked, FetchError, HTTPError
+from hiredra.sourcing.http import Blocked, FetchError, HttpConfig, HTTPError
 from hiredra.sourcing.job import Job
 from hiredra.sourcing.provider import CompanyEntry, FetchContext
 from hiredra.sourcing.providers._common import (
     DETAIL_BUDGET,
     Listed,
     Pace,
+    Robots,
     clean,
     infer_remote,
     iso_date,
@@ -124,7 +126,8 @@ class EightfoldProvider:
         if domain is None:
             # unescaped first: most pages write it HTML-escaped, ``&#34;domain&#34;: &#34;worley.com&#34;`` (parity
             # step, 2026-11-03: Worley, Dolby, Arcadis named no domain until then)
-            page = html.unescape(self._get(ctx, f"https://{host}/careers", text=True))
+            host, page = self._careers_page(ctx, host)
+            page = html.unescape(page)
             found = Counter(_PAGE_DOMAIN.findall(page))
             if not found:
                 raise FetchError(f"eightfold: {host}/careers names no tenant domain")
@@ -164,6 +167,32 @@ class EightfoldProvider:
             return to_job(entry.name, host, domain, item, None)
         d = self._get(ctx, f"https://{host}/api/apply/v2/jobs/{item['id']}?domain={domain}")
         return to_job(entry.name, host, domain, item, d if isinstance(d, dict) else None)
+
+    def _careers_page(self, ctx: FetchContext, host: str) -> tuple[str, str]:
+        """The tenant's careers page and the host that serves it. A tenant that moved its site to its own domain
+        answers a redirect there, and serves the same APIs on that host (crawl 8, 2026-11-28: Qualcomm to
+        careers.qualcomm.com, UKG to apply.ukg.com; Bayer's jobs.bayer.com is no longer Eightfold and fails as
+        before). That host is the company's own site, so its robots.txt is read first."""
+        try:
+            return host, self._get(ctx, f"https://{host}/careers", text=True)
+        except HTTPError as err:
+            moved = urlsplit(err.location or "")
+            new = (moved.hostname or "").lower()
+            if not (300 <= err.status < 400 and moved.scheme == "https" and new != host and _HOST.match(new)):
+                raise
+
+        def robots_txt(url: str) -> str | None:
+            try:
+                return ctx.http.get_text(url, timeout=_TIMEOUT_S)
+            except FetchError:
+                return None
+
+        robots = Robots(robots_txt, getattr(getattr(ctx.http, "config", None), "user_agent", HttpConfig().user_agent))
+        for path in ("careers", "api/pcsx/search", "api/apply/v2/jobs"):
+            if not robots.allowed(f"https://{new}/{path}"):
+                raise FetchError(f"eightfold: {host} moved to {new}, whose robots.txt disallows /{path}")
+        log.info("eightfold %s: the site moved to %s, read there", host, new)
+        return new, self._get(ctx, f"https://{new}/careers", text=True)
 
     def _walk(self, ctx: FetchContext, chunk: dict, *, refused_ok: bool = False) -> Listed | None:
         """One range of a walk, keyed by job id, with the count the server states in ``info``. When the walk's very
