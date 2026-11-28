@@ -243,6 +243,18 @@ def test_all_block_statuses_cool_down(status):
         client.get_json("https://b.example.com/x")
 
 
+def test_a_block_says_whether_it_is_a_bot_challenge():
+    # crawl 8 (2026-11-28): Workday's Cloudflare edge answered 429 with ``cf-mitigated: challenge``
+    challenged, _, _ = make_client(lambda req: httpx.Response(429, headers={"cf-mitigated": "challenge"}))
+    with pytest.raises(Blocked, match="bot challenge") as ei:
+        challenged.get_json("https://b.example.com/x")
+    assert ei.value.challenge
+    plain, _, _ = make_client(lambda req: httpx.Response(429))
+    with pytest.raises(Blocked) as ei:
+        plain.get_json("https://b.example.com/x")
+    assert not ei.value.challenge
+
+
 def test_block_is_not_retried():
     calls = {"n": 0}
 
@@ -308,8 +320,9 @@ def test_challenge_html_body_is_blocked():
     client, _, _ = make_client(
         lambda req: httpx.Response(200, headers={"content-type": "text/html"}, text=_CHALLENGE_HTML)
     )
-    with pytest.raises(Blocked):
+    with pytest.raises(Blocked) as ei:
         client.get_text("https://b.example.com/x")
+    assert ei.value.challenge
 
 
 def test_challenge_not_detected_when_sniffing_disabled():
