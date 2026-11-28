@@ -115,11 +115,15 @@ class Blocked(FetchError):
         until: float,
         retry_after: float | None = None,
         url: str | None = None,
+        challenge: bool = False,
     ) -> None:
         super().__init__(message, url=url)
         self.cooldown_key = cooldown_key
         self.until = until
         self.retry_after = retry_after
+        #: The refusal is a bot challenge (Cloudflare's ``cf-mitigated: challenge``, or a challenge page), aimed at
+        #: our client rather than at one host's rate: a provider whose tenants share one edge parks them all.
+        self.challenge = challenge
 
 
 # ── challenge detection ─────────────────────────────────────────────────────
@@ -205,6 +209,10 @@ class CooldownRegistry:
             until=until,
             url=url,
         )
+
+    def now(self) -> float:
+        """The registry's clock (wall-clock epoch seconds unless injected)."""
+        return self._now()
 
     def trip(self, key: str, seconds: float, *, reason: str | None = None) -> float:
         """Park ``key``. Extends an existing cooldown, never shortens it."""
@@ -433,14 +441,17 @@ class HttpClient:
         if status in _BLOCK_STATUSES:
             retry_after = _parse_retry_after(resp.headers.get("retry-after"))
             seconds = self._cooldown_len(retry_after)
-            until = self.cooldowns.trip(key, seconds, reason=f"HTTP {status}")
-            log.warning("http: %s blocked (HTTP %d) -- cooling down %.0fs", key, status, seconds)
+            challenge = resp.headers.get("cf-mitigated", "").lower() == "challenge"  # Cloudflare names it so
+            until = self.cooldowns.trip(key, seconds, reason=f"HTTP {status}" + (" challenge" if challenge else ""))
+            log.warning("http: %s blocked (HTTP %d%s) -- cooling down %.0fs", key, status,
+                        ", a bot challenge" if challenge else "", seconds)  # fmt: skip
             raise Blocked(
-                f"{url}: HTTP {status} (blocked)",
+                f"{url}: HTTP {status} (blocked{', a bot challenge' if challenge else ''})",
                 cooldown_key=key,
                 until=until,
                 retry_after=retry_after,
                 url=url,
+                challenge=challenge,
             )
 
         if not follow and 300 <= status < 400:
@@ -467,6 +478,7 @@ class HttpClient:
                 cooldown_key=key,
                 until=until,
                 url=url,
+                challenge=True,
             )
 
         return resp

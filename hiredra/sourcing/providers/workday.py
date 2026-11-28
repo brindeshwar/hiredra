@@ -45,6 +45,11 @@ _HOST = re.compile(r"^(?:[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com|wd\d+\.myworkdays
 _TIMEOUT_S = 30.0
 _DATA_CENTRE = re.compile(r"(?:^|\.)(wd\d+)\.")
 MAINTENANCE_PAUSE_S = 1800.0  # a tenant in maintenance is asked again after this long
+#: The one cooldown a bot challenge sets, for every Workday board: every tenant sits behind Workday's one Cloudflare
+#: edge, and its challenge is aimed at our client, not at one tenant's rate. Crawl 8 (2026-11-28): the edge answered
+#: the first request to each tenant with ``429, cf-mitigated: challenge``; keyed per tenant host, the crawl kept
+#: asking -- 12,071 refusals over 3,262 boards. Parked as one, the run asks again only when the cooldown ends.
+CHALLENGE_KEY = "workday"
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,6 +162,9 @@ def _request(ctx: FetchContext, board: Board, method: str, path: str, body: dict
     """One call to the board's API, on the platform's pace when the belt sets one."""
     url = f"{board.api}{path}"
     assert_allowed_url(url, frozenset({board.host}), "workday")
+    cooldowns = getattr(ctx.http, "cooldowns", None)
+    if cooldowns is not None:
+        cooldowns.check(CHALLENGE_KEY, url=url)  # Workday's edge challenged us: no request until it has rested
     if ctx.pace is not None:
         ctx.pace()
     try:
@@ -164,6 +172,12 @@ def _request(ctx: FetchContext, board: Board, method: str, path: str, body: dict
             data = ctx.http.request("POST", url, json=body, timeout=_TIMEOUT_S).json()
         else:
             data = ctx.http.get_json(url, timeout=_TIMEOUT_S)
+    except Blocked as err:
+        if not err.challenge or cooldowns is None:
+            raise
+        until = cooldowns.trip(CHALLENGE_KEY, max(err.until - cooldowns.now(), 1.0), reason="Workday bot challenge")
+        raise Blocked(f"{url}: Workday's edge answers a bot challenge -- every Workday board waits",
+                      cooldown_key=CHALLENGE_KEY, until=until, url=url, challenge=True) from err  # fmt: skip
     except HTTPError as err:
         if not (300 <= err.status < 400 and "maintenance" in (err.location or "").lower()):
             raise

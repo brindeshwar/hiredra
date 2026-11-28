@@ -202,3 +202,24 @@ def test_a_big_walk_is_planned_as_chunks_of_fifty_pages():
     first = provider.list_chunk(entry, FetchContext(http=http), None)
     assert [(c["start"], c["end"]) for c in first.more][:2] == [(10, 510), (510, 1010)]
     assert first.more[-1]["end"] == 21754 and len(first.more) == 44  # Starbucks' size: read to its end
+
+
+def test_a_tenant_that_moved_to_its_own_domain_is_read_there_when_robots_allows():
+    # crawl 8 (2026-11-28): qualcomm.eightfold.ai/careers answered 307 to careers.qualcomm.com, which serves the APIs
+    new = "careers.acme.com"
+    moved = HTTPError("redirect", status=307, url=f"https://{HOST}/careers", location=f"https://{new}/careers")
+    robots = "User-agent: *\nDisallow: /\nAllow: /careers\nAllow: /api/apply\nAllow: /api/pcsx\n"
+    first = [{"id": 1, "name": "AI Engineer", "locations": ["Hyderabad, India"]}]
+    routes = {f"https://{HOST}/careers": moved, f"https://{new}/robots.txt": robots,
+              f"https://{new}/careers": '<script>{"domain": "acme.com"}</script>',
+              PCSX.replace(HOST, new).format(0): {"data": {"positions": first, "count": 1}},
+              _detail(1)[0].replace(HOST, new): _detail(1)[1]}  # fmt: skip
+    jobs = _fetch(_Http(routes), board=HOST)
+    assert [(j.job_id, j.url) for j in jobs] == [("eightfold:acme.com:1", f"https://{new}/careers/job/1")]
+
+    routes[f"https://{new}/robots.txt"] = "User-agent: *\nDisallow: /api/\n"
+    with pytest.raises(FetchError, match="robots.txt disallows"):
+        _fetch(_Http(routes), board=HOST)
+    routes[f"https://{HOST}/careers"] = HTTPError("redirect", status=307, url="x", location="http://plain.acme.com/")
+    with pytest.raises(HTTPError):  # only an https move to a host is followed
+        _fetch(_Http(routes), board=HOST)
