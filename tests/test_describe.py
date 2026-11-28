@@ -288,3 +288,32 @@ def test_a_passing_failure_is_retried_until_it_clears(pg_url):
 )
 def test_an_acronym_may_open_with_its_expansion_as_freehire_writes_fea(name, text, ok):
     assert (not any("open with" in p for p in d.problems(name, text))) is ok
+
+
+def test_a_meter_that_counts_answers_only_is_charged_after_each_answer(pg_url):
+    # the NVIDIA fallback (owner, 2026-11-28): its meter counts a request once it is answered, not when sent
+    names = [f"skill{i}" for i in range(2 * d.BATCH)]
+    conn = _db(pg_url, *names)
+    answers = {n: f"{n.capitalize()} is a made-up tool used here to test the fallback's request meter." for n in names}
+    meter = DailyUsage(10_000, conn, "nvidia", "nemotron", count_errors=False)
+    stats, _ = _run(conn, names, FakeChain(answers), budget=meter)
+    assert (stats.requests, stats.described, meter.used()) == (2, 2 * d.BATCH, 2)
+    failing = DailyUsage(10_000, conn, "nvidia", "other", count_errors=False)
+    with pytest.raises(KeyError):
+        _run(conn, ["skill0"], FakeChain({}, fail=KeyError("bug")), budget=failing)
+    assert failing.used() == 0
+    conn.close()
+
+
+def test_an_answer_that_is_not_the_schema_skips_its_batch_and_is_asked_again_next_run(pg_url):
+    from pydantic import ValidationError
+
+    conn = _db(pg_url, "dagster")
+    try:
+        d.DescribedBatch.model_validate({"items": "cut off"})
+    except ValidationError as exc:
+        bad = exc
+    stats, _ = _run(conn, ["dagster"], FakeChain({}, fail=bad))
+    assert (stats.described, stats.missing, stats.stopped) == (0, 1, None)
+    assert d.queue(conn) == ["dagster"]
+    conn.close()
