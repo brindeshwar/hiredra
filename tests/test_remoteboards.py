@@ -172,13 +172,42 @@ def test_weworkremotely_splits_company_and_role_and_lists_a_posting_once():
       <pubDate>Mon, 02 Nov 2026 08:00:00 +0000</pubDate><description>&lt;p&gt;Sell.&lt;/p&gt;</description></item>"""
     no_company = "<item><title>No colon here</title><link>https://weworkremotely.com/remote-jobs/x</link></item>"
     feed = f"<rss><channel>{item}{item}{no_company}</channel></rss>"
-    [job] = _fetch(rb.WeWorkRemotelyProvider(), _Http({"https://weworkremotely.com/remote-jobs.rss": feed}),
-                   "weworkremotely.com")  # fmt: skip
+    [job] = _fetch(rb.WeWorkRemotelyProvider(), _Http(_wwr_pages(feed)), "weworkremotely.com")
     assert (job.job_id, job.company, job.title, job.location) == (
         "weworkremotely:smartsheet-senior-channel-account-manager", "Smartsheet", "Senior Channel Account Manager",
         "Anywhere in the World",
     )  # fmt: skip
     assert (job.description, job.date_posted, job.job_type) == ("Sell.", "2026-11-02", "fulltime")
+
+
+def _wwr_pages(main: str, **categories: str) -> dict[str, str]:
+    empty = "<rss><channel></channel></rss>"
+    pages = {f"https://weworkremotely.com/categories/{c}.rss": categories.get(c, empty) for c in rb._WWR_CATEGORIES}
+    return {"https://weworkremotely.com/remote-jobs.rss": main, **pages}
+
+
+def _wwr_item(slug: str) -> str:
+    return f"<item><title>Acme: {slug}</title><link>https://weworkremotely.com/remote-jobs/{slug}</link></item>"
+
+
+def test_weworkremotely_reads_every_category_feed_and_lists_a_posting_once():
+    # The all-jobs feed stops at the newest 100; the category feeds hold the rest, and overlap it and each other.
+    pages = _wwr_pages(
+        f"<rss><channel>{_wwr_item('a')}</channel></rss>",
+        **{"remote-design-jobs": f"<rss><channel>{_wwr_item('a')}{_wwr_item('b')}</channel></rss>",
+           "remote-product-jobs": f"<rss><channel>{_wwr_item('b')}{_wwr_item('c')}</channel></rss>"},
+    )  # fmt: skip
+    http = _Http(pages)
+    jobs = _fetch(rb.WeWorkRemotelyProvider(), http, "weworkremotely.com")
+    assert [j.job_id for j in jobs] == ["weworkremotely:a", "weworkremotely:b", "weworkremotely:c"]
+    assert sorted(http.asked) == sorted(pages)
+
+
+def test_weworkremotely_fails_the_board_when_a_category_feed_fails():
+    pages = _wwr_pages(f"<rss><channel>{_wwr_item('a')}</channel></rss>")
+    pages["https://weworkremotely.com/categories/remote-design-jobs.rss"] = FetchError("HTTP 503")
+    with pytest.raises(FetchError):
+        _fetch(rb.WeWorkRemotelyProvider(), _Http(pages), "weworkremotely.com")
 
 
 @pytest.mark.parametrize(

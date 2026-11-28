@@ -8,11 +8,14 @@ company of its own. A feed is the board's recent window, not its whole history, 
 closed. Each feed's terms ask for a link back and a modest pace: the job URL is the board's own page, and a run reads
 a feed once. Every board lists remote jobs only; the location is where a candidate may live, as the board writes it.
 
-Two changes from freehire, both measured 2026-11-02:
+Changes from freehire, each measured (2026-11-02 unless dated):
 - Jobicy: the documented ``/api/jobs`` (100 a page, a cursor through the 7-day window), not the older
   ``/api/v2/remote-jobs``, which freehire reads once at 50.
 - Himalayas: the board is a country, the documented search (``country=IN`` includes worldwide roles open to India:
   6,726), not the whole browse feed (116,708), of which freehire reads the newest 2,400 a run.
+- We Work Remotely (taken from freehire's later version, 2026-11-28): the all-jobs feed is the newest 100, so the
+  ten category feeds are read too. On 2026-11-28 they held 1,407 distinct postings against 99, and 22 of them
+  passed the location, seniority and role filters against 1.
 
 These are JSON or RSS feeds, not HTML pages, each allowed by its robots.txt but one: Remotive's disallows ``/api/*``
 while its API README grants developers access (one feed, at most 4 reads a day, a link back). The owner chose to read
@@ -271,19 +274,29 @@ class WorkingNomadsProvider(_Feed):
         return once(jobs)
 
 
+#: The category feeds the footer of /remote-jobs lists. Unlike the all-jobs feed they are not cut at 100; a new
+#: category is missed until added here, but the all-jobs feed is read too, so its newest 100 never are.
+_WWR_CATEGORIES = (
+    "all-other-remote-jobs", "remote-back-end-programming-jobs", "remote-customer-support-jobs", "remote-design-jobs",
+    "remote-devops-sysadmin-jobs", "remote-front-end-programming-jobs", "remote-full-stack-programming-jobs",
+    "remote-management-and-finance-jobs", "remote-product-jobs", "remote-sales-and-marketing-jobs",
+)  # fmt: skip
+
+
 class WeWorkRemotelyProvider(_Feed):
-    """``/remote-jobs.rss``: the newest 100; an item's title is "Company: Role", its id the link's last segment."""
+    """``/remote-jobs.rss`` (the newest 100) and the ten category feeds (every live posting; a posting can sit in two
+    of them, and is listed once). An item's title is "Company: Role", its id the link's last segment. A feed that
+    fails fails the board, so a run never reads a part and calls it the whole."""
 
     name = "weworkremotely"
     site = "weworkremotely.com"
 
     def fetch(self, entry: CompanyEntry, ctx: FetchContext) -> list[Job]:
         self._check(entry)
-        items = rss_items(
-            ctx.http.get_text("https://weworkremotely.com/remote-jobs.rss", timeout=_TIMEOUT_S), self.name
-        )
+        urls = ["https://weworkremotely.com/remote-jobs.rss"]
+        urls += [f"https://weworkremotely.com/categories/{c}.rss" for c in _WWR_CATEGORIES]
         jobs: list[Job] = []
-        for item in items:
+        for item in (i for u in urls for i in rss_items(ctx.http.get_text(u, timeout=_TIMEOUT_S), self.name)):
             link = clean(item.findtext("link")) or ""
             company, _, title = (clean(item.findtext("title")) or "").partition(": ")
             job = _remote_job(
