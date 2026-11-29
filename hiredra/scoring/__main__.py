@@ -11,7 +11,9 @@
     python -m hiredra.scoring rate --sample        # Step 7: write the blind rating sheet (30 jobs)
     python -m hiredra.scoring rate --ingest        # Step 7: read the ticked sheet into job_ratings.csv
     python -m hiredra.scoring rate --add           # Step 7: append a further sitting of 15 unrated jobs
+    python -m hiredra.scoring rate --add --tied    # the same, from the jobs tied at the top score
     python -m hiredra.scoring calibrate [--write]  # Step 7: fit the weights to the ratings (dry run unless --write)
+    python -m hiredra.scoring calibrate --start design  # the same, the choice rule starting from the owner's design
 
 Exit codes: 0 ok, 1 config or input error, 2 stopped (a precondition, or the model failed), 4 lock held.
 """
@@ -199,8 +201,9 @@ def _cmd_rate(conn, args, graph_cfg, weights) -> int:
             n = srate.write_sample(conn, force=args.force)
             _log(f"wrote {srate.SHEET_PATH} ({n} jobs, two sittings); tick one box and write a reason per job")
         elif args.add:
-            sitting = srate.write_addition(conn)
-            _log(f"appended sitting {sitting} ({srate.ADD_STRATA * srate.PER_STRATUM} jobs) to {srate.SHEET_PATH}")
+            sitting = srate.write_addition(conn, tied=args.tied)
+            what = "jobs tied at the top score" if args.tied else "jobs across the score range"
+            _log(f"appended sitting {sitting} ({srate.SITTING_SIZE} {what}) to {srate.SHEET_PATH}")
         else:
             new, same = srate.ingest()
             _log(f"saved {new} rating(s) to {srate.RATINGS_PATH} ({same} unchanged)")
@@ -218,7 +221,7 @@ def _cmd_calibrate(conn, args, graph_cfg, weights) -> int:
         return 1
     try:
         jobs, left_out = scal.load_rated(conn)
-        cal = scal.calibrate(jobs, weights, have, adj, left_out)
+        cal = scal.calibrate(jobs, weights, have, adj, left_out, start=args.start, pool=scal.load_pool(conn))
     except (OSError, scal.CalibrationError) as exc:
         _log(f"calibrate: {exc}")
         return 1
@@ -257,10 +260,13 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--ingest", action="store_true", help="save the ticked ratings")
     mode.add_argument("--add", action="store_true", help="append a further sitting of 15 unrated jobs")
     rate_p.add_argument("--force", action="store_true", help="with --sample: replace an existing sheet")
+    rate_p.add_argument("--tied", action="store_true", help="with --add: draw from the jobs tied at the top score")
     cal_p = sub.add_parser("calibrate", help="Step 7: fit the weights to the owner's ratings")
     cal_p.add_argument("--write", action="store_true", help="freeze config/weights.yml and write the reports")
     cal_p.add_argument("--have", type=float, default=None, help="what-if: full-credit threshold (dry run only)")
     cal_p.add_argument("--adj", type=float, default=None, help="what-if: partial-credit threshold (dry run only)")
+    cal_p.add_argument("--start", choices=scal.STARTS, default="current",
+                       help="where the choice rule starts: the current weights, or the owner's design (gap on)")  # fmt: skip
     args = ap.parse_args(argv)
 
     try:

@@ -3,6 +3,7 @@
     python -m hiredra.scoring rate --sample    # write the blind checklist sheet (30 jobs, two sittings of 15)
     python -m hiredra.scoring rate --ingest    # read the ticked sheet into data/calibration/job_ratings.csv
     python -m hiredra.scoring rate --add       # append a further sitting of 15 jobs not yet on the sheet
+    python -m hiredra.scoring rate --add --tied  # the same, drawn from the jobs tied at the top score
 
 The plan specified an interactive rating CLI; the owner rates by ticking a checklist file instead (as for
 the Step 5 skill pairs), so the same design is delivered as a sheet:
@@ -44,6 +45,10 @@ SITTING_SIZE = 15
 ADD_STRATA = 5
 ADD_SEED = 20261126
 ADD_SAMPLER_VERSION = "s7.4-add"
+#: ``rate --add --tied``: 15 unrated jobs drawn from those sharing the top score (10 tune + 5 holdout), so the
+#: ratings can say how those jobs should be ordered: a pair the score ties counts only half (calibrate.agreement).
+TIED_SEED = 20261129
+TIED_SAMPLER_VERSION = "s7.5-tied"
 RATINGS = ("apply", "maybe", "skip")
 CSV_FIELDS = (
     "job_id",
@@ -238,12 +243,39 @@ def add_sample(conn, exclude: set[str], *, seed: int = ADD_SEED) -> list[dict]:
     return picks
 
 
-def write_addition(conn, *, sheet: Path = SHEET_PATH, key: Path = KEY_PATH, seed: int = ADD_SEED) -> int:
-    """Append a further sitting to the sheet, its descriptions file and its key. Returns the sitting number."""
+def tied_sample(conn, exclude: set[str], *, seed: int = TIED_SEED) -> list[dict]:
+    """A sitting of ``SITTING_SIZE`` unrated jobs from those sharing today's top score; every third is holdout."""
+    pool = [
+        r
+        for r in conn.execute(
+            "SELECT job_key, score FROM jobs WHERE status = 'scored' AND review_reason IS NULL "
+            "AND score >= (SELECT max(score) FROM jobs WHERE status = 'scored' AND review_reason IS NULL) - 1e-6 "
+            "ORDER BY job_key"
+        ).fetchall()
+        if r["job_key"] not in exclude
+    ]
+    if len(pool) < SITTING_SIZE:
+        raise SheetError(f"only {len(pool)} unrated jobs share the top score; need {SITTING_SIZE}")
+    rng = random.Random(seed)
+    picks = [
+        {"job_id": r["job_key"], "split": "holdout" if k % 3 == 2 else "tune", "score_at_sampling": r["score"]}
+        for k, r in enumerate(rng.sample(pool, SITTING_SIZE))
+    ]
+    rng.shuffle(picks)
+    return picks
+
+
+def write_addition(
+    conn, *, sheet: Path = SHEET_PATH, key: Path = KEY_PATH, seed: int | None = None, tied: bool = False
+) -> int:
+    """Append a further sitting to the sheet, its descriptions file and its key. Returns the sitting number.
+    ``tied``: draw it from the jobs sharing the top score instead of across the score range."""
     meta = json.loads(key.read_text(encoding="utf-8"))
     sitting = max(j["sitting"] for j in meta["jobs"].values()) + 1
     start = len(meta["jobs"]) + 1
-    picks = add_sample(conn, set(meta["jobs"]), seed=seed)
+    if seed is None:
+        seed = TIED_SEED if tied else ADD_SEED
+    picks = (tied_sample if tied else add_sample)(conn, set(meta["jobs"]), seed=seed)
     for p in picks:
         p["sitting"] = sitting
     descriptions = sheet.with_name(DESCRIPTIONS_PATH.name)
@@ -257,7 +289,7 @@ def write_addition(conn, *, sheet: Path = SHEET_PATH, key: Path = KEY_PATH, seed
     meta[f"sitting{sitting}"] = {
         "sampled_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "seed": seed,
-        "sampler_version": ADD_SAMPLER_VERSION,
+        "sampler_version": TIED_SAMPLER_VERSION if tied else ADD_SAMPLER_VERSION,
     }
     key.write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return sitting

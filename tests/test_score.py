@@ -38,6 +38,9 @@ _BASE = {
     "good_to_have_factor": 0.4,
     "apply_line": None,
     "min_skills": 3,
+    "gap_scope": "below_bar",
+    "gap_per_skill": False,
+    "level_factor": {"production": 1.0, "built-with": 1.0, "learned": 1.0},
 }
 
 
@@ -58,6 +61,61 @@ def test_worked_example(tmp_path):
     r = sc.score_job(skills, "backend", w)
     assert r.domain_fit == 0.5
     assert r.score == pytest.approx(1.0 * 0.5 + 1.0 * 0.60 - 0.5 * math.sqrt(0.18**2 + 1.0))
+
+
+def test_the_owner_2026_09_07_example_counts_every_skill_short_of_a_full_match(tmp_path):
+    """The original worked example: fits {1, 1, 1, 0.82, 0.1}, bar 0.6. The 0.82 skill clears the bar and still
+    adds its 0.18 shortfall to the gap (gap_scope short_of_full); under below_bar it adds nothing."""
+    skills = [(1.0, "required")] * 3 + [(0.82, "required"), (0.1, "required")]
+    g = _graph(have=0.90, adj=0.55)
+    orig = _weights(tmp_path, graph=g, cover_bar=0.6, gap_scope="short_of_full")
+    assert sc.coverage(skills, orig) == pytest.approx(0.8)
+    assert sc.gap_distance(skills, orig) == pytest.approx(math.sqrt(0.18**2 + 0.9**2))  # ~0.92
+    v1 = _weights(tmp_path, graph=g, cover_bar=0.6)
+    assert sc.gap_distance(skills, v1) == pytest.approx(0.9)
+    # every skill cleared: below_bar ties all such jobs at gap 0, short_of_full still tells them apart
+    near, exact = [(0.82, "required")] * 3, [(1.0, "required")] * 3
+    assert sc.gap_distance(near, v1) == sc.gap_distance(exact, v1) == 0.0
+    assert sc.gap_distance(near, orig) > sc.gap_distance(exact, orig) == 0.0
+
+
+def test_gap_per_skill_divides_by_the_total_weight(tmp_path):
+    w = _weights(tmp_path, cover_bar=0.85, gap_per_skill=True, good_to_have_factor=0.5)
+    assert sc.gap_distance([(1.0, "required"), (0.0, "required")], w) == pytest.approx(math.sqrt(1 / 2))
+    assert sc.gap_distance([(0.0, "good_to_have"), (1.0, "required")], w) == pytest.approx(math.sqrt(0.25 / 1.5))
+    assert sc.gap_distance([], w) == 0.0
+    # a long list of the same shape no longer adds gap just for being long
+    assert sc.gap_distance([(1.0, "required"), (0.0, "required")] * 10, w) == pytest.approx(math.sqrt(1 / 2))
+
+
+def test_level_factor_scales_a_fit_by_the_matched_skill_level(tmp_path):
+    w = _weights(tmp_path, level_factor={"production": 1.0, "built-with": 0.9, "learned": 0.75})
+    assert sc.skill_fit(1.0, "production", w) == 1.0
+    assert sc.skill_fit(1.0, "learned", w) == 0.75 and sc.skill_fit(0.8, "built-with", w) == pytest.approx(0.72)
+    assert sc.skill_fit(0.8, None, w) == 0.8 and sc.skill_fit(0.8, "unknown", w) == 0.8
+    off = _weights(tmp_path)
+    assert sc.skill_fit(0.8, "learned", off) == 0.8
+
+
+def test_the_formula_options_at_their_v1_values_keep_the_score_version(tmp_path):
+    v1 = _weights(tmp_path)
+    assert v1.score_version == "placeholder:" + _sha8_without_options()
+    assert _weights(tmp_path, gap_scope="short_of_full").score_version != v1.score_version
+    assert _weights(tmp_path, gap_per_skill=True).score_version != v1.score_version
+    lv = {"production": 1.0, "built-with": 0.9, "learned": 0.75}
+    assert _weights(tmp_path, level_factor=lv).score_version != v1.score_version
+
+
+def _sha8_without_options() -> str:
+    """The hash as it was before the formula options existed (weights v1's stamp must not change)."""
+    import hashlib
+    import json
+
+    canonical = {
+        "domain_fit": _BASE["domain_fit"], "w_domain": 1.0, "w_skills": 1.0, "w_gap": 0.5, "cover_bar": 0.8,
+        "good_to_have_factor": 0.4, "apply_line": None, "min_skills": 3, "fit.have": 0.90, "fit.adj": 0.70,
+    }  # fmt: skip
+    return hashlib.sha256(json.dumps(canonical, sort_keys=True).encode("utf-8")).hexdigest()[:8]
 
 
 def test_good_to_have_weighs_x_in_coverage_and_gap(tmp_path):
@@ -203,6 +261,17 @@ def test_null_cover_bar_is_the_midpoint(tmp_path):
         ({"min_skills": 2.5}, "min_skills must be a whole number >= 1"),
         ({"min_skills": True}, "min_skills must be a whole number >= 1"),
         ({"min_skills": None}, "min_skills must be a whole number >= 1"),
+        ({"gap_scope": "all"}, "gap_scope must be one of"),
+        ({"gap_per_skill": "yes"}, "gap_per_skill must be true or false"),
+        ({"level_factor": {"production": 1.0}}, "exactly the levels"),
+        (
+            {"level_factor": {"production": 1.0, "built-with": 0.0, "learned": 1.0}},
+            r"level_factor.built-with must be in \(0, 1\]",
+        ),
+        (
+            {"level_factor": {"production": 1.0, "built-with": 1.0, "learned": 1.5}},
+            r"level_factor.learned must be in \(0, 1\]",
+        ),
     ],
 )
 def test_loader_rejects(tmp_path, over, message):

@@ -68,6 +68,9 @@ def _weights(tmp_path, cfg, **over):
         "good_to_have_factor": 0.4,
         "apply_line": None,
         "min_skills": 1,  # the few_skills rule has its own test below
+        "gap_scope": "below_bar",
+        "gap_per_skill": False,
+        "level_factor": {"production": 1.0, "built-with": 1.0, "learned": 1.0},
         **over,
     }
     p = tmp_path / f"weights-{abs(hash(json.dumps(data, sort_keys=True)))}.yml"

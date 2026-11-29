@@ -7,8 +7,14 @@ docs/scoring.md sec 2).
   ``w_i``: 1.0 when required, ``good_to_have_factor`` when good-to-have.
 * ``coverage = sum(w_i * [fit_i >= cover_bar]) / sum(w_i)`` -- the weighted share of skills
   cleared.
-* ``gap_distance = sqrt(sum over fit_i < cover_bar of (w_i * (1 - fit_i))^2)`` -- the size of
-  the holes, so a near gap hurts less than a far one.
+* ``gap_distance = sqrt(sum over fit_i < limit of (w_i * (1 - fit_i))^2)`` -- the size of the
+  holes, so a near gap hurts less than a far one. ``gap_scope`` sets the limit: ``below_bar``
+  (``cover_bar``, weights v1) or ``short_of_full`` (1.0: every skill short of a full match, the
+  owner's 2026-09-07 worked example). ``gap_per_skill`` divides the sum by ``sum(w_i)`` before
+  the root, so a long skill list does not add gap just for being long.
+* ``level_factor`` scales a skill's fit by the profile level of the owner skill it matched
+  (``skill_fit``): a match through a Familiar skill can count for less than one through a Strong
+  one. All 1.0 = levels ignored (weights v1).
 * ``domain_fit`` comes from the LLM's domain bucket through the owner's step table.
 
 Code decides, the model never does (CLAUDE.md rule 3): the LLM only supplied the bucket and the
@@ -24,7 +30,7 @@ import hashlib
 import json
 import math
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -50,7 +56,13 @@ _KEYS = {
     "good_to_have_factor",
     "apply_line",
     "min_skills",
+    "gap_scope",
+    "gap_per_skill",
+    "level_factor",
 }
+GAP_SCOPES = ("below_bar", "short_of_full")
+LEVELS = ("production", "built-with", "learned")  # Strong / Working / Familiar (D4)
+NO_LEVELS = {lvl: 1.0 for lvl in LEVELS}
 
 #: float32 cosines can land a hair under an exact bar (same tolerance as hiredra.graph.fit).
 _EPS = 1e-6
@@ -68,6 +80,9 @@ class Weights:
     apply_line: float | None
     min_skills: int  # fewer extracted skills than this -> review list (few_skills)
     score_version: str  # "<calibration_id>:<sha8>" over every value that changes a score
+    gap_scope: str = "below_bar"
+    gap_per_skill: bool = False
+    level_factor: Mapping[str, float] = field(default_factory=lambda: dict(NO_LEVELS))
 
 
 def _number(value, where: str) -> float:
@@ -127,6 +142,21 @@ def load_weights(graph_cfg: GraphConfig, path: Path | str = DEFAULT_WEIGHTS_PATH
     if isinstance(min_skills, bool) or not isinstance(min_skills, int) or min_skills < 1:
         raise ValueError(f"weights config: min_skills must be a whole number >= 1, got {min_skills!r}")
 
+    gap_scope = data["gap_scope"]
+    if gap_scope not in GAP_SCOPES:
+        raise ValueError(f"weights config: gap_scope must be one of {list(GAP_SCOPES)}, got {gap_scope!r}")
+    gap_per_skill = data["gap_per_skill"]
+    if not isinstance(gap_per_skill, bool):
+        raise ValueError(f"weights config: gap_per_skill must be true or false, got {gap_per_skill!r}")
+    table = data["level_factor"]
+    if not isinstance(table, dict) or set(table) != set(LEVELS):
+        got = sorted(table) if isinstance(table, dict) else table
+        raise ValueError(f"weights config: level_factor must have exactly the levels {list(LEVELS)}, got {got}")
+    level_factor = {lvl: _number(table[lvl], f"level_factor.{lvl}") for lvl in LEVELS}
+    for lvl, value in level_factor.items():
+        if not 0.0 < value <= 1.0:
+            raise ValueError(f"weights config: level_factor.{lvl} must be in (0, 1], got {value}")
+
     canonical = {
         "domain_fit": domain_fit,
         **w,
@@ -137,6 +167,14 @@ def load_weights(graph_cfg: GraphConfig, path: Path | str = DEFAULT_WEIGHTS_PATH
         "fit.have": have,
         "fit.adj": adj,
     }
+    # The formula options join the hash only when set away from weights v1, so adding the keys kept
+    # every v1 score_version (and no job went stale for a change that changes no score).
+    if gap_scope != "below_bar":
+        canonical["gap_scope"] = gap_scope
+    if gap_per_skill:
+        canonical["gap_per_skill"] = True
+    if level_factor != NO_LEVELS:
+        canonical["level_factor"] = level_factor
     sha8 = hashlib.sha256(json.dumps(canonical, sort_keys=True).encode("utf-8")).hexdigest()[:8]
     return Weights(
         calibration_id=cid,
@@ -146,6 +184,9 @@ def load_weights(graph_cfg: GraphConfig, path: Path | str = DEFAULT_WEIGHTS_PATH
         apply_line=apply_line,
         min_skills=min_skills,
         score_version=f"{cid}:{sha8}",
+        gap_scope=gap_scope,
+        gap_per_skill=gap_per_skill,
+        level_factor=level_factor,
         **w,
     )
 
@@ -169,6 +210,12 @@ def skill_weight(requirement: str, weights: Weights) -> float:
     raise ValueError(f"unknown requirement {requirement!r}; must be one of {REQUIREMENTS}")
 
 
+def skill_fit(fit: float, level: str | None, weights: Weights) -> float:
+    """A skill's fit after the level of the owner skill it matched (``level_factor``). An unknown or
+    missing level (no match, or a skill outside the profile) keeps the fit as it is."""
+    return fit * weights.level_factor.get(level, 1.0) if level else fit
+
+
 def coverage(skills: Iterable[tuple[float, str]], weights: Weights) -> float:
     """Weighted share of skills whose fit clears ``cover_bar``. 0 when there are no skills."""
     total = cleared = 0.0
@@ -181,11 +228,18 @@ def coverage(skills: Iterable[tuple[float, str]], weights: Weights) -> float:
 
 
 def gap_distance(skills: Iterable[tuple[float, str]], weights: Weights) -> float:
-    """Euclidean size of the shortfalls (only skills under ``cover_bar``). 0 when there are none."""
-    total = 0.0
+    """Euclidean size of the shortfalls: skills under ``cover_bar`` (``gap_scope: below_bar``) or every
+    skill short of a full match (``short_of_full``); divided by the total weight first when
+    ``gap_per_skill``. 0 when there are none."""
+    limit = 1.0 if weights.gap_scope == "short_of_full" else weights.cover_bar
+    total = weight = 0.0
     for fit, requirement in skills:
-        if fit < weights.cover_bar - _EPS:
-            total += (skill_weight(requirement, weights) * (1.0 - fit)) ** 2
+        w = skill_weight(requirement, weights)
+        weight += w
+        if fit < limit - _EPS:
+            total += (w * (1.0 - fit)) ** 2
+    if weights.gap_per_skill:
+        return math.sqrt(total / weight) if weight else 0.0
     return math.sqrt(total)
 
 
