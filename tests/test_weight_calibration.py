@@ -51,10 +51,39 @@ def test_cover_bars_sit_strictly_inside_with_the_midpoint_in_the_middle():
     assert bars[2] == pytest.approx((ADJ + HAVE) / 2)
 
 
-def test_the_grid_is_the_planned_6300_and_holds_the_current_weights():
+def test_the_grid_is_the_planned_6300_times_the_12_formula_options_and_holds_both_starts():
     combos = K.grid(ADJ, HAVE)
-    assert len(combos) == 6300 == len(set(combos))
-    assert K.default_combo(BASE) in combos
+    assert len(combos) == 6300 * 12 == len(set(combos))
+    assert K.default_combo(BASE) in combos and K.design_combo(K.default_combo(BASE)) in combos
+
+
+def test_the_design_start_switches_the_original_gap_on():
+    off = K.default_combo(replace(BASE, w_gap=0.0))
+    d = K.design_combo(off)
+    assert (d.gap_scope, d.gap_per_skill, d.w_gap) == ("short_of_full", False, 0.25)
+    assert K.changed_knobs(d, off) == 2  # the scope and the weight; everything else as it was
+    assert K.design_combo(K.default_combo(BASE)).w_gap == BASE.w_gap  # a gap already on keeps its weight
+
+
+def test_changed_knobs_counts_options_and_the_level_triple_as_one_knob_each():
+    a = K.default_combo(BASE)
+    b = replace(a, gap_per_skill=True, levels=(1.0, 0.9, 0.75))
+    assert K.changed_knobs(b, a) == 2 and K.changed_knobs(a, a) == 0
+
+
+def test_score_all_applies_the_level_of_the_matched_skill():
+    job = K.RatedJob("j", "tune", "apply", "", "agent_llm", ((0.9, "required"), (0.9, "required")),
+                     ("production", "learned"))  # fmt: skip
+    plain = K.Combo(1.0, 0.0, 0.68, 0.4, 0.5, 0.5, 0.0)
+    strict = replace(plain, levels=(1.0, 0.8, 0.6))  # learned 0.6 falls under the 0.68 bar
+    assert K.score_all([job], plain, BASE, HAVE, ADJ) == [2.0]
+    assert K.score_all([job], strict, BASE, HAVE, ADJ) == [pytest.approx(1.5)]
+
+
+def test_ties_counts_shared_scores():
+    t = K.ties([2.0, 2.0, 2.0, 1.5, 1.5, 1.2, 0.3], line=1.4)
+    assert (t.jobs, t.at_top, t.promoted, t.promoted_sharing, t.largest, t.distinct_top500) == (7, 3, 5, 5, 3, 4)
+    assert K.ties([1.0], line=None).promoted == 0
 
 
 # --- the choice -----------------------------------------------------------------------------------------------
@@ -109,6 +138,16 @@ def test_calibrate_scores_with_the_real_formula_and_reports_the_holdout_once():
     assert "tune A" in K.summary(cal)
 
 
+def test_calibrate_from_the_design_start_and_with_a_pool_reports_ties():
+    pool = [_job(f"p{i}", "pool", "", "agent_llm", [0.95, 0.9, 0.85]) for i in range(4)]
+    cal = K.calibrate(JOBS, BASE, HAVE, ADJ, start="design", pool=pool)
+    assert cal.start == "design" and cal.default == K.design_combo(K.default_combo(BASE))
+    assert cal.default_ties.jobs == 4 and cal.chosen_ties.at_top == 4  # identical jobs always tie
+    assert "ties over 4 clean scored jobs" in K.summary(cal)
+    with pytest.raises(K.CalibrationError, match="start must be one of"):
+        K.calibrate(JOBS, BASE, HAVE, ADJ, start="best")
+
+
 def test_calibrate_keeps_a_frozen_bar_that_is_any_grid_bar():
     bar = K.cover_bars(ADJ, HAVE)[1]  # a frozen bar off the midpoint but on the grid, as written by --write
     cal = K.calibrate(JOBS, replace(BASE, cover_bar=bar), HAVE, ADJ)
@@ -137,6 +176,8 @@ def test_write_weights_keeps_the_comments_and_loads_back(tmp_path):
     w = load_weights(replace(load_graph_config(), have=HAVE, adj=ADJ), path)
     assert w.calibration_id == cid and w.w_gap == cal.chosen.w_gap and w.apply_line == pytest.approx(cal.apply_line)
     assert w.domain_fit["backend"] == cal.chosen.backend and w.domain_fit["generic_swe"] == cal.chosen.generic
+    assert (w.gap_scope, w.gap_per_skill) == (cal.chosen.gap_scope, cal.chosen.gap_per_skill)
+    assert tuple(w.level_factor.values()) == cal.chosen.levels
 
 
 def test_load_rated_leaves_out_jobs_the_filters_have_since_dropped(pg_url, tmp_path):

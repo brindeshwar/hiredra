@@ -172,6 +172,30 @@ def test_an_uppercase_x_counts_as_a_tick(conn):
     assert [r[1] for r in rate.parse_sheet(sheet.replace("- [x] maybe", "- [X] maybe"))] == ["maybe"]
 
 
+def test_add_tied_draws_from_the_jobs_sharing_the_top_score(conn, tmp_path):
+    sheet, key = tmp_path / "s.md", tmp_path / "k.json"
+    rate.write_sample(conn, sheet=sheet, key=key)
+    first = set(json.loads(key.read_text("utf-8"))["jobs"])
+    top = conn.execute("SELECT max(score) FROM jobs WHERE status = 'scored'").fetchone()[0]
+    tied = [f"greenhouse:t{i}" for i in range(20)]
+    for jid in tied:
+        upsert_job(conn, {"job_id": jid, "url": jid, "title": "AI Engineer", "company": "Acme", "source": "greenhouse",
+                          "description": "x"})  # fmt: skip
+        set_extraction(conn, jid, skills=[{"name": "python", "requirement": "required"}], domain_bucket="agent_llm",
+                       legitimacy="legitimate", extraction_confidence="high")  # fmt: skip
+        set_score(conn, jid, score=top + 1, features={"coverage": 1.0, "gap_distance": 0.0}, review_reason=None,
+                  score_version="v", embed_tag="t", skills_hash="h", profile_hash="p")  # fmt: skip
+        set_status(conn, jid, "scored")
+    assert rate.write_addition(conn, sheet=sheet, key=key, tied=True) == 3
+    meta = json.loads(key.read_text("utf-8"))
+    added = {j: v for j, v in meta["jobs"].items() if j not in first}
+    assert len(added) == 15 and set(added) <= set(tied)
+    assert sorted(v["split"] for v in added.values()).count("holdout") == 5
+    assert meta["sitting3"]["sampler_version"] == rate.TIED_SAMPLER_VERSION
+    with pytest.raises(rate.SheetError, match="share the top score"):  # 5 tied jobs are left unrated
+        rate.write_addition(conn, sheet=sheet, key=key, tied=True)
+
+
 def test_add_appends_a_new_sitting_of_unrated_jobs(conn, tmp_path):
     sheet, key, out = tmp_path / "s.md", tmp_path / "k.json", tmp_path / "r.csv"
     rate.write_sample(conn, sheet=sheet, key=key)

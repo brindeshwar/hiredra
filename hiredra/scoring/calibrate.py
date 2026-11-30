@@ -2,15 +2,21 @@
 
     python -m hiredra.scoring calibrate                       # dry run: report only, nothing written
     python -m hiredra.scoring calibrate --have 1.0 --adj 0.615  # the same, under other match thresholds
+    python -m hiredra.scoring calibrate --start design        # the choice rule starts from the owner's design
     python -m hiredra.scoring calibrate --write               # freeze config/weights.yml and write the reports
 
 * Metric (D3): pairwise rank agreement ``A = (concordant + 0.5 * tied) / pairs with different ratings``, rating
   order apply > maybe > skip. A tie is a pair the score cannot tell apart.
-* Grid (D15): w_domain x w_gap x cover_bar x good-to-have factor x the backend, data/ml and generic_swe steps,
-  6,300 combinations with ``w_skills`` fixed at 1.0. ``agent_llm`` = 1 and ``other`` = 0 stay fixed.
+* Grid (D15): w_domain x w_gap x cover_bar x good-to-have factor x the backend, data/ml and generic_swe steps
+  (6,300), times the formula options gap_scope x gap_per_skill x level_factor (12): 75,600 combinations with
+  ``w_skills`` fixed at 1.0. ``agent_llm`` = 1 and ``other`` = 0 stay fixed.
 * Choice rule: among the combinations within 0.01 of the best TUNE agreement, the one that changes the fewest
-  knobs from the current config. Twenty jobs cannot tell near-equal combinations apart, so the smallest move
-  wins.
+  knobs from the start. Twenty jobs cannot tell near-equal combinations apart, so the smallest move wins. The
+  start is the current config (``--start current``) or the owner's 2026-09-07 design (``--start design``: the
+  gap over every skill short of a full match, switched on at the smallest grid weight), because a rule that
+  starts from w_gap 0 keeps choosing w_gap 0 whenever the ratings cannot tell the two apart.
+* Ties: for the current and the chosen combination, how many clean scored jobs share a score (at the top,
+  above the apply line, the largest group). The ratings cannot see ties among unrated jobs; this can.
 * Apply line (D13): the score that best separates tune ``apply`` from tune ``skip`` (balanced accuracy; ``maybe``
   left out); ties go to the higher line. A quality floor, never a cap on count.
 * Holdout: agreement on the held-back jobs, computed once for the chosen combination, with a bootstrap 90%
@@ -28,12 +34,13 @@ import itertools
 import json
 import random
 import re
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
 from hiredra.scoring.rate import CALIBRATION_DIR, RATINGS_PATH
-from hiredra.scoring.score import DEFAULT_WEIGHTS_PATH, Weights, score_job
+from hiredra.scoring.score import DEFAULT_WEIGHTS_PATH, LEVELS, Weights, score_job, skill_fit
 
 RANK = {"skip": 0, "maybe": 1, "apply": 2}
 NEAR_BEST = 0.01
@@ -47,6 +54,11 @@ GRID_X = (0.2, 0.4, 0.6)
 GRID_BACKEND = (0.5, 0.75, 1.0)
 GRID_DATA_ML = (0.25, 0.5)
 GRID_GENERIC = (0.0, 0.25)
+GRID_GAP_SCOPE = ("below_bar", "short_of_full")
+GRID_GAP_PER_SKILL = (False, True)
+#: (production, built-with, learned) = Strong / Working / Familiar: off, mild, strong.
+GRID_LEVELS = ((1.0, 1.0, 1.0), (1.0, 0.9, 0.75), (1.0, 0.8, 0.6))
+STARTS = ("current", "design")
 
 REPORT_PATH = CALIBRATION_DIR / "step7-report.md"
 SNAPSHOT_PATH = CALIBRATION_DIR / "step7-snapshot.json"
@@ -65,6 +77,7 @@ class RatedJob:
     reason: str
     bucket: str | None
     skills: tuple[tuple[float, str], ...]  # (similarity, requirement) per extracted skill
+    levels: tuple[str | None, ...] = ()  # per skill, the profile level of the owner skill it matched
 
 
 @dataclass(frozen=True)
@@ -76,12 +89,16 @@ class Combo:
     backend: float
     data_ml: float
     generic: float
+    gap_scope: str = "below_bar"
+    gap_per_skill: bool = False
+    levels: tuple[float, float, float] = (1.0, 1.0, 1.0)
 
     def weights(self, base: Weights) -> Weights:
         domain = {**base.domain_fit, "backend": self.backend, "data": self.data_ml, "ml": self.data_ml,
                   "generic_swe": self.generic}  # fmt: skip
         return replace(base, w_domain=self.w_domain, w_gap=self.w_gap, cover_bar=self.cover_bar,
-                       good_to_have_factor=self.x, domain_fit=domain)  # fmt: skip
+                       good_to_have_factor=self.x, domain_fit=domain, gap_scope=self.gap_scope,
+                       gap_per_skill=self.gap_per_skill, level_factor=dict(zip(LEVELS, self.levels)))  # fmt: skip
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -119,22 +136,63 @@ def cover_bars(adj: float, have: float) -> tuple[float, ...]:
 
 def grid(adj: float, have: float) -> list[Combo]:
     return [Combo(*c) for c in itertools.product(GRID_W_DOMAIN, GRID_W_GAP, cover_bars(adj, have), GRID_X,
-                                                  GRID_BACKEND, GRID_DATA_ML, GRID_GENERIC)]  # fmt: skip
+                                                  GRID_BACKEND, GRID_DATA_ML, GRID_GENERIC, GRID_GAP_SCOPE,
+                                                  GRID_GAP_PER_SKILL, GRID_LEVELS)]  # fmt: skip
 
 
 def default_combo(base: Weights) -> Combo:
     d = base.domain_fit
     return Combo(base.w_domain, base.w_gap, base.cover_bar, base.good_to_have_factor, d["backend"], d["data"],
-                 d["generic_swe"])  # fmt: skip
+                 d["generic_swe"], base.gap_scope, base.gap_per_skill,
+                 tuple(base.level_factor[lvl] for lvl in LEVELS))  # fmt: skip
+
+
+def design_combo(start: Combo) -> Combo:
+    """The owner's 2026-09-07 structure on top of ``start``: the gap counts every skill short of a full match,
+    as a plain Euclidean sum, and is switched on (the smallest non-zero grid weight if it was off)."""
+    w_gap = start.w_gap if start.w_gap > _EPS else min(g for g in GRID_W_GAP if g > 0)
+    return replace(start, gap_scope="short_of_full", gap_per_skill=False, w_gap=w_gap)
+
+
+def _differs(a, b) -> bool:
+    if isinstance(a, tuple):
+        return any(_differs(x, y) for x, y in zip(a, b))
+    if isinstance(a, (str, bool)):
+        return a != b
+    return abs(a - b) > _EPS
 
 
 def changed_knobs(combo: Combo, default: Combo) -> int:
-    return sum(abs(a - b) > _EPS for a, b in zip(vars(combo).values(), vars(default).values()))
+    return sum(_differs(a, b) for a, b in zip(vars(combo).values(), vars(default).values()))
 
 
 def score_all(jobs: list[RatedJob], combo: Combo, base: Weights, have: float, adj: float) -> list[float]:
     w = combo.weights(base)
-    return [score_job([(fit(s, have, adj), req) for s, req in j.skills], j.bucket, w).score for j in jobs]
+    out = []
+    for j in jobs:
+        levels = j.levels or (None,) * len(j.skills)
+        pairs = [(skill_fit(fit(s, have, adj), lvl, w), req) for (s, req), lvl in zip(j.skills, levels)]
+        out.append(score_job(pairs, j.bucket, w).score)
+    return out
+
+
+@dataclass(frozen=True)
+class Ties:
+    jobs: int
+    at_top: int  # jobs sharing the highest score
+    promoted: int  # at or above the apply line
+    promoted_sharing: int  # promoted jobs whose score another promoted job also has
+    largest: int  # the biggest group of promoted jobs with one score
+    distinct_top500: int  # different scores among the 500 best
+
+
+def ties(scores: list[float], line: float | None) -> Ties:
+    rounded = [round(s, 6) for s in scores]
+    top = max(rounded, default=0.0)
+    promoted = [s for s in rounded if line is not None and s >= line - _EPS]
+    groups = Counter(promoted)
+    return Ties(len(rounded), rounded.count(top), len(promoted), sum(n for n in groups.values() if n > 1),
+                max(groups.values(), default=0), len(set(sorted(rounded, reverse=True)[:500])))  # fmt: skip
 
 
 def choose(results: list[tuple[Combo, float]], default: Combo) -> tuple[Combo, float]:
@@ -180,6 +238,28 @@ def bootstrap(scores: list[float], ratings: list[str], *, draws: int = BOOTSTRAP
 # ─────────────────────────────────────────────────────────────────────────────
 # data
 # ─────────────────────────────────────────────────────────────────────────────
+def mine_levels(conn) -> dict[str, str]:
+    """The owner skills' profile levels, by graph name (the ``nearest`` stored per skill)."""
+    return {r["name"]: r["level"] for r in conn.execute("SELECT name, level FROM skill_vocab WHERE mine")}
+
+
+def _rated_job(jid: str, split: str, rating: str, reason: str, features: dict, levels: dict[str, str]) -> RatedJob:
+    rows = features["skills"]
+    return RatedJob(jid, split, rating, reason, features["domain_bucket"],
+                    tuple((float(s["s"]), s["req"]) for s in rows),
+                    tuple(levels.get(s.get("nearest")) for s in rows))  # fmt: skip
+
+
+def load_pool(conn) -> list[RatedJob]:
+    """Every clean scored job (not on the review list), unrated, for the tie counts."""
+    levels = mine_levels(conn)
+    rows = conn.execute(
+        "SELECT job_key, score_features FROM jobs WHERE status = 'scored' AND review_reason IS NULL "
+        "AND score_features IS NOT NULL ORDER BY job_key"
+    ).fetchall()
+    return [_rated_job(r["job_key"], "pool", "", "", r["score_features"], levels) for r in rows]
+
+
 def load_rated(conn, ratings_path: Path = RATINGS_PATH) -> tuple[list[RatedJob], list[str]]:
     """The latest rating per job, joined to its stored features. Returns (usable jobs, left-out notes)."""
     latest: dict[str, dict] = {}
@@ -187,6 +267,7 @@ def load_rated(conn, ratings_path: Path = RATINGS_PATH) -> tuple[list[RatedJob],
         for row in csv.DictReader(fh):
             latest[row["job_id"]] = row  # later rows win
     jobs, left_out = [], []
+    levels = mine_levels(conn)
     for jid, row in latest.items():
         rec = conn.execute(
             "SELECT status, status_detail, score_features FROM jobs WHERE job_key = %s", (jid,)
@@ -197,9 +278,7 @@ def load_rated(conn, ratings_path: Path = RATINGS_PATH) -> tuple[list[RatedJob],
         if rec["status"] == "dropped":
             left_out.append(f"{jid} ({row['split']}, {row['rating']}): dropped, {rec['status_detail']}")
             continue
-        f = rec["score_features"]
-        skills = tuple((float(s["s"]), s["req"]) for s in f["skills"])
-        jobs.append(RatedJob(jid, row["split"], row["rating"], row["reason"], f["domain_bucket"], skills))
+        jobs.append(_rated_job(jid, row["split"], row["rating"], row["reason"], rec["score_features"], levels))
     return jobs, left_out
 
 
@@ -228,19 +307,26 @@ class Calibration:
     apply_bacc: float | None
     tune_scores: list[float]
     holdout_scores: list[float]
+    start: str = "current"
+    default_ties: Ties | None = None
+    chosen_ties: Ties | None = None
 
 
-def calibrate(jobs: list[RatedJob], base: Weights, have: float, adj: float, left_out: list[str] | None = None
-              ) -> Calibration:  # fmt: skip
+def calibrate(jobs: list[RatedJob], base: Weights, have: float, adj: float, left_out: list[str] | None = None,
+              *, start: str = "current", pool: list[RatedJob] | None = None) -> Calibration:  # fmt: skip
     tune = [j for j in jobs if j.split == "tune"]
     holdout = [j for j in jobs if j.split == "holdout"]
     t_ratings, h_ratings = [j.rating for j in tune], [j.rating for j in holdout]
     if agreement([0.0] * len(holdout), h_ratings)[1] == 0 or agreement([0.0] * len(tune), t_ratings)[1] == 0:
         raise CalibrationError("tune or holdout has no pair of jobs with different ratings; add ratings first")
 
+    if start not in STARTS:
+        raise CalibrationError(f"start must be one of {list(STARTS)}, got {start!r}")
     default = default_combo(base)
     if all(abs(default.cover_bar - b) > _EPS for b in cover_bars(adj, have)):  # off this grid: use the midpoint
         default = replace(default, cover_bar=cover_bars(adj, have)[2])
+    if start == "design":
+        default = design_combo(default)
     results = [(c, agreement(score_all(tune, c, base, have, adj), t_ratings)[0]) for c in grid(adj, have)]
     chosen, tune_a = choose(results, default)
     best = max(a for _, a in results)
@@ -249,6 +335,11 @@ def calibrate(jobs: list[RatedJob], base: Weights, have: float, adj: float, left
     h_scores = score_all(holdout, chosen, base, have, adj)
     line, bacc = apply_line(t_scores, t_ratings)
     h_a, h_pairs = agreement(h_scores, h_ratings)
+    current = default_combo(base)
+    current_line = base.apply_line if base.apply_line is not None else apply_line(
+        score_all(tune, current, base, have, adj), t_ratings)[0]  # fmt: skip
+    default_ties = ties(score_all(pool, current, base, have, adj), current_line) if pool else None
+    chosen_ties = ties(score_all(pool, chosen, base, have, adj), line) if pool else None
     return Calibration(
         have=have, adj=adj, tune=tune, holdout=holdout, left_out=left_out or [], default=default,
         default_tune_a=agreement(score_all(tune, default, base, have, adj), t_ratings)[0],
@@ -257,13 +348,22 @@ def calibrate(jobs: list[RatedJob], base: Weights, have: float, adj: float, left
         near_best=sum(a >= best - NEAR_BEST - _EPS for _, a in results),
         tune_pairs=agreement(t_scores, t_ratings)[1], holdout_a=h_a, holdout_pairs=h_pairs,
         holdout_interval=bootstrap(h_scores, h_ratings), apply_line=line, apply_bacc=bacc,
-        tune_scores=t_scores, holdout_scores=h_scores,
+        tune_scores=t_scores, holdout_scores=h_scores, start=start, default_ties=default_ties,
+        chosen_ties=chosen_ties,
     )  # fmt: skip
 
 
 def _combo_text(c: Combo) -> str:
     return (f"w_domain {c.w_domain}, w_gap {c.w_gap}, cover_bar {c.cover_bar:.3f}, good-to-have {c.x}, "
-            f"backend {c.backend}, data/ml {c.data_ml}, generic_swe {c.generic}")  # fmt: skip
+            f"backend {c.backend}, data/ml {c.data_ml}, generic_swe {c.generic}, gap_scope {c.gap_scope}, "
+            f"gap_per_skill {str(c.gap_per_skill).lower()}, levels {'/'.join(map(str, c.levels))}")  # fmt: skip
+
+
+def _ties_text(t: Ties) -> str:
+    return (
+        f"{t.at_top} at the top score; {t.promoted_sharing} of {t.promoted} promoted share a score "
+        f"(largest group {t.largest}); {t.distinct_top500} different scores in the top 500"
+    )
 
 
 def summary(cal: Calibration) -> str:
@@ -272,8 +372,9 @@ def summary(cal: Calibration) -> str:
     lines = [
         f"match thresholds: full credit from {cal.have}, partial from {cal.adj}",
         f"rated jobs used: {len(cal.tune)} tune + {len(cal.holdout)} holdout ({len(cal.left_out)} left out: dropped by the filters since)",
-        f"grid: {len(GRID_W_DOMAIN) * len(GRID_W_GAP) * 5 * len(GRID_X) * len(GRID_BACKEND) * len(GRID_DATA_ML) * len(GRID_GENERIC)} combinations",
-        f"current weights:  tune A {cal.default_tune_a:.3f}, holdout A {cal.default_holdout_a:.3f}",
+        f"grid: {len(grid(cal.adj, cal.have))} combinations",
+        f"start ({cal.start}): {_combo_text(cal.default)}",
+        f"start:            tune A {cal.default_tune_a:.3f}, holdout A {cal.default_holdout_a:.3f}",
         f"best tune A {cal.best_tune_a:.3f}; {cal.near_best} combinations within {NEAR_BEST}",
         f"chosen ({changed_knobs(cal.chosen, cal.default)} knobs changed): {_combo_text(cal.chosen)}",
         f"chosen:           tune A {cal.tune_a:.3f} ({cal.tune_pairs} pairs), "
@@ -282,6 +383,9 @@ def summary(cal: Calibration) -> str:
         f"apply line: {cal.apply_line:.3f} (balanced accuracy on tune apply vs skip {cal.apply_bacc:.2f})"
         if cal.apply_line is not None else "apply line: none (tune needs both apply and skip ratings)",
     ]  # fmt: skip
+    if cal.default_ties and cal.chosen_ties:
+        lines += [f"ties over {cal.chosen_ties.jobs} clean scored jobs, current weights: {_ties_text(cal.default_ties)}",
+                  f"ties over {cal.chosen_ties.jobs} clean scored jobs, chosen:          {_ties_text(cal.chosen_ties)}"]  # fmt: skip
     return "\n".join(lines)
 
 
@@ -312,6 +416,9 @@ def write_weights(cal: Calibration, path: Path = DEFAULT_WEIGHTS_PATH, *, today:
         "w_gap": c.w_gap,
         "cover_bar": round(c.cover_bar, 6),
         "good_to_have_factor": c.x,
+        "gap_scope": c.gap_scope,
+        "gap_per_skill": str(c.gap_per_skill).lower(),
+        "level_factor": "{" + ", ".join(f"{lvl}: {v}" for lvl, v in zip(LEVELS, c.levels)) + "}",
         "apply_line": round(cal.apply_line, 6) if cal.apply_line is not None else "null",
     }  # fmt: skip
     for key, value in subs.items():
