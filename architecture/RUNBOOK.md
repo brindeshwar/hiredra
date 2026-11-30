@@ -1,0 +1,148 @@
+# Runbook: running the pipeline
+
+How to run Hiredra's stages, in what order, how often, and what to do when one stops. Every command
+here is a real entry point on `main`; the daily pass in section 1 is the one run on 2026-11-28/29.
+
+Run the commands from the repo root with the virtual environment active (`.venv\Scripts\Activate.ps1`
+in PowerShell), or put `uv run` in front of each one.
+
+## 0. Before a run
+
+1. Start Docker Desktop, then the database: `docker compose up -d` (Postgres 17 + pgvector, localhost
+   only; the password is in `.env`).
+2. Check the schema is current: `python -m hiredra.pg status`. If a migration is pending, back up first
+   (section 5), then `python -m hiredra.pg migrate`.
+3. **Until `build/e2e` merges into `main`, run from a `build/e2e` checkout.** The local database already
+   carries that branch's migrations (0008, 0009). From a `main` checkout, `pg status` reports them as
+   "applied, but its file is gone", and the commands that check the schema refuse to run. The pipeline
+   commands are the same on both branches.
+
+## 1. One pipeline run, in order
+
+| # | Command | What it does | Lock | Cost |
+|---|---|---|---|---|
+| 1 | `python -m hiredra.sourcing crawl` | Reads every board that is due (section 2) on the conveyor belt of tasks; saves new and re-seen postings | `sourcing` | No LLM. About 2.5 h when every board is due (16,604 boards, 2026-11-28/29) |
+| 2 | `python -m hiredra.filter` | Location, language, seniority and role-type gates on the new postings, then the liveness check for aggregator jobs | none | No LLM. Minutes |
+| 3 | `python -m hiredra.extraction` | Skills, domain and legitimacy for each surviving job | `llm` | Gemini flash-lite up to 450 requests a day, then NVIDIA's model automatically |
+| 4 | `python -m hiredra.graph sync` | Adds the new skill names to the graph and embeds them locally | `graph` | No API. CPU |
+| 5 | `python -m hiredra.graph.describe` | A one-line description for each new skill, and the "same skill as an existing one?" check | `llm` | At most 60 flash-lite requests a day, then NVIDIA's model |
+| 6 | `python -m hiredra.scoring run` | Scores every job whose skills are all described; re-scores a job when the weights, the embedding model or the profile's skills changed | `graph` | No API |
+| 7 | `python -m hiredra.graph audit` | Read-only health checks; a WARNING names the step to run | none | No API |
+
+**Why this order:**
+- **Steps 1 and 2:** the filter only judges postings the crawl has saved.
+- **Steps 3 and 4:** sync embeds the skill names extraction found.
+- **Steps 4 and 5:** describe needs the index current; it refuses to run ("NOT RUN: the index is not
+  current") until sync has run. Generated descriptions are stored but not embedded
+  (`embedding.description_sources` in `config/graph.yml`), so no second sync is needed.
+- **Steps 5 and 6:** a job waits unscored until all its skills are described.
+
+If describe reports merges ("merges changed some jobs' skills"), run `python -m hiredra.scoring run --force`
+once: it re-scores every scored job against the merged skills (no API).
+
+**Then look at the result:**
+
+| Command | Shows |
+|---|---|
+| `python -m hiredra.scoring status` | The live score version, embedding tag and profile, and the counts |
+| `python -m hiredra.scoring list [--top N]` | The ranked list (promoted jobs; `--all` for every scored job) |
+| `python -m hiredra.scoring review` | The review list: suspect or likely-ghost postings, low extraction confidence, too few skills |
+| `python -m hiredra.scoring show <job_id>` | One job's score, term by term, with each skill's match |
+| `python -m hiredra.scoring release <job_id>` | Promotes a job below the apply line or on the review list (the owner's call) |
+| `python -m hiredra.scoring reject <job_id>` | Drops a scored job ("review: rejected") |
+
+## 2. Cadence
+
+**The cadence is the user's choice** (the person using the app; decision OD21):
+- In the desktop app, the user either runs the whole pass (steps 1 to 7) with one button, or sets a
+  schedule for it in the app. Scheduling lives in the app, never in an operating-system scheduled
+  task (decision #43).
+- Until the app has these controls, the pass is run by hand with the commands in section 1.
+- A suggested rhythm: once a day when the machine is on, and at least once a week.
+
+**Why daily works:** the crawl reads only the boards that are due.
+- Each board has its own cadence:
+  - daily for a board with an India- or remote-eligible posting in its recent crawls;
+  - weekly for the rest (about 5,300 daily and 12,200 weekly boards).
+- A daily crawl therefore reads only the due part (about 4,200 boards on a typical day).
+- A crawl after a long gap reads everything that came due meanwhile.
+
+**Budget:**
+- Extraction and describe share the flash-lite meter (450 requests a day, 90% of the free 500). It resets
+  at midnight Pacific time; the step's message gives the local time.
+- Once it is spent, both go on with NVIDIA's model on its own meter (10,000 accepted requests a day). A
+  daily run therefore drains the day's new jobs.
+- On a 429, a 5xx or a network error, the LLM steps keep retrying with backoff (1, 2, 4, 8 s, capped at
+  120 s). Only a daily budget stops them.
+
+## 3. Locks
+
+Each lock is a Postgres advisory lock held on a connection of its own. The server releases it the moment
+that connection ends, so a crash or a killed process never leaves a stale lock and there is nothing to
+clean up.
+
+| Lock | Held by |
+|---|---|
+| `sourcing` | `sourcing crawl` |
+| `llm` | `extraction`, `graph.describe` (both spend the flash-lite meter) |
+| `graph` | `graph sync`, `graph consistency`, `graph harvest` (not a dry run), `graph clean --apply`, `graph merges --apply`, `graph overlay`, `graph calibrate` (not `--suggest`), `scoring run` (the freeze rule: the graph can't change during a scoring run) |
+
+**When a lock is taken:**
+- The second command prints who holds it (pid, what, since) and stops without doing anything. It exits
+  with code 4; `sourcing crawl` exits with 1.
+- **Wait for the holder to finish. Never force it.**
+
+**Not covered by any lock:**
+- `filter` takes no lock, and `sourcing run` (a named run config) doesn't take the `sourcing` lock.
+- Run `filter` after the crawl has finished, and don't start two of either at once.
+- Commands that hold different locks don't block each other. The pass above still runs them one after
+  another; running stages side by side hasn't been exercised.
+
+## 4. When a step stops
+
+| What you see | What to do |
+|---|---|
+| The crawl stopped part-way (closed window, reboot) | `python -m hiredra.sourcing crawl --resume`: the boards finished so far are saved |
+| Extraction or describe stopped on a daily budget | Nothing: what is done is saved; the next run continues (with NVIDIA's model if Gemini's day is spent) |
+| describe: "NOT RUN: the index is not current" | Run `python -m hiredra.graph sync`, then describe again |
+| A step printed that a lock is held | Wait for the other run to finish, then start the step again |
+| `graph audit` printed a WARNING | Run the step the warning names |
+| The crawl log shows `HTTP 429 ... cooling down` | Nothing: that board or platform rests and the crawl goes on. A refusal is never bypassed |
+
+## 5. Backups
+
+`uv run python scripts/backup_private.py [--with-db]` copies the hand-made, git-ignored files into the private
+folder set as `HIREDRA_BACKUP_DIR` in `.env`:
+- the profile;
+- the calibration data;
+- the reviewed skill merges;
+- the run logs.
+
+`.env` is never copied.
+
+With `--with-db` it also dumps the database and checks the dump by restoring it into a scratch database
+and comparing every table's row count. It keeps the newest 8 dated folders.
+
+**When to run it:**
+- **Weekly:** `--with-db`.
+- **Always first, with `--with-db`:**
+  - before a migration;
+  - before any step that deletes or rewrites rows in bulk (a re-gate, `graph clean --apply`,
+    `graph merges --apply`).
+
+## 6. Occasional steps (not part of the daily pass)
+
+| When | Command |
+|---|---|
+| The owner changed the profile (`data/master_profile.md` re-exported) | `python -m hiredra.graph overlay`: proposes links for skill names it can't place. After the owner approves them, run `python -m hiredra.graph overlay --apply`, then `python -m hiredra.scoring run` (it re-scores on its own) |
+| New merges to review | `python -m hiredra.graph merges` (a dry run that writes the plan), then the owner reviews it, then `python -m hiredra.graph merges --apply`, then `python -m hiredra.scoring run --force` |
+| Board list changes | `python -m hiredra.sourcing boards ...` (see `--help`) |
+| Re-calibrating weights | `python -m hiredra.scoring calibrate`: deliberate, dry run first; never part of a routine run |
+
+## 7. Later stages
+
+The résumé and cover letter, the Apply workspace and the desktop app are on the `build/e2e` branch until it
+merges into `main`. Then:
+- this runbook gains the packet top-up step (it takes the `llm` lock, so it runs after extraction and
+  describe);
+- the desktop app's Pipeline screen runs the same steps in the same order, under the same locks.
