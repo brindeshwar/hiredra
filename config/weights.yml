@@ -25,6 +25,21 @@ w_gap: 0.0
 # them (D1): at or below adj, gap_distance would only count hard misses.
 cover_bar: 0.636667
 
+# Which skills the gap counts. below_bar (weights v1): only skills under cover_bar, so a job that
+# clears every skill has gap 0. short_of_full: every skill short of a full match (fit < 1.0), as
+# in the owner's 2026-09-07 worked example, so a near-miss match still costs a little.
+gap_scope: below_bar
+
+# false (weights v1): gap = sqrt(sum of squared shortfalls). true: divide that sum by the total
+# skill weight before the root, so a 30-skill job does not collect more gap than an 8-skill one
+# just for being long.
+gap_per_skill: false
+
+# A skill's fit is multiplied by the factor of the profile level of the owner skill it matched
+# (Strong = production, Working = built-with, Familiar = learned; D4). All 1.0 (weights v1) =
+# levels ignored.
+level_factor: {production: 1.0, built-with: 1.0, learned: 1.0}
+
 # A good-to-have skill weighs this much (a required one weighs 1.0), in coverage and gap.
 good_to_have_factor: 0.4
 

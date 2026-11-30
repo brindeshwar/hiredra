@@ -32,7 +32,7 @@ from hiredra.graph.fit import fit_skills
 from hiredra.graph.index import load_skills
 from hiredra.profile import ProfileSkills
 from hiredra.quota import classify_failure
-from hiredra.scoring.score import Weights, review_reasons, score_job, skill_weight
+from hiredra.scoring.score import Weights, review_reasons, score_job, skill_fit, skill_weight
 from hiredra.storage import add_note, resolve_alias, set_score, set_status
 from hiredra.storage import select_jobs as _jobs_where
 
@@ -147,6 +147,9 @@ def build_features(job: dict, skills: list[dict], fits, result, reasons, weights
             "w_domain": weights.w_domain,
             "w_skills": weights.w_skills,
             "w_gap": weights.w_gap,
+            "gap_scope": weights.gap_scope,
+            "gap_per_skill": weights.gap_per_skill,
+            "level_factor": dict(weights.level_factor),
         },
         "review_reason": reasons,
     }
@@ -203,7 +206,11 @@ def run_scoring(
             stats.stopped, stats.stop_detail = kind, str(err).splitlines()[0][:300] if str(err) else kind
             break
 
-        result = score_job([(f.fit, i["requirement"]) for f, i in zip(fits, items)], job["domain_bucket"], weights)
+        result = score_job(
+            [(skill_fit(f.fit, levels.get(f.nearest), weights), i["requirement"]) for f, i in zip(fits, items)],
+            job["domain_bucket"],
+            weights,
+        )
         reasons = review_reasons(job, len(items), weights.min_skills)
         features = build_features(job, items, fits, result, reasons, weights, graph_cfg, levels)
         set_score(
