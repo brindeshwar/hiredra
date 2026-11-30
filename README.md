@@ -41,9 +41,10 @@ As of 28 November 2026:
 - **5,156** skills in the graph, each described in one line and embedded locally (Qwen3-Embedding-0.6B
   on the CPU).
 - Skill-match thresholds calibrated on **174** hand-labelled skill pairs (87 tune, 87 holdout).
-- Score weights calibrated on **45** blind ratings of real jobs: rank agreement on the held-out jobs is
-  **0.727**, below the 0.85 target, and the reasons are written down in
-  [the calibration summary](calibration/reports/step7-summary.md).
+- Score weights chosen from **49** blind ratings of real jobs (30 November): six versions of the gap
+  and fit rules were compared by cross-validation, and the chosen one agrees with the ratings on
+  **0.719** of job pairs it was not tuned on, below the 0.85 target; see
+  [the weights summary](calibration/reports/weights-v2-summary.md).
 - **2,446** tests; CI runs them twice (without and with Postgres), plus a full-history secret scan.
 
 ## The six hard rules
