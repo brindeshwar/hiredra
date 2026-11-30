@@ -53,10 +53,12 @@ once: it re-scores every scored job against the merged skills (no API).
 
 ## 2. Cadence
 
-**The current setting (open decision OD21, adjustable any time; this file holds the current value):**
-- Run the whole pass (steps 1 to 7) once a day when the machine is on, and at least once a week.
-- The trigger is manual for now. Later it becomes a feature of the desktop app, never a scheduled
+**The cadence is the user's choice** (the person using the app; decision OD21):
+- In the desktop app, the user either runs the whole pass (steps 1 to 7) with one button, or sets a
+  schedule for it in the app. Scheduling lives in the app, never in an operating-system scheduled
   task (decision #43).
+- Until the app has these controls, the pass is run by hand with the commands in section 1.
+- A suggested rhythm: once a day when the machine is on, and at least once a week.
 
 **Why daily works:** the crawl reads only the boards that are due.
 - Each board has its own cadence:
