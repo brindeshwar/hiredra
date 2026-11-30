@@ -89,6 +89,8 @@ python -m hiredra.graph audit             # health checks: a WARNING names the s
 python -m hiredra.scoring list            # the ranked list
 ```
 
+The order, cadence and locks, and what to do when a step stops: [RUNBOOK.md](architecture/RUNBOOK.md).
+
 ## End to end
 
 One command runs every stage in order and stops at the first one that fails:
