@@ -105,9 +105,11 @@ score = w_domain * domain_fit + w_skills * coverage - w_gap * gap_distance
   above `HAVE` it counts fully; between `ADJ` and `HAVE` it counts as `s`; below `ADJ` it doesn't count.
 - **Thresholds:** `HAVE` and `ADJ` are calibrated by an F1 sweep over hand-labelled skill pairs, scored
   once on a holdout.
-- **Weights:** set from the owner's blind ratings of real jobs (pairwise rank agreement on a
-  6,300-combination grid, scored once on held-out jobs), then frozen. Version 1 is in
-  `config/weights.yml`; see `calibration/reports/step7-summary.md`.
+- **Weights:** set from the owner's blind ratings of real jobs (pairwise rank agreement over a
+  grid of weight combinations, tested by cross-validation), then frozen. Version 2 is in
+  `config/weights.yml`: the gap counts every skill short of a full match, averaged per skill, and
+  the owner's skill levels (Strong, Working, Familiar) scale each match. It was chosen from six
+  versions of the gap and fit rules; see `calibration/reports/weights-v2-summary.md`.
 - **The review gate:** a job flagged suspect or ghost by the legitimacy check, or with too few skills,
   goes to a review list, not the ranked list.
 - **The apply line** is a quality floor, not a cap: every job above it is worked through in priority
