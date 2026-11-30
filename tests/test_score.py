@@ -226,9 +226,10 @@ def test_the_shipped_config_loads_against_the_shipped_graph_config():
 
     g = load_graph_config()
     w = sc.load_weights(g)
-    # Step 7 froze the weights (calibration step7-2026-11-26): the bar is one of the grid's five, inside (adj, have)
+    # weights v2 (formula-v5-2026-11-30, the formula experiment): the bar is one of the grid's five, inside (adj, have)
     assert g.adj < w.cover_bar < g.have
-    assert w.apply_line is not None and w.calibration_id.startswith("step7-") and w.min_skills == 3
+    assert w.apply_line is not None and w.calibration_id.startswith("formula-v5-") and w.min_skills == 3
+    assert (w.gap_scope, w.gap_per_skill, w.w_gap) == ("short_of_full", True, 0.25)
     assert w.score_version.startswith(w.calibration_id + ":") and len(w.score_version.split(":")[1]) == 8
 
 

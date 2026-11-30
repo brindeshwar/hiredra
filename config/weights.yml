@@ -4,12 +4,14 @@
 #   score = w_domain * domain_fit + w_skills * coverage - w_gap * gap_distance
 #
 # There is no legitimacy term (D2): suspect / likely_ghost postings and low-confidence
-# extractions go to the review list instead. The values below are weights version 1, frozen by
-# Step 7's calibration on the owner's blind ratings of real jobs (`python -m hiredra.scoring
-# calibrate --write`; summary in calibration/reports/step7-summary.md). Re-calibrate deliberately,
-# with a dry run first; don't hand-edit them.
+# extractions go to the review list instead. The values below are weights version 2 (formula V5),
+# chosen 2026-11-30 by the formula experiment on the owner's 49 blind ratings: six versions of the
+# gap and fit rules, each tuned on the same grid and tested by cross-validation; V5 (the owner's
+# gap, averaged per skill, with skill levels) won by the rule fixed before the results (summary in
+# calibration/reports/weights-v2-summary.md). Version 1 (step7-2026-11-26) is in git history.
+# Re-calibrate deliberately, with a dry run first; don't hand-edit them.
 
-calibration_id: step7-2026-11-26        # set by `calibrate --write`
+calibration_id: formula-v5-2026-11-30
 
 # The LLM's domain bucket -> a step value in [0, 1]. agent_llm = 1.0 and other = 0.0 are
 # fixed (D15); Step 7 searches backend in {0.5, 0.75, 1.0}, data/ml in {0.25, 0.5} and
@@ -18,34 +20,34 @@ domain_fit: {agent_llm: 1.0, backend: 0.5, data: 0.5, ml: 0.5, generic_swe: 0.25
 
 w_domain: 1.0
 w_skills: 1.0
-w_gap: 0.0
+w_gap: 0.25
 
 # A skill counts as covered when its fit is at least this. null = the midpoint of
 # (fit.adj, fit.have) from config/graph.yml, worked out at load. Must sit strictly between
 # them (D1): at or below adj, gap_distance would only count hard misses.
-cover_bar: 0.636667
+cover_bar: 0.593333
 
 # Which skills the gap counts. below_bar (weights v1): only skills under cover_bar, so a job that
 # clears every skill has gap 0. short_of_full: every skill short of a full match (fit < 1.0), as
 # in the owner's 2026-09-07 worked example, so a near-miss match still costs a little.
-gap_scope: below_bar
+gap_scope: short_of_full
 
 # false (weights v1): gap = sqrt(sum of squared shortfalls). true: divide that sum by the total
 # skill weight before the root, so a 30-skill job does not collect more gap than an 8-skill one
 # just for being long.
-gap_per_skill: false
+gap_per_skill: true
 
 # A skill's fit is multiplied by the factor of the profile level of the owner skill it matched
 # (Strong = production, Working = built-with, Familiar = learned; D4). All 1.0 (weights v1) =
 # levels ignored.
-level_factor: {production: 1.0, built-with: 1.0, learned: 1.0}
+level_factor: {production: 1.0, built-with: 0.9, learned: 0.75}
 
 # A good-to-have skill weighs this much (a required one weighs 1.0), in coverage and gap.
 good_to_have_factor: 0.4
 
 # The quality floor (D13): jobs at or above it are promoted to tailoring. null = nothing is
 # promoted yet (Step 8 refuses to start). Jobs below it stay scored and visible.
-apply_line: 1.320513
+apply_line: 1.326968
 
 # A job with fewer extracted skills than this goes to the review list (few_skills) instead of
 # the ranked list: with 1 or 2 skills, coverage is trivially high (1 of 1 cleared = 100%).
