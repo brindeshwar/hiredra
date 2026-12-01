@@ -91,6 +91,9 @@ python -m hiredra.scoring list            # the ranked list
 
 The order, cadence and locks, and what to do when a step stops: [RUNBOOK.md](architecture/RUNBOOK.md).
 
+To see the stages work end to end without anyone's data, run the demo: an invented profile, about 20
+public boards and placeholder weights, in a database of its own ([demo.md](architecture/demo.md)).
+
 Run the tests with `uv run pytest -q`. Set `HIREDRA_TEST_DATABASE_URL` to run the database tests too.
 
 ## Credits

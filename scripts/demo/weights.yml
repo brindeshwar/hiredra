@@ -1,0 +1,27 @@
+# scripts/demo/weights.yml -- PLACEHOLDER WEIGHTS for the public demo (G4a). NOT CALIBRATED.
+#
+# Round, hand-set numbers so the demo can rank jobs without anyone's ratings. The real weights
+# (config/weights.yml) are chosen by weight calibration on the owner's blind ratings; these are
+# not, and a ranking made with them says nothing about calibration quality.
+# Same keys and checks as config/weights.yml (loading is strict).
+
+calibration_id: demo-placeholder-not-calibrated
+
+domain_fit: {agent_llm: 1.0, backend: 0.75, data: 0.5, ml: 0.5, generic_swe: 0.25, other: 0.0}
+
+w_domain: 1.0
+w_skills: 1.0
+w_gap: 0.25
+
+# null = the midpoint of config/graph.yml's fit.adj and fit.have.
+cover_bar: null
+
+gap_scope: short_of_full
+gap_per_skill: true
+level_factor: {production: 1.0, built-with: 0.9, learned: 0.75}
+good_to_have_factor: 0.5
+
+# Placeholder quality floor: jobs at or above it are shown as promoted.
+apply_line: 1.25
+
+min_skills: 3

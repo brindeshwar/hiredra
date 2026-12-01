@@ -45,6 +45,7 @@ belt:                         # the conveyor belt (owner's plan, 2026-11-07): ea
 
 jobspy:
   sites: [indeed, linkedin]     # google OFF (M0.2, 2026-10-17): 0 rows on 4 query phrasings
+                                # an empty list turns JobSpy off (a run of the boards only)
   country_indeed: India
   linkedin_fetch_description: true
   between_sites_delay: 3.0
