@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from hiredra.sourcing.job import Job
-from hiredra.sourcing.persist import PersistResult, persist_jobs
+from hiredra.sourcing.sink import PersistResult, persist_jobs
 from hiredra.sourcing.provider import CompanyEntry, FetchContext
 from hiredra.sourcing.providers.greenhouse import GreenhouseProvider
 from hiredra.storage import db
