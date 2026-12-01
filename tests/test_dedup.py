@@ -11,7 +11,7 @@ from hiredra.sourcing.dedup import (
     dedup,
 )
 from hiredra.sourcing.job import Job
-from hiredra.sourcing.persist import persist_jobs
+from hiredra.sourcing.sink import persist_jobs
 from hiredra.storage import db
 
 
