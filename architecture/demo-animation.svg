@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 528" width="880" height="528" role="img" aria-labelledby="t d">
+<title id="t">Hiredra demo: from 2,018 public job postings to a ranked list</title>
+<desc id="d">An invented profile run through the pipeline on 20 public boards. The filters keep 96 of 2,018 jobs (location drops 1,337, seniority 324, duplicates 144, role type 116, language 1). The model reads 1,651 skill mentions; code finds 376 full matches, 1,003 partial and 272 missing. Code scores every job as domain plus skills minus gap; 12 clear the placeholder apply line of 1.25, the top one at 1.739.</desc>
+<defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--surface)"/><line x1="0" y1="0" x2="0" y2="5" stroke="var(--gap)" stroke-width="2"/></pattern></defs>
+<style>
+svg{--surface:#fcfcfb;--border:#e4e3df;--ink:#0b0b0b;--ink2:#52514e;--ink3:#6f6e69;--track:#efeeeb;
+ --kept:#2a78d6;--dom:#2a78d6;--skl:#eb6834;--have:#1c5cab;--adj:#86b6ef;--miss:#d3d2cd;--gap:#52514e;
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+@media (prefers-color-scheme:dark){svg{--surface:#1a1a19;--border:#34332f;--ink:#f0efec;--ink2:#c3c2b7;--ink3:#a3a29a;
+ --track:#2a2a28;--kept:#3987e5;--dom:#3987e5;--skl:#d95926;--have:#5598e7;--adj:#1c5cab;--miss:#4a4945;--gap:#c3c2b7}}
+.card{fill:var(--surface);stroke:var(--border)}
+.h1{font-size:19px;font-weight:700;fill:var(--ink)}.h2{font-size:14px;font-weight:650;fill:var(--ink)}
+.sub{font-size:12.5px;fill:var(--ink2)}.num{font-size:14px;font-weight:650;fill:var(--ink);font-variant-numeric:tabular-nums}
+.drop{font-size:13px;fill:var(--ink2);font-variant-numeric:tabular-nums}.note{font-size:11.5px;fill:var(--ink3)}
+.lab{font-size:13px;fill:var(--ink)}.rank{font-size:13px;fill:var(--ink3)}.score{font-size:13px;font-weight:650;fill:var(--ink);font-variant-numeric:tabular-nums}
+.foot{font-size:12px;fill:var(--ink2)}
+.track{fill:var(--track)}.kept{fill:var(--kept)}.dom{fill:var(--dom)}.skl{fill:var(--skl)}
+.band-have{fill:var(--have)}.band-adjacent{fill:var(--adj)}.band-missing{fill:var(--miss)}
+.gap{fill:url(#hatch)}.apply{stroke:var(--ink2);stroke-width:1.5;stroke-dasharray:4 3}
+.kept,[class*="band-"]{transform-box:fill-box;transform-origin:left center}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+.fun{animation:fun 26s infinite both;transform:scaleX(0.0476)}.a1{animation:a1 26s infinite both}.a2{animation:a2 26s infinite both}.a3{animation:a3 26s infinite both}.a4{animation:a4 26s infinite both}.a5{animation:a5 26s infinite both}.a6{animation:a6 26s infinite both}.a7{animation:a7 26s infinite both}.a8{animation:a8 26s infinite both}.a9{animation:a9 26s infinite both}.a10{animation:a10 26s infinite both}.a11{animation:a11 26s infinite both}.a12{animation:a12 26s infinite both}.a13{animation:a13 26s infinite both}.a14{animation:a14 26s infinite both}.g15{animation:g15 26s infinite both;transform:scaleX(1.0)}.a16{animation:a16 26s infinite both}.g17{animation:g17 26s infinite both;transform:scaleX(1.0)}.a18{animation:a18 26s infinite both}.g19{animation:g19 26s infinite both;transform:scaleX(1.0)}.a20{animation:a20 26s infinite both}.a21{animation:a21 26s infinite both}.a22{animation:a22 26s infinite both}.a23{animation:a23 26s infinite both}.a24{animation:a24 26s infinite both}.a25{animation:a25 26s infinite both}.a26{animation:a26 26s infinite both}.a27{animation:a27 26s infinite both}.a28{animation:a28 26s infinite both}.a29{animation:a29 26s infinite both}.a30{animation:a30 26s infinite both}@keyframes fun{0%{transform:scaleX(0)}3%{transform:scaleX(1)}6.2%{transform:scaleX(1.0000)}7.4%{transform:scaleX(0.3375)}10.600000000000001%{transform:scaleX(0.3375)}11.8%{transform:scaleX(0.1769)}15.000000000000004%{transform:scaleX(0.1769)}16.200000000000003%{transform:scaleX(0.1056)}19.400000000000002%{transform:scaleX(0.1056)}20.6%{transform:scaleX(0.0481)}23.8%{transform:scaleX(0.0481)}25.0%{transform:scaleX(0.0476)}93%{transform:scaleX(0.0476)}96%,100%{transform:scaleX(0)}}@keyframes a1{0%,3%{opacity:0;transform:none}4.5%,6.800000000000001%{opacity:1;transform:none}7.200000000000001%,100%{opacity:0;transform:none}}@keyframes a2{0%,7.4%{opacity:0;transform:none}8.9%,11.200000000000001%{opacity:1;transform:none}11.600000000000001%,100%{opacity:0;transform:none}}@keyframes a3{0%,11.8%{opacity:0;transform:none}13.3%,15.600000000000003%{opacity:1;transform:none}16.000000000000004%,100%{opacity:0;transform:none}}@keyframes a4{0%,16.200000000000003%{opacity:0;transform:none}17.700000000000003%,20.0%{opacity:1;transform:none}20.4%,100%{opacity:0;transform:none}}@keyframes a5{0%,20.6%{opacity:0;transform:none}22.1%,24.4%{opacity:1;transform:none}24.799999999999997%,100%{opacity:0;transform:none}}@keyframes a6{0%,25.0%{opacity:0;transform:none}26.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a7{0%,7.4%{opacity:0;transform:none}8.9%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a8{0%,11.8%{opacity:0;transform:none}13.3%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a9{0%,16.200000000000003%{opacity:0;transform:none}17.700000000000003%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a10{0%,20.6%{opacity:0;transform:none}22.1%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a11{0%,25.0%{opacity:0;transform:none}26.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a12{0%,7.4%{opacity:0;transform:none}8.9%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a13{0%,32%{opacity:0;transform:none}33.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a14{0%,32%{opacity:0;transform:none}33.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes g15{0%,33%{transform:scaleX(0.0)}37%,93%{transform:scaleX(1.0)}96%,100%{transform:scaleX(0.0)}}@keyframes a16{0%,36%{opacity:0;transform:none}37.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes g17{0%,38%{transform:scaleX(0.0)}42%,93%{transform:scaleX(1.0)}96%,100%{transform:scaleX(0.0)}}@keyframes a18{0%,41%{opacity:0;transform:none}42.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes g19{0%,43%{transform:scaleX(0.0)}47%,93%{transform:scaleX(1.0)}96%,100%{transform:scaleX(0.0)}}@keyframes a20{0%,46%{opacity:0;transform:none}47.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a21{0%,54%{opacity:0;transform:none}55.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a22{0%,54%{opacity:0;transform:none}55.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a23{0%,56%{opacity:0;transform:translateX(-8px)}57.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a24{0%,59%{opacity:0;transform:translateX(-8px)}60.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a25{0%,62%{opacity:0;transform:translateX(-8px)}63.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a26{0%,65%{opacity:0;transform:translateX(-8px)}66.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a27{0%,68%{opacity:0;transform:translateX(-8px)}69.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a28{0%,72%{opacity:0;transform:none}73.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a29{0%,74%{opacity:0;transform:none}75.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}@keyframes a30{0%,78%{opacity:0;transform:none}79.5%,93%{opacity:1;transform:none}96.0%,100%{opacity:0;transform:none}}</style>
+<rect x="0.5" y="0.5" width="879" height="527" rx="12" class="card"/>
+<text x="32" y="40" class="h1" text-anchor="start" >Hiredra · one run of the demo</text>
+<text x="32" y="62" class="sub" text-anchor="start" >An invented profile, 20 public job boards, placeholder weights (not calibrated). The numbers are from a real run, 2026-12-01.</text>
+<text x="32" y="104" class="h2" text-anchor="start" >Step 1 · Fetch and filter: code only, no model</text>
+<rect x="32" y="116" width="816" height="22" rx="4" class="track"/>
+<rect x="32" y="116" width="816" height="22" rx="4" class="kept fun"/>
+<text x="848" y="104" class="num a1" text-anchor="end" >2,018 jobs fetched</text>
+<text x="848" y="104" class="num a2" text-anchor="end" >681 left</text>
+<text x="848" y="104" class="num a3" text-anchor="end" >357 left</text>
+<text x="848" y="104" class="num a4" text-anchor="end" >213 left</text>
+<text x="848" y="104" class="num a5" text-anchor="end" >97 left</text>
+<text x="848" y="104" class="num a6" text-anchor="end" >96 kept</text>
+<text x="32" y="160" class="drop a7" text-anchor="start" >−1,337 location</text>
+<text x="165.0" y="160" class="drop a8" text-anchor="start" >−324 seniority</text>
+<text x="290.6" y="160" class="drop a9" text-anchor="start" >−144 duplicates</text>
+<text x="423.6" y="160" class="drop a10" text-anchor="start" >−116 role type</text>
+<text x="549.2" y="160" class="drop a11" text-anchor="start" >−1 language</text>
+<text x="32" y="178" class="note a12" text-anchor="start" >location: India, or remote open to India · seniority: 0 to 2 years asked · role: backend, agent, LLM or data work</text>
+<text x="32" y="212" class="h2 a13" text-anchor="start" >Step 2 · The model reads each job&#x27;s skills; code matches them to the profile</text>
+<text x="848" y="212" class="num a14" text-anchor="end" >1,651 skill mentions in 96 jobs</text>
+<rect x="32.0" y="224" width="184.9" height="22" rx="4" class="band-have g15"/>
+<text x="32" y="266" class="lab a16" text-anchor="start" >376 have</text>
+<text x="32" y="282" class="note a16" text-anchor="start" >≥ 0.81: full credit</text>
+<rect x="218.9" y="224" width="493.3" height="22" rx="4" class="band-adjacent g17"/>
+<text x="218.92549969715324" y="266" class="lab a18" text-anchor="start" >1,003 adjacent</text>
+<text x="218.92549969715324" y="282" class="note a18" text-anchor="start" >0.55–0.81: partial credit</text>
+<rect x="714.2" y="224" width="133.8" height="22" rx="4" class="band-missing g19"/>
+<text x="714.2241066020594" y="266" class="lab a20" text-anchor="start" >272 missing</text>
+<text x="714.2241066020594" y="282" class="note a20" text-anchor="start" >&lt; 0.55: none</text>
+<text x="32" y="316" class="h2 a21" text-anchor="start" >Step 3 · Code scores and ranks: domain + skills − gap</text>
+<text x="848" y="316" class="num a22" text-anchor="end" >12 of 96 clear the apply line</text>
+<g class="a23">
+<text x="32" y="352" class="rank" text-anchor="start" >1.</text>
+<text x="54" y="352" class="lab" text-anchor="start" >HUD · Research Engineer, Benchmarks</text>
+<rect x="380.0" y="340" width="209.0" height="16" rx="3" class="dom"/>
+<rect x="591.0" y="340" width="162.4" height="16" rx="3" class="skl"/>
+<rect x="745.2" y="340" width="8.2" height="16" class="gap"/>
+<text x="761.38" y="352" class="score" text-anchor="start" >1.739</text>
+</g>
+<g class="a24">
+<text x="32" y="380" class="rank" text-anchor="start" >2.</text>
+<text x="54" y="380" class="lab" text-anchor="start" >Canonical · Software Engineer - Python and K8s</text>
+<rect x="380.0" y="368" width="156.5" height="16" rx="3" class="dom"/>
+<rect x="538.5" y="368" width="170.8" height="16" rx="3" class="skl"/>
+<rect x="699.2" y="368" width="10.1" height="16" class="gap"/>
+<text x="717.28" y="380" class="score" text-anchor="start" >1.520</text>
+</g>
+<g class="a25">
+<text x="32" y="408" class="rank" text-anchor="start" >3.</text>
+<text x="54" y="408" class="lab" text-anchor="start" >Prodigal · Forward Deployed Engineer - AI Age…</text>
+<rect x="380.0" y="396" width="209.0" height="16" rx="3" class="dom"/>
+<rect x="591.0" y="396" width="118.9" height="16" rx="3" class="skl"/>
+<rect x="697.9" y="396" width="12.0" height="16" class="gap"/>
+<text x="717.91" y="408" class="score" text-anchor="start" >1.514</text>
+</g>
+<g class="a26">
+<text x="32" y="436" class="rank" text-anchor="start" >4.</text>
+<text x="54" y="436" class="lab" text-anchor="start" >Pramaana Labs · Software Engineer, Product</text>
+<rect x="380.0" y="424" width="209.0" height="16" rx="3" class="dom"/>
+<rect x="591.0" y="424" width="110.9" height="16" rx="3" class="skl"/>
+<rect x="682.4" y="424" width="19.5" height="16" class="gap"/>
+<text x="709.9300000000001" y="436" class="score" text-anchor="start" >1.440</text>
+</g>
+<g class="a27">
+<text x="32" y="464" class="rank" text-anchor="start" >5.</text>
+<text x="54" y="464" class="lab" text-anchor="start" >Prodigal · Forward Deployed Engineer - AI Age…</text>
+<rect x="380.0" y="452" width="209.0" height="16" rx="3" class="dom"/>
+<rect x="591.0" y="452" width="92.2" height="16" rx="3" class="skl"/>
+<rect x="667.9" y="452" width="15.3" height="16" class="gap"/>
+<text x="691.24" y="464" class="score" text-anchor="start" >1.371</text>
+</g>
+<line x1="642.5" x2="642.5" y1="332" y2="478" class="apply a28"/>
+<text x="642.5" y="492" class="note a28" text-anchor="middle" >apply line 1.25</text>
+<g class="a29"><rect x="32" y="482" width="12" height="12" rx="2" class="dom"/><text x="50" y="492" class="note" text-anchor="start" >domain</text><rect x="112" y="482" width="12" height="12" rx="2" class="skl"/><text x="130" y="492" class="note" text-anchor="start" >skills covered</text><rect x="232" y="482" width="12" height="12" class="gap"/><text x="250" y="492" class="note" text-anchor="start" >gap, subtracted</text></g>
+<text x="32" y="514" class="foot a30" text-anchor="start" >The model only reads. Every number and the order are computed by code. Nothing is ever submitted: a person clicks Submit.</text>
+</svg>

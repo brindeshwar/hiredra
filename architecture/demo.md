@@ -7,6 +7,10 @@ one job's score taken apart term by term.
 Nothing personal is used. The profile is invented, the postings are fetched live from public
 company boards, and the weights are placeholders.
 
+The same run is drawn twice: as the animation at the top of the README
+([demo-animation.svg](demo-animation.svg)), and as a page that builds up as you scroll
+([brindeshwar.github.io/hiredra](https://brindeshwar.github.io/hiredra/), source in `site/index.html`).
+
 ## Run it
 
 ```bash
