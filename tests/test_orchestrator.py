@@ -148,6 +148,30 @@ def test_happy_path(tmp_path, ctx):
     assert len(sinks[0].batches) == 3  # p1, p2, jobspy
 
 
+def test_empty_jobspy_sites_runs_the_boards_only(tmp_path, ctx, monkeypatch):
+    """No sites and no injected source: JobSpy is never built, and the run is still ok."""
+    import hiredra.sourcing.orchestrator as orch
+
+    def no_jobspy(*a, **k):
+        raise AssertionError("JobSpy must not be built when jobspy.sites is empty")
+
+    monkeypatch.setattr(orch, "JobSpySource", no_jobspy)
+    p1 = FakeProvider("p1", jobs=[_job(job_id="p1:1", company="Acme")])
+    store = FakeRunStore()
+    report = run(
+        _config(),
+        companies=load_companies(_companies_yaml(tmp_path, [("Acme", "p1")])),
+        sink_factory=lambda run_id: RecordingSink(),
+        run_store=store,
+        ctx=ctx,
+        registry=(p1,),
+        sleep=lambda s: None,
+    )
+    assert report.status == "ok"
+    assert p1.calls == ["Acme"]
+    assert report.jobspy == ()
+
+
 # ── status roll-up ───────────────────────────────────────────────────────
 def test_fetcherror_makes_partial_other_companies_still_run(tmp_path, ctx):
     companies = _companies_yaml(tmp_path, [("Acme", "p1"), ("Beta", "p2")])

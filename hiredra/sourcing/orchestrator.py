@@ -256,7 +256,8 @@ def run(
         handle = run_store.begin(config.kind, config.config_name, resume=resume)
         sink = sink_factory(handle.run_id)
         companies_done: set[str] = set(handle.companies_done)
-        jobspy_done = handle.jobspy_done
+        # An empty ``jobspy.sites`` turns JobSpy off: a run of the boards only (the demo's run config).
+        jobspy_done = handle.jobspy_done or (jobspy_source is None and not config.jobspy.sites)
 
         if config.path2_enabled:
             log.warning(
