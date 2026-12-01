@@ -16,29 +16,29 @@ CONFIG = funnel.load_filter_config()
 
 
 # --- the four required rules, against eligibility("India", ...) directly ---
-def test_india_city_is_eligible():
-    ok, reason = eligibility("India", "Bengaluru, India")
-    assert ok is True and "matches" in reason
+@pytest.mark.parametrize(
+    ("location", "ok", "reason_has"),
+    [
+        pytest.param("Bengaluru, India", True, "matches", id="india_city_is_eligible"),
+        pytest.param("Remote", True, "no stated region", id="worldwide_remote_with_no_restriction_is_eligible"),
+        pytest.param("London, United Kingdom", False, "GB", id="onsite_outside_india_is_not_eligible"),
+        pytest.param("Remote (US)", False, "US", id="remote_restricted_to_another_country_is_not_eligible"),
+        pytest.param("", None, "no location", id="no_location_signal_at_all_is_unknown"),
+        # Hiredra's own Ashby provider joins locations with " · " (middle dot): a US-onsite posting once read as
+        # "unknown" and slipped through (found by the max-scale sourcing test)
+        pytest.param("San Francisco · New York · United States", False, "US", id="ashby_style_us_only_posting"),
+        # over-eager punctuation stripping turned "u.s." into "u.s": "Remote U.S." read as unknown, not US-only
+        pytest.param("Remote U.S.", False, "US", id="remote_us_with_trailing_period_is_restricted"),
+    ],
+)
+def test_eligibility_rules(location, ok, reason_has):
+    got, reason = eligibility("India", location)
+    assert got is ok and reason_has in reason
 
 
 def test_india_country_name_alone_is_eligible():
     ok, _ = eligibility("India", "India")
     assert ok is True
-
-
-def test_worldwide_remote_with_no_restriction_is_eligible():
-    ok, reason = eligibility("India", "Remote")
-    assert ok is True and "no stated region" in reason
-
-
-def test_onsite_outside_india_is_not_eligible():
-    ok, reason = eligibility("India", "London, United Kingdom")
-    assert ok is False and "GB" in reason
-
-
-def test_remote_restricted_to_another_country_is_not_eligible():
-    ok, reason = eligibility("India", "Remote (US)")
-    assert ok is False and "US" in reason
 
 
 @pytest.mark.parametrize("country", ["Turkiye", "Türkiye", "Turkey"])
@@ -49,11 +49,6 @@ def test_turkey_in_every_spelling_restricts_a_remote_job(country):
 def test_remote_restricted_via_jd_text_is_not_eligible():
     ok, reason = eligibility("India", "Remote", "This role is US-based only. Must be located in the United States.")
     assert ok is False and "US" in reason
-
-
-def test_no_location_signal_at_all_is_unknown():
-    ok, reason = eligibility("India", "")
-    assert ok is None and "no location" in reason
 
 
 # --- parse() sanity: India cities resolve, remote/onsite detected ----------
@@ -78,19 +73,6 @@ def test_parse_splits_ashby_middle_dot_joined_locations():
     assert p["countries"] == ["US"]
 
 
-def test_eligibility_drops_ashby_style_us_only_posting():
-    ok, reason = eligibility("India", "San Francisco · New York · United States")
-    assert ok is False and "US" in reason
-
-
-# --- two cheap US-parse fixes found via the max-scale sourcing test ---------
-def test_remote_us_with_trailing_period_is_restricted():
-    # over-eager punctuation stripping turned "u.s." into "u.s", missing the
-    # dictionary key; "Remote U.S." read as unknown instead of US-restricted.
-    ok, reason = eligibility("India", "Remote U.S.")
-    assert ok is False and "US" in reason
-
-
 def test_uppercase_or_splits_like_lowercase_or():
     # real posting text: "Beijing OR Shanghai" -- the split wasn't case-insensitive.
     p = parse("Beijing OR Shanghai")
@@ -104,24 +86,28 @@ def test_uppercase_and_splits_like_lowercase_and():
 
 
 # --- hiredra.filter.passes_location wiring ----------------------------------
-def test_passes_location_keeps_india():
-    r = funnel.passes_location("Backend Engineer", "Bengaluru, India", "", CONFIG)
+@pytest.mark.parametrize(
+    "location",
+    [
+        pytest.param("Bengaluru, India", id="keeps_india"),
+        pytest.param("Remote", id="keeps_unrestricted_remote"),  # a definite match ("no stated region"), not "unknown"
+    ],
+)
+def test_passes_location_keeps(location):
+    r = funnel.passes_location("Backend Engineer", location, "", CONFIG)
     assert r.keep and r.reason is None
 
 
-def test_passes_location_keeps_unrestricted_remote():
-    r = funnel.passes_location("Backend Engineer", "Remote", "", CONFIG)
-    assert r.keep and r.reason is None  # a definite match ("no stated region"), not "unknown"
-
-
-def test_passes_location_drops_onsite_outside_india():
-    r = funnel.passes_location("Backend Engineer", "London, United Kingdom", "", CONFIG)
-    assert not r.keep and "GB" in r.reason
-
-
-def test_passes_location_drops_us_restricted_remote():
-    r = funnel.passes_location("Backend Engineer", "Remote (US)", "", CONFIG)
-    assert not r.keep and "US" in r.reason
+@pytest.mark.parametrize(
+    ("location", "country"),
+    [
+        pytest.param("London, United Kingdom", "GB", id="drops_onsite_outside_india"),
+        pytest.param("Remote (US)", "US", id="drops_us_restricted_remote"),
+    ],
+)
+def test_passes_location_drops(location, country):
+    r = funnel.passes_location("Backend Engineer", location, "", CONFIG)
+    assert not r.keep and country in r.reason
 
 
 def test_passes_location_keeps_and_flags_unknown_when_no_signal():
@@ -129,18 +115,18 @@ def test_passes_location_keeps_and_flags_unknown_when_no_signal():
     assert r.keep and r.reason == "unknown" and r.note == "location: unknown"
 
 
-def test_passes_location_keeps_and_notes_hybrid_with_no_place():
-    # the owner wants these retained and distinguishable, not dropped and not
-    # silently folded into the ordinary "unknown" bucket.
-    r = funnel.passes_location("Backend Engineer", "Hybrid", "", CONFIG)
-    assert r.keep and r.reason == "unknown"
-    assert r.note == "location: hybrid, place unknown"
-
-
-def test_passes_location_keeps_and_notes_in_office_with_no_place():
-    r = funnel.passes_location("Backend Engineer", "In-Office", "", CONFIG)
-    assert r.keep and r.reason == "unknown"
-    assert r.note == "location: onsite, place unknown"
+# the owner wants these retained and distinguishable, not dropped and not silently folded into the ordinary
+# "unknown" bucket.
+@pytest.mark.parametrize(
+    ("location", "note"),
+    [
+        pytest.param("Hybrid", "location: hybrid, place unknown", id="hybrid_with_no_place"),
+        pytest.param("In-Office", "location: onsite, place unknown", id="in_office_with_no_place"),
+    ],
+)
+def test_passes_location_keeps_and_notes_mode_with_no_place(location, note):
+    r = funnel.passes_location("Backend Engineer", location, "", CONFIG)
+    assert r.keep and r.reason == "unknown" and r.note == note
 
 
 def test_passes_location_no_note_when_hybrid_names_a_place():

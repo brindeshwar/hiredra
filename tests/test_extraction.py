@@ -8,6 +8,8 @@ manually-run script (scripts/smoke_test_extraction.py).
 
 from __future__ import annotations
 
+import pytest
+
 
 from hiredra import extraction
 from hiredra.storage import (
@@ -84,78 +86,89 @@ def _result(**overrides):
     return extraction.ExtractionResult(**base)
 
 
-# --- preprocessing: boilerplate footer strip --------------------------------
-def test_strip_boilerplate_footer_exact_match():
-    text = "Real JD content here.\n\nFOOTER: equal opportunity employer etc."
-    clean, log = extraction.preprocess(text, "Acme", CONFIG)
-    assert clean == "Real JD content here."
-    assert any("boilerplate footer" in note for note in log)
+# --- preprocessing: what is stripped (the boilerplate footer, a leading "About <Company>" paragraph) ----
+@pytest.mark.parametrize(
+    ("text", "company", "clean", "note_has"),
+    [
+        pytest.param(
+            "Real JD content here.\n\nFOOTER: equal opportunity employer etc.",
+            "Acme",
+            "Real JD content here.",
+            "boilerplate footer",
+            id="boilerplate_footer_exact_match",
+        ),
+        # Stripe/OpenAI's real shape: "About X" as its own bare header line, then the mission text as a separate
+        # paragraph -- both get consumed.
+        pytest.param(
+            "About Stripe\n\nStripe is a financial infrastructure platform for "
+            "businesses and does many things.\n\nWhat you'll do\n\nBuild things.",
+            "Stripe",
+            "What you'll do\n\nBuild things.",
+            "About Stripe",
+            id="about_paragraph_bare_header_plus_mission_paragraph",
+        ),
+        # "About X" with real content in the SAME paragraph (no bare header line) -- only that one paragraph is
+        # consumed.
+        pytest.param(
+            "About Acme is a great place to build things.\n\nWhat you'll do\n\nBuild things.",
+            "Acme",
+            "What you'll do\n\nBuild things.",
+            "About Acme",
+            id="about_paragraph_single_paragraph_shape",
+        ),
+    ],
+)
+def test_preprocess_strips(text, company, clean, note_has):
+    got, log = extraction.preprocess(text, company, CONFIG)
+    assert got == clean
+    assert any(note_has in note for note in log)
 
 
-def test_strip_boilerplate_footer_does_not_touch_a_near_miss():
-    # the footer text is close but not byte-identical -- must not strip.
-    text = "Real JD content here.\n\nFOOTER: equal opportunity employer, etc."
-    clean, log = extraction.preprocess(text, "Acme", CONFIG)
-    assert clean == text
-    assert log == []
-
-
-def test_strip_boilerplate_footer_no_entry_for_company_is_a_noop():
-    text = "Real JD content here.\n\nFOOTER: equal opportunity employer etc."
-    clean, log = extraction.preprocess(text, "SomeOtherCo", CONFIG)
-    assert clean == text
-    assert log == []
-
-
-# --- preprocessing: leading "About <Company>" paragraph ---------------------
-def test_strip_leading_about_paragraph_bare_header_plus_mission_paragraph():
-    # Stripe/OpenAI's real shape: "About X" as its own bare header line,
-    # then the mission text as a separate paragraph -- both get consumed.
-    text = (
-        "About Stripe\n\nStripe is a financial infrastructure platform for "
-        "businesses and does many things.\n\nWhat you'll do\n\nBuild things."
-    )
-    clean, log = extraction.preprocess(text, "Stripe", CONFIG)
-    assert clean == "What you'll do\n\nBuild things."
-    assert any("About Stripe" in note for note in log)
-
-
-def test_strip_leading_about_paragraph_single_paragraph_shape():
-    # "About X" with real content in the SAME paragraph (no bare header
-    # line) -- only that one paragraph is consumed.
-    text = "About Acme is a great place to build things.\n\nWhat you'll do\n\nBuild things."
-    clean, log = extraction.preprocess(text, "Acme", CONFIG)
-    assert clean == "What you'll do\n\nBuild things."
-    assert any("About Acme" in note for note in log)
-
-
-def test_strip_leading_about_paragraph_only_touches_the_leading_one():
-    # "About" mentioned later in the text must survive untouched.
-    text = "What you'll do\n\nBuild things. Learn more about Stripe on our site."
-    clean, log = extraction.preprocess(text, "Stripe", CONFIG)
-    assert clean == text
-    assert log == []
-
-
-def test_strip_leading_about_paragraph_no_blank_line_leaves_text_alone():
-    text = "About Stripe is a company with no blank line anywhere in this JD"
-    clean, log = extraction.preprocess(text, "Stripe", CONFIG)
-    assert clean == text
-    assert log == []
+# --- preprocessing: what is left alone ----------------------------------------------------------------
+@pytest.mark.parametrize(
+    ("text", "company"),
+    [
+        # the footer text is close but not byte-identical -- must not strip.
+        pytest.param(
+            "Real JD content here.\n\nFOOTER: equal opportunity employer, etc.", "Acme", id="footer_near_miss"
+        ),
+        pytest.param(
+            "Real JD content here.\n\nFOOTER: equal opportunity employer etc.",
+            "SomeOtherCo",
+            id="footer_no_entry_for_company_is_a_noop",
+        ),
+        # "About" mentioned later in the text must survive untouched.
+        pytest.param(
+            "What you'll do\n\nBuild things. Learn more about Stripe on our site.",
+            "Stripe",
+            id="about_paragraph_only_the_leading_one",
+        ),
+        pytest.param(
+            "About Stripe is a company with no blank line anywhere in this JD",
+            "Stripe",
+            id="about_paragraph_no_blank_line_leaves_text_alone",
+        ),
+    ],
+)
+def test_preprocess_leaves_alone(text, company):
+    assert extraction.preprocess(text, company, CONFIG) == (text, [])
 
 
 # --- preprocessing: markdown unescape + blank-line collapse -----------------
-def test_unescape_markdown_punctuation():
-    # the verified characterization set: \- \. \( \) \* \#
-    text = "open\\-weight LLMs \\(on\\-premise\\)\\. Rated \\#1\\."
-    clean, _ = extraction.preprocess(text, "Acme", CONFIG)
-    assert clean == "open-weight LLMs (on-premise). Rated #1."
-
-
-def test_collapse_excessive_blank_lines():
-    text = "A bullet\n\n\n\n\nAnother bullet"
-    clean, _ = extraction.preprocess(text, "Acme", CONFIG)
-    assert clean == "A bullet\n\nAnother bullet"
+@pytest.mark.parametrize(
+    ("text", "clean"),
+    [
+        # the verified characterization set: \- \. \( \) \* \#
+        pytest.param(
+            "open\\-weight LLMs \\(on\\-premise\\)\\. Rated \\#1\\.",
+            "open-weight LLMs (on-premise). Rated #1.",
+            id="unescape_markdown_punctuation",
+        ),
+        pytest.param("A bullet\n\n\n\n\nAnother bullet", "A bullet\n\nAnother bullet", id="collapse_blank_lines"),
+    ],
+)
+def test_preprocess_normalises(text, clean):
+    assert extraction.preprocess(text, "Acme", CONFIG)[0] == clean
 
 
 def test_preprocess_strips_are_independent_and_composable():
