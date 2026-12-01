@@ -1,0 +1,66 @@
+# scripts/demo/companies.yml -- the demo's public company boards (G4a, architecture/demo.md).
+# Public Greenhouse / Lever / Ashby boards: the job text is fetched live at demo time and never committed.
+# Chosen because their boards often carry India-eligible or remote early-career engineering roles; any
+# public board works. Imported with provenance `demo`, so only scripts/demo/run.yml crawls them.
+
+companies:
+  - name: Canonical
+    slug: canonical
+    provider: greenhouse
+  - name: Agoda
+    slug: agoda
+    provider: greenhouse
+  - name: Rubrik
+    slug: rubrik
+    provider: greenhouse
+  - name: GitLab
+    slug: gitlab
+    provider: greenhouse
+  - name: Truveta
+    slug: truveta
+    provider: greenhouse
+  - name: NK Securities Research
+    slug: nksecuritiesresearch
+    provider: greenhouse
+  - name: Prodigal
+    slug: prodigal
+    provider: greenhouse
+  - name: Enterpret
+    slug: enterpret
+    provider: greenhouse
+  - name: Rackner
+    slug: rackner
+    provider: greenhouse
+  - name: Hevo Data
+    slug: hevodata
+    provider: lever
+  - name: Beghou Consulting
+    slug: beghouconsulting
+    provider: lever
+  - name: Supabase
+    slug: supabase
+    provider: ashby
+  - name: Camunda
+    slug: camunda
+    provider: ashby
+  - name: Plane
+    slug: plane
+    provider: ashby
+  - name: Harvey
+    slug: harvey
+    provider: ashby
+  - name: HUD
+    slug: hud
+    provider: ashby
+  - name: Pramaana Labs
+    slug: pramaana-labs
+    provider: ashby
+  - name: AiPrise
+    slug: aiprise
+    provider: ashby
+  - name: Reacher
+    slug: reacher
+    provider: ashby
+  - name: Inferact
+    slug: Inferact
+    provider: ashby

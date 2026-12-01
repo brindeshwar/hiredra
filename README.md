@@ -10,6 +10,11 @@ fit with deterministic code against a bounded skill graph.
 > **Nothing auto-submits or auto-sends.** Hiredra prepares; a human reviews and clicks Submit.
 > No code path clicks Submit, Send or Apply, or posts anything to a third party.
 
+<a href="https://brindeshwar.github.io/hiredra/"><img src="architecture/demo-animation.svg" width="100%"
+alt="One run of the demo: the filters keep 96 of 2,018 public postings, code matches 1,651 skills to an invented profile, and 12 jobs clear the apply line"></a>
+
+One real run of the demo, with an invented profile and placeholder weights. **[Follow it step by step](https://brindeshwar.github.io/hiredra/)**, or run it yourself ([demo.md](architecture/demo.md)).
+
 ## The pipeline
 
 ```
@@ -90,6 +95,9 @@ python -m hiredra.scoring list            # the ranked list
 ```
 
 The order, cadence and locks, and what to do when a step stops: [RUNBOOK.md](architecture/RUNBOOK.md).
+
+To see the stages work end to end without anyone's data, run the demo: an invented profile, about 20
+public boards and placeholder weights, in a database of its own ([demo.md](architecture/demo.md)).
 
 ## End to end
 

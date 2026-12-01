@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hiredra · one run, step by step</title>
+<meta name="description" content="Follow one real run of Hiredra's demo: 2,018 public job postings, an invented profile, and code that filters, matches and ranks them.">
+<style>
+:root{color-scheme:light;
+  --surface:#fcfcfb;--surface2:#f3f2ef;--border:#e4e3df;--ink:#0b0b0b;--ink2:#52514e;--ink3:#6f6e69;
+  --blue:#2a78d6;--orange:#eb6834;--have:#1c5cab;--adj:#86b6ef;--miss:#c9c8c3;--dropped:#d3d2cd;--gapink:#52514e}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;
+  --surface:#1a1a19;--surface2:#232321;--border:#34332f;--ink:#f0efec;--ink2:#c3c2b7;--ink3:#a3a29a;
+  --blue:#3987e5;--orange:#d95926;--have:#5598e7;--adj:#1c5cab;--miss:#4a4945;--dropped:#3a3936;--gapink:#c3c2b7}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--surface);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+a{color:var(--blue)}
+.wrap{max-width:1040px;margin:0 auto;padding-left:24px;padding-right:24px}
+header.hero{min-height:88vh;display:flex;flex-direction:column;justify-content:center}
+.kicker{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);margin:0 0 12px}
+h1{font-size:clamp(34px,6vw,56px);line-height:1.08;margin:0 0 18px;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3.4vw,32px);line-height:1.2;margin:0 0 12px;letter-spacing:-.01em}
+.lede{font-size:19px;color:var(--ink2);max-width:680px;margin:0 0 10px}
+.small{font-size:13px;color:var(--ink3)}
+.scrollhint{margin-top:40px;font-size:14px;color:var(--ink3)}
+.num{font-variant-numeric:tabular-nums}
+section{padding:72px 0}
+.label{font-size:13px;font-weight:650;color:var(--ink3);letter-spacing:.04em;text-transform:uppercase;margin:0 0 8px}
+
+/* scrollytelling: sticky figure, steps scroll past */
+.scrolly{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:40px}
+.sticky{position:sticky;top:8vh;height:84vh;display:flex;flex-direction:column;justify-content:center}
+.steps .step{min-height:78vh;display:flex;flex-direction:column;justify-content:center;opacity:.28;transition:opacity .4s}
+.steps .step.on{opacity:1}
+.steps .step p{margin:0 0 8px;color:var(--ink2)}
+.steps .step .big{font-size:40px;font-weight:700;color:var(--ink);margin:0 0 4px;line-height:1.1}
+.counter{font-size:15px;color:var(--ink2);margin:0 0 10px}
+.counter b{color:var(--ink);font-size:22px}
+#dots circle{transition:fill .6s,opacity .6s}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--ink2);margin-top:12px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px}
+.sw.dot{border-radius:50%}
+.sw.hatch{background:repeating-linear-gradient(45deg,var(--gapink) 0 2px,transparent 2px 5px);border:1px solid var(--gapink)}
+
+/* reveal on scroll */
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .7s,transform .7s}
+.reveal.in{opacity:1;transform:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px}
+.chip{border:1px solid var(--border);background:var(--surface2);border-radius:999px;padding:5px 12px;font-size:14px;opacity:0;transform:scale(.9);transition:opacity .4s,transform .4s}
+.in .chip{opacity:1;transform:none}
+.chip small{color:var(--ink3);margin-left:6px}
+.card{border:1px solid var(--border);border-radius:12px;padding:22px;background:var(--surface)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+.match{display:grid;grid-template-columns:130px 1fr 54px;gap:10px;align-items:center;font-size:14px;margin:6px 0}
+.match .bar{height:12px;border-radius:0 4px 4px 0;background:var(--have);transform-origin:left;transform:scaleX(0);transition:transform .9s cubic-bezier(.2,.7,.2,1)}
+.in .match .bar{transform:scaleX(var(--v))}
+.match .bar.adj{background:var(--adj)}
+.match .who{color:var(--ink2)}
+svg text{fill:var(--ink2);font-size:12px}
+.axis line,.axis path{stroke:var(--border)}
+.thr{stroke:var(--ink2);stroke-dasharray:4 3;stroke-width:1.5}
+#strip circle{cursor:default;transition:r .15s}
+#strip circle:hover{r:6}
+
+/* the score */
+.eq{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;font-size:clamp(22px,3vw,30px);font-weight:700;margin:16px 0}
+.eq .op{color:var(--ink3);font-weight:400;line-height:1.5}
+.eq span[data-part]{opacity:0;transition:opacity .5s}
+.in .eq span[data-part]{opacity:1}
+.in .eq span[data-part="skills"]{transition-delay:.8s}.in .eq span[data-part="gap"]{transition-delay:1.6s}.in .eq span[data-part="total"]{transition-delay:2.4s}
+.eq .t{font-size:12px;font-weight:500;color:var(--ink3);display:block;letter-spacing:.03em}
+.scorebar{position:relative;height:34px;margin:8px 0 4px}
+.scorebar div{position:absolute;top:0;height:100%;transform-origin:left;transform:scaleX(0);transition:transform .8s cubic-bezier(.2,.7,.2,1)}
+.in .scorebar div{transform:scaleX(1)}
+.in .scorebar .s2{transition-delay:.8s}.in .scorebar .s3{transition-delay:1.6s}
+.scorebar .s1{background:var(--blue);border-radius:4px 0 0 4px}
+.scorebar .s2{background:var(--orange);border-left:2px solid var(--surface)}
+.scorebar .s3{background:repeating-linear-gradient(45deg,var(--gapink) 0 2px,var(--surface) 2px 5px);border-radius:0 4px 4px 0}
+
+/* ranked list */
+.rows{margin-top:18px}
+.row{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(0,1.1fr) 52px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);font-size:14px;opacity:0;transform:translateX(-10px);transition:opacity .5s,transform .5s}
+.in .row{opacity:1;transform:none}
+.row .rk{color:var(--ink3)}
+.row .tt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .tt small{color:var(--ink3)}
+.row .bars{position:relative;height:14px}
+.row .bars div{position:absolute;top:0;height:100%}
+.row .bars .d{background:var(--blue);border-radius:3px 0 0 3px}
+.row .bars .k{background:var(--orange);border-left:2px solid var(--surface)}
+.row .bars .g{background:repeating-linear-gradient(45deg,var(--gapink) 0 2px,var(--surface) 2px 5px)}
+.row .bars .al{width:0;border-left:1.5px dashed var(--ink2);height:22px;top:-4px}
+.row .sc{font-weight:650;text-align:right}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);font-size:13px;padding:6px 9px;border-radius:6px;max-width:300px;opacity:0;transition:opacity .12s;z-index:10}
+.tip.on{opacity:1}
+details{margin-top:18px;font-size:14px;color:var(--ink2)}
+details summary{cursor:pointer}
+table{border-collapse:collapse;margin-top:10px;font-size:13px}
+td,th{padding:4px 12px 4px 0;text-align:left;border-bottom:1px solid var(--border)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.rules{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:20px}
+.rules .card h3{margin:0 0 6px;font-size:16px}
+.rules .card p{margin:0;color:var(--ink2);font-size:15px}
+footer{padding:48px 0 64px;border-top:1px solid var(--border);color:var(--ink3);font-size:14px}
+@media (max-width:820px){.scrolly,.grid2,.rules{grid-template-columns:1fr;gap:0}
+  .sticky{top:0;height:auto;z-index:2;background:var(--surface);padding:10px 0 6px;border-bottom:1px solid var(--border)}
+  .steps .step{min-height:62vh}
+  .row{grid-template-columns:22px minmax(0,1fr) 48px}.row .bars{grid-column:2/3;grid-row:2}.row .sc{grid-column:3;grid-row:1/span 2}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<header class="hero wrap">
+  <p class="kicker">Hiredra · one run, step by step</p>
+  <h1>2,018 job postings in.<br>A ranked list out.<br>A person clicks Submit.</h1>
+  <p class="lede">Hiredra finds jobs, filters them, matches them against a profile, ranks them and prepares the
+  applications. It never submits anything: a person reviews each batch and clicks Submit.</p>
+  <p class="lede">This page follows one real run of its demo: an <b>invented</b> person's profile, 20 public
+  job boards, and <b>placeholder weights</b> that are not calibrated. The numbers are from a run on 2026-12-01.</p>
+  <p class="scrollhint">Scroll ↓</p>
+</header>
+
+<!-- STEP 1: the funnel, scrollytelling -->
+<section class="wrap" aria-labelledby="s1">
+  <p class="label">Step 1 · Fetch and filter</p>
+  <h2 id="s1">Most postings are cut by code alone, before any model sees them.</h2>
+  <div class="scrolly">
+    <div class="sticky">
+      <p class="counter" aria-live="polite"><b class="num" id="count">2,018</b> <span id="countlab">postings fetched</span></p>
+      <svg id="dots" viewBox="0 0 522 315" role="img" aria-label="2,018 dots, one per posting; dropped postings turn grey stage by stage"></svg>
+      <div class="legend"><span><i class="sw dot" style="background:var(--blue)"></i>still in</span><span><i class="sw dot" style="background:var(--dropped)"></i>dropped</span><span class="small">one dot = one posting</span></div>
+    </div>
+    <div class="steps">
+      <div class="step" data-step="0"><p class="big num">2,018</p><p>postings from 20 public Greenhouse, Lever and Ashby boards, fetched through their public APIs. No model, no login.</p></div>
+      <div class="step" data-step="1"><p class="big num">−1,337</p><p><b>Location.</b> The profile wants India, or remote work open to India. An office in Berlin, or "remote, US only", is out. A posting with no location at all is kept, never guessed.</p></div>
+      <div class="step" data-step="2"><p class="big num">−324</p><p><b>Seniority.</b> The profile is a recent graduate, so anything asking for more than 0–2 years goes. Code reads the title and the description: "Senior", "5+ years", "mentor junior engineers".</p></div>
+      <div class="step" data-step="3"><p class="big num">−144</p><p><b>Duplicates.</b> The same role posted twice, or in several cities.</p></div>
+      <div class="step" data-step="4"><p class="big num">−116</p><p><b>Role type.</b> Not backend, agent, LLM or data work: sales, design, recruiting.</p></div>
+      <div class="step" data-step="5"><p class="big num">−1</p><p><b>Language.</b> A description not in English.</p></div>
+      <div class="step" data-step="6"><p class="big num">96</p><p>postings remain, <b>4.8%</b>. Only these reach the model, so a free daily quota covers them.</p></div>
+    </div>
+  </div>
+  <details><summary>Show the funnel as a table</summary>
+    <table><thead><tr><th>Stage</th><th class="n">Dropped</th><th class="n">Left</th></tr></thead><tbody id="funneltable"></tbody></table>
+  </details>
+</section>
+
+<!-- STEP 2: extraction + matching -->
+<section class="wrap" aria-labelledby="s2">
+  <p class="label">Step 2 · Read and match</p>
+  <h2 id="s2">The model reads each posting. Code decides what matches.</h2>
+  <p class="lede">A model lists each job's skills and tags them required or good-to-have. It gives no scores. Then
+  code embeds every skill locally and finds the nearest skill in the profile.</p>
+  <div class="grid2">
+    <div class="card reveal">
+      <p class="label">The top job's skills, as the model read them</p>
+      <div class="chips" id="chips"></div>
+      <p class="label" style="margin-top:18px">Nearest profile skill, by similarity</p>
+      <div id="matches"></div>
+      <p class="small">At or above 0.81 counts as having the skill. From 0.55 to 0.81 earns partial credit. Below 0.55 earns nothing.</p>
+    </div>
+    <div class="card reveal">
+      <p class="label">Every skill match in the run</p>
+      <p class="small" style="margin:0">One dot per distinct (job skill → nearest profile skill) pair, from 0.40 up. Hover for the names.</p>
+      <svg id="strip" viewBox="0 0 440 300" role="img" aria-label="Similarity of each job skill to its nearest profile skill"></svg>
+      <div class="legend"><span><i class="sw dot" style="background:var(--have)"></i>have</span><span><i class="sw dot" style="background:var(--adj)"></i>adjacent</span><span><i class="sw dot" style="background:var(--miss)"></i>missing</span></div>
+      <p class="small" id="bandnote"></p>
+    </div>
+  </div>
+</section>
+
+<!-- STEP 3: one score -->
+<section class="wrap" aria-labelledby="s3">
+  <p class="label">Step 3 · Score</p>
+  <h2 id="s3">Every score is arithmetic, and each part can be shown.</h2>
+  <div class="card reveal" id="scorecard">
+    <p class="small" id="toptitle" style="margin:0"></p>
+    <div class="eq num">
+      <span data-part="domain"><span class="t">DOMAIN</span>1.000</span><span class="op">+</span>
+      <span data-part="skills"><span class="t">SKILLS COVERED</span>0.778</span><span class="op">−</span>
+      <span data-part="gap"><span class="t">GAP</span>0.039</span><span class="op">=</span>
+      <span data-part="total"><span class="t">SCORE</span>1.739</span>
+    </div>
+    <div class="scorebar" id="scorebar"></div>
+    <div class="legend"><span><i class="sw" style="background:var(--blue)"></i>domain: the model names the bucket (agent/LLM), the weights file gives its value</span><span><i class="sw" style="background:var(--orange)"></i>skills: 3.5 of 4.5 weighted skills cleared the bar</span><span><i class="sw hatch"></i>gap: what falls short of a full match, subtracted</span></div>
+  </div>
+</section>
+
+<!-- STEP 4: the list -->
+<section class="wrap" aria-labelledby="s4">
+  <p class="label">Step 4 · Rank</p>
+  <h2 id="s4">96 scored. 12 clear the apply line.</h2>
+  <p class="lede">The jobs at or above the line go forward to tailoring, best first. The rest stay listed, and the
+  person can release any of them. With placeholder weights this order is only an illustration.</p>
+  <div class="reveal" id="rankwrap">
+    <div class="rows" id="rows"></div>
+    <div class="legend"><span><i class="sw" style="background:var(--blue)"></i>domain</span><span><i class="sw" style="background:var(--orange)"></i>skills</span><span><i class="sw hatch"></i>gap, subtracted</span><span>┆ apply line 1.25</span></div>
+  </div>
+  <details><summary>Show the list as a table</summary>
+    <table><thead><tr><th>#</th><th>Job</th><th class="n">Domain</th><th class="n">Skills</th><th class="n">Gap</th><th class="n">Score</th></tr></thead><tbody id="ranktable"></tbody></table>
+  </details>
+</section>
+
+<section class="wrap" aria-labelledby="s5">
+  <p class="label">After the list</p>
+  <h2 id="s5">The machine prepares. The person decides.</h2>
+  <div class="rules">
+    <div class="card reveal"><h3>The model only reads</h3><p>It extracts skills and names a domain. Every number, threshold and ranking is computed by code that can be tested.</p></div>
+    <div class="card reveal"><h3>Nothing is sent</h3><p>Tailored résumés and filled forms wait in batches of 10. A person reviews each one and clicks Submit.</p></div>
+    <div class="card reveal"><h3>Nothing is invented</h3><p>Generated text may only claim what the profile states, and only skills at Strong or Working level.</p></div>
+  </div>
+</section>
+
+<footer class="wrap">
+  <p>Code and design: <a href="https://github.com/brindeshwar/hiredra">github.com/brindeshwar/hiredra</a>.
+  Run this demo yourself: <a href="https://github.com/brindeshwar/hiredra/blob/main/architecture/demo.md">architecture/demo.md</a>.</p>
+  <p>The profile is invented. The postings are public. The weights are placeholders, not calibrated; the real
+  weights come from blind ratings (<a href="https://github.com/brindeshwar/hiredra/blob/main/calibration/reports/weights-v2-summary.md">weights summary</a>).</p>
+</footer>
+
+<script>
+const D = {"top":[{"company":"HUD","title":"Research Engineer, Benchmarks","score":1.739,"cov":0.778,"gap":0.156,"bucket":"agent_llm"},{"company":"Canonical","title":"Software Engineer - Python and K8s","score":1.52,"cov":0.818,"gap":0.194,"bucket":"backend"},{"company":"Prodigal","title":"Forward Deployed Engineer - AI Agents","score":1.514,"cov":0.571,"gap":0.231,"bucket":"agent_llm"},{"company":"Pramaana Labs","title":"Software Engineer, Product","score":1.44,"cov":0.533,"gap":0.372,"bucket":"agent_llm"},{"company":"Prodigal","title":"Forward Deployed Engineer - AI Agents","score":1.371,"cov":0.444,"gap":0.293,"bucket":"agent_llm"},{"company":"Reacher","title":"Product Engineer","score":1.334,"cov":0.44,"gap":0.426,"bucket":"agent_llm"},{"company":"HUD","title":"Research Engineer, Synthetic Data","score":1.328,"cov":0.438,"gap":0.437,"bucket":"agent_llm"},{"company":"Enterpret","title":"Machine Learning Intern","score":1.303,"cov":0.4,"gap":0.389,"bucket":"agent_llm"},{"company":"Reacher","title":"Backend Software Engineer - India","score":1.297,"cov":0.4,"gap":0.414,"bucket":"agent_llm"},{"company":"Rackner","title":"Software/AI developer","score":1.287,"cov":0.364,"gap":0.308,"bucket":"agent_llm"},{"company":"Plane","title":"Software Engineer, Backend (Node.js)","score":1.27,"cov":0.605,"gap":0.34,"bucket":"backend"},{"company":"HUD","title":"Research Engineer (General)","score":1.257,"cov":0.35,"gap":0.374,"bucket":"agent_llm"}],"bands":{"have":376,"adjacent":1003,"missing":272},"pairs":[["openshift","kubernetes",0.809],["cloud platforms","aws",0.806],["claude","llm",0.804],["cloud computing","aws",0.804],["angular","react",0.802],["containerization","docker",0.801],["api integrations","rest api",0.795],["serverless","aws",0.795],["unix","linux",0.79],["android","linux",0.79],["github","git",0.789],["data pipelines","airflow",0.788],["pipelines","airflow",0.788],["eks","kubernetes",0.787],["relational databases","postgresql",0.787],["dynamodb","redis",0.784],["react native","react",0.783],["ubuntu linux","linux",0.78],["lambda","aws",0.78],["redux","react",0.777],["pyspark","pandas",0.776],["next.js","react",0.774],["sql server","sql",0.774],["debian","linux",0.774],["rdbms","sql",0.773],["container images","docker",0.773],["kubeflow","kubernetes",0.773],["linux kernel","linux",0.772],["ms sql","postgresql",0.771],["data processing pipelines","airflow",0.771],["azure","aws",0.77],["s3","aws",0.77],["cloud native","kubernetes",0.769],["llm tools","llm",0.769],["jest","pytest",0.765],["react testing library","react",0.765],["backbone.js","react",0.763],["azure data factory","airflow",0.762],["llm features","llm",0.76],["scikit-learn","python",0.76],["microk8s","kubernetes",0.757],["chatgpt","llm",0.754],["containers","docker",0.754],["n8n","airflow",0.75],["llm apis","llm",0.749],["hugging face","langchain",0.748],["terraform","aws",0.746],["zustand","react",0.746],["flutter","react",0.745],["django","fastapi",0.736],["langfuse","langchain",0.734],["gitlab","git",0.733],["javascript","react",0.732],["redshift","sql",0.731],["workflow orchestration","airflow",0.73],["distroless container images","docker",0.73],["openai","langchain",0.729],["llm applications","llm",0.728],["dbt","sql",0.728],["clickhouse","postgresql",0.726],["openstack","aws",0.725],["google cloud dataflow","airflow",0.725],["mongodb","redis",0.724],["kvm","linux",0.724],["express.js","fastapi",0.721],["postgis","postgresql",0.721],["azure sql","postgresql",0.719],["cloudfront","aws",0.718],["google cloud","aws",0.718],["production llm systems","llm",0.717],["helm","kubernetes",0.717],["spark","airflow",0.717],["anthropic","langchain",0.716],["ruby","python",0.716],["argo cd","kubernetes",0.714],["minimal container images","docker",0.713],["shopify","aws",0.712],["embedded databases","postgresql",0.712],["ceph","kubernetes",0.712],["azure functions","aws",0.712],["snowflake","aws",0.711],["spark sql","postgresql",0.711],["workflow scheduling","airflow",0.71],["pulumi","aws",0.709],["automated testing","pytest",0.709],["playwright","pytest",0.707],["postman","rest api",0.707],["numpy","pandas",0.707],["rabbitmq","redis",0.706],["nunit","pytest",0.706],["nestjs","fastapi",0.705],["unit testing","pytest",0.705],["api gateway","rest api",0.705],["distributed systems","kubernetes",0.704],["llm-based methods","llm",0.704],["llm agent systems","llm",0.703],["serverless architectures","aws",0.703],["postgrest","rest api",0.702],["databricks","aws",0.701],["express","fastapi",0.7],["llm deployment","llm",0.7],["rails","react",0.7],["mlflow","airflow",0.7],["fuzz testing","pytest",0.699],["azure api management","rest api",0.699],["cypress","pytest",0.696],["workato","airflow",0.696],["php","python",0.696],["marketo","airflow",0.695],["nlp","llm",0.695],["tailwind","react",0.694],["ansible","aws",0.693],["podman","docker",0.693],["xunit","pytest",0.692],["java","linux",0.691],["cassandra","redis",0.691],["bigquery","aws",0.691],["camunda","airflow",0.691],["web interfaces","react",0.69],["sqlite","redis",0.689],["vllm","llm",0.689],["node.js","react",0.687],["llm evaluations","llm",0.687],["docker compose","docker",0.687],["c#","python",0.686],["api design","rest api",0.686],["orchestration tools","airflow",0.686],["artifact pipelines","airflow",0.686],["nosql","redis",0.684],["llm-assisted development","llm",0.684],["mcp","langchain",0.684],["metabase","pandas",0.684],["kotlin","linux",0.683],["ubuntu core","linux",0.683],["test automation","pytest",0.682],["backend services","aws",0.682],["go","python",0.678],["time series","pandas",0.678],["ios","linux",0.678],["react query","react",0.677],["gitops","git",0.677],["synthetic data pipelines","airflow",0.677],["infrastructure as code","aws",0.675],["tensorflow","langchain",0.673],["retrieval-augmented generation","rag",0.673],["slurm","airflow",0.673],["azure devops","airflow",0.673],["aws glue","aws",0.673],["graphql","rest api",0.67],["github actions","airflow",0.67],["istio","kubernetes",0.669],["megatron-lm","llm",0.669],["prompt engineering","llm",0.668],["kafka","kubernetes",0.668],["static analysis","typescript",0.668],["fedora","linux",0.668],["deep learning","python",0.665],["pytorch","python",0.664],["hadoop","airflow",0.663],["jenkins","kubernetes",0.661],["transformers","langchain",0.661],["rl frameworks","langchain",0.661],["dimensional modeling","sql",0.661],["pgadmin","postgresql",0.659],["data structures","redis",0.659],["prometheus","airflow",0.658],["speech models","llm",0.658],["vercel ai sdk","rest api",0.657],["datadog","airflow",0.657],["grafana","airflow",0.657],["elasticsearch","redis",0.657],["cloud warehouse","aws",0.656],["stored procedures","postgresql",0.655],["salesforce","aws",0.654],["html","react",0.653],["statistics","python",0.653],["test driven development","pytest",0.653],["ubuntu pro","linux",0.652],["azure cosmos db","postgresql",0.65],["cloudzero","aws",0.65],["superset","pandas",0.65],["agent workflows","airflow",0.649],["big data","pandas",0.648],["rdma","redis",0.648],["virtualization","aws",0.647],["peewee","postgresql",0.647],["vector databases","redis",0.647],["puppet","airflow",0.646],["scala","python",0.645],["data-flow analysis","airflow",0.645],["marketing automation","airflow",0.644],["data analytics","pandas",0.644],["figma","react",0.643],["linux networking","linux",0.643],["inference pipelines","airflow",0.642],["evaluation pipelines","airflow",0.641],["data validation pipelines","airflow",0.641],["data lake","redis",0.64],["ruby on rails","react",0.64],["json","redis",0.638],["retrieval pipelines","airflow",0.638],["azure app services","aws",0.638],["generative ai","llm",0.637],["teamcity","kubernetes",0.636],["microservices","aws",0.635],["opentelemetry","airflow",0.635],["kv-cache memory management","redis",0.635],["shadcn/ui","react",0.633],["gitlab ci/cd","git",0.633],[".net","react",0.633],["r","pandas",0.631],["tailwind css","react",0.63],["triton","langchain",0.629],["ai enablement","langchain",0.628],["ci/cd","git",0.627],["entity framework","postgresql",0.625],["gitlab ci","git",0.624],["claude code","llm",0.621],["anthropic sdk","langchain",0.621],["differential testing","pytest",0.621],["deepspeed","langchain",0.621],["apache trino","postgresql",0.621],["claude agent sdk","langchain",0.619],["behavioral assertions","pytest",0.618],["parsing","python",0.618],["mutation testing","pytest",0.617],["integration testing","pytest",0.616],["continuous integration","git",0.616],["jax","python",0.616],["midjourney","llm",0.615],["mlops","langchain",0.615],["azure monitor","aws",0.615],["google maps api","rest api",0.615],["mixpanel","react",0.614],["bash","python",0.614],["time-series modelling","pandas",0.613],["finops","aws",0.613],["tdd","pytest",0.613],["lxc/lxd","linux",0.611],["entra id","aws",0.61],["mvc","react",0.61],["lxc","linux",0.609],["wpf","react",0.609],["css","react",0.609],["zendesk","aws",0.608],["c","linux",0.608],["tensorrt-llm","llm",0.608],["sqs","aws",0.608],["infiniband","aws",0.607],["nginx","aws",0.607],["apache superset","airflow",0.607],["etl","airflow",0.606],["data ingestion","airflow",0.605],["middleware","fastapi",0.605],["e-commerce","aws",0.604],["aws cost explorer","aws",0.604],["aws sqs","aws",0.603],["azure blob storage","aws",0.603],["neural networks","python",0.603],["mapbox api","rest api",0.603],["rust","linux",0.602],["data modeling","sql",0.602],["data warehousing","sql",0.602],["backend development","postgresql",0.601],["loki","langchain",0.601],["accessibility","react",0.6],["embeddings","rag",0.6],["lxd","linux",0.6],["google analytics","airflow",0.6],["voice ai","llm",0.599],["shell","linux",0.599],["llm observability","llm",0.598],["elt","airflow",0.598],["agent testing","pytest",0.597],["oci","aws",0.597],["swift","react",0.597],["amplitude","react",0.596],["elevenlabs","llm",0.596],["agent framework","langchain",0.596],["event driven architecture","kubernetes",0.594],["fuzzing","pytest",0.594],["oop","react",0.593],["c++","linux",0.593],["linux distribution packaging","linux",0.593],["openrlhf","langchain",0.592],["program analysis","python",0.592],["migrations","sql",0.592],["training data management","pandas",0.591],["a/b testing","react",0.591],["algorithms","python",0.59],["sdlc","airflow",0.59],["agile software development","git",0.589],["package management","docker",0.589],["event-driven systems","kubernetes",0.588],["model deployment","langchain",0.587],["relevance ai","rag",0.587],["openflow","airflow",0.586],["taint analysis","typescript",0.585],["notion","airflow",0.585],["ai agents","llm",0.584],["canva","airflow",0.584],["model serving","langchain",0.584],["design patterns","react",0.584],["load balancers","aws",0.584],["agentic ai","langchain",0.583],["developer tools","python",0.583],["agent orchestration","kubernetes",0.583],["retrieval","sql",0.582],["oauth","rest api",0.581],["validation workflows","airflow",0.58],["gpu","llm",0.58],["vision-language-action models","llm",0.58],["slack","langchain",0.579],["ovs","linux",0.579],["information extraction","rag",0.579],["rl training","llm",0.578],["grpc","rest api",0.578],["evals","python",0.577],["evaluation frameworks","pytest",0.577],["deterministic simulation testing","pytest",0.576],["webrtc","react",0.576],["log analytics","pandas",0.576],["formal verification","pytest",0.575],["interaction design","react",0.575],["internal tools","langchain",0.574],["ovn","linux",0.574],["rl","rag",0.574],["build systems","kubernetes",0.574],["sentry","react",0.573],["asyncio","python",0.573],["speech-to-speech","llm",0.572],["sensor data","pandas",0.572],["developer experience","airflow",0.572],["active directory","aws",0.572],["compilers","typescript",0.571],["deepgram","langchain",0.57],["distributed training","langchain",0.57],["reinforcement learning","python",0.569],["prefix caching","redis",0.569],["golang","python",0.568],["stt","llm",0.568],["embedded systems","linux",0.568],["neuro-symbolic ai","llm",0.567],["training data","pandas",0.567],["bpmn","airflow",0.566],["agentic runtime","langchain",0.565],["qemu/kvm","linux",0.565],["firmware","linux",0.565],["sast","pytest",0.565],["tts","llm",0.564],["entity framework core","postgresql",0.564],["asp.net core","fastapi",0.563],["microservice architectures","kubernetes",0.563],["websocket","react",0.562],["observability","kubernetes",0.561],["fine-tuning","rag",0.56],["agentic architecture","langchain",0.56],["experimentation tooling","airflow",0.56],["preference data","pandas",0.56],["indexing","redis",0.56],["owasp","linux",0.56],["ubuntu packaging","docker",0.56],["gitlab duo agent platform","git",0.559],[".net core","fastapi",0.558],["agent tooling","langchain",0.557],["debian packaging","docker",0.557],["compiler technologies","typescript",0.557],["stable diffusion","llm",0.556],["shell scripting","python",0.556],["maven","react",0.556],["benchmarks","postgresql",0.555],["twilio","rest api",0.555],["model fine-tuning","llm",0.555],["kong","kubernetes",0.554],["model output","langchain",0.554],["jwt","fastapi",0.554],["anomaly detection","airflow",0.554],["celery","airflow",0.553],["cybersecurity","aws",0.553],["cpu","linux",0.553],["cryptography","git",0.552],["application insights","airflow",0.552],["nix","linux",0.551],["prompting","rag",0.55],["hybrid model serving","aws",0.55],["openvino","langchain",0.55],["dependency injection","docker",0.55],["feature engineering","pandas",0.549],["cilium","kubernetes",0.548],["incident.io","airflow",0.547],["vad","python",0.546],["gdb","pytest",0.546],["secrets management","aws",0.546],["vulnerability management","kubernetes",0.546],["data quality","sql",0.545],["synthetic data generation","langchain",0.545],["sbom","linux",0.545],["dvc","docker",0.545],["tcp/ip","linux",0.545],["bootloaders","linux",0.545],["benchmarking","pytest",0.545],["classification","python",0.544],["cuda","linux",0.543],["linear","linux",0.543],["cli","linux",0.542],["ai reliability","rag",0.542],["networking","sql",0.542],["verification","pytest",0.542],["opengl","linux",0.542],["statistical models","langchain",0.542],["juju","kubernetes",0.541],["sft","airflow",0.541],["openssl","linux",0.54],["dependency resolution","react",0.54],["hpc","airflow",0.54],["automated theorem proving","python",0.539],["program synthesis","python",0.539],["rl environments","langchain",0.539],["data governance","pandas",0.538],["logic","python",0.537],["model routing","rest api",0.536],["ethernet","linux",0.535],["concurrency","git",0.535],["mcp servers","aws",0.533],["parallel workloads","airflow",0.533],["synthetic data","rag",0.532],["jwks","rest api",0.532],["agentic systems","langchain",0.531],["wayland","linux",0.531],["async/await","react",0.531],["model evaluation","airflow",0.531],["glean","rag",0.53],["temporal","pandas",0.53],["cgroups","kubernetes",0.529],["structured prediction","llm",0.528],["win32","linux",0.528],["openid","react",0.528],["supervised fine-tuning","llm",0.527],["master data management","git",0.527],["nvme storage","redis",0.527],["concourse ci","kubernetes",0.526],["oidc","rest api",0.525],["devsecops","airflow",0.524],["checkpointing","git",0.524],["tls","linux",0.524],["toolchain development","linux",0.524],["wcag","react",0.523],["ml evaluation systems","langchain",0.523],["sandboxed tool execution","docker",0.523],["solution design","react",0.522],["theorem proving","typescript",0.522],["symbol resolution","react",0.522],["streaming protocols","airflow",0.521],["zero trust","fastapi",0.521],["real-time inference","rag",0.52],["performance optimization","redis",0.52],["mcp integrations","rest api",0.519],["formal verification methods","pytest",0.519],["make","rest api",0.518],["toolchains","linux",0.518],["bird","airflow",0.518],["robotics","python",0.515],["technical discovery","typescript",0.515],["fedramp","aws",0.514],["switchdev","linux",0.514],["pyproject.toml","fastapi",0.513],["embodied ai","langchain",0.511],["rl rollouts","rag",0.511],["model inference optimization","langchain",0.511],["runway","airflow",0.51],["verl","pytest",0.51],["dhcp","aws",0.51],["fde","pandas",0.51],["smartnics","python",0.51],["intermediate representations","python",0.51],["secure aggregation","rag",0.51],["full-stack engineering","react",0.51],["context management","langchain",0.509],["evaluation systems","airflow",0.507],["evaluations","pytest",0.507],["unsloth","airflow",0.506],["statistical reasoning","pandas",0.506],["parallel programming","airflow",0.506],["multi-step reasoning","langchain",0.505],["wiz","airflow",0.505],["soda","redis",0.505],["sglang","python",0.504],["transformer architectures","langchain",0.504],["fsdp","pandas",0.504],["simulation","airflow",0.503],["multimodal inference","langchain",0.503],["mdm","linux",0.503],["video","python",0.502],["vulkan","linux",0.502],["microsoft identity platform","aws",0.502],["cross-compilation","linux",0.502],["symbolic reasoning","python",0.501],["sora","python",0.5],["firewalls","linux",0.5],["research infrastructure","airflow",0.499],["requirements gathering","react",0.499],["robot learning","python",0.498],["gpu utilization","linux",0.498],["expo","react",0.497],["feast","rest api",0.496],["snapd","docker",0.495],["agent environments","langchain",0.495],["release engineering","kubernetes",0.494],["named-entity recognition","langchain",0.494],["threat modeling","typescript",0.493],["gcp billing reports","aws",0.493],["azure active directory","rest api",0.492],["pki","fastapi",0.491],["semver","fastapi",0.488],["oci specifications","linux",0.487],["reward modeling","rag",0.486],["frr","react",0.486],["livekit","linux",0.485],["cost instrumentation","airflow",0.485],["tracing","pytest",0.485],["performance engineering","airflow",0.485],["p4","pandas",0.484],["root cause analysis","pandas",0.483],["fips","fastapi",0.483],["tempo","pandas",0.483],["namespaces","react",0.482],["dpdk","linux",0.482],["experimental design","airflow",0.481],["cis","linux",0.481],["ci gate","git",0.48],["dns","redis",0.48],["deequ","python",0.48],["ga4","git",0.479],["technical writing","python",0.479],["tgi","git",0.478],["conductor","airflow",0.478],["maas","python",0.478],["lean","airflow",0.477],["prototyping","react",0.477],["autoformalization","airflow",0.474],["pass thresholds","airflow",0.473],["cdc","airflow",0.473],["evaluation harness","pytest",0.472],["automated raters","rag",0.472],["provenance","rag",0.472],["ray","rag",0.47],["nist","fastapi",0.47],["arch","rest api",0.47],["preference optimization","react",0.469],["vantage","aws",0.469],["mimir","redis",0.468],["imitation learning","llm",0.467],["online evaluation","python",0.467],["oval","airflow",0.465],["tilelang","langchain",0.465],["pallas","pandas",0.464],["secure boot","linux",0.464],["dent","sql",0.464],["multimodal research","langchain",0.463],["authentication","linux",0.462],["demonstrations","aws",0.462],["threat hunting","typescript",0.462],["codex","git",0.461],["smt solvers","langchain",0.459],["snap packaging","docker",0.459],["judge rubrics","pytest",0.457],["llamafactory","langchain",0.457],["reward design","rest api",0.456],["eval rubrics","python",0.454],["libgcrypt","git",0.454],["confidential computing","linux",0.453],["ebpf","linux",0.453],["wheels","airflow",0.452]],"topSkills":[{"skill":"python","req":"required","nearest":"python","s":1.0},{"skill":"docker","req":"required","nearest":"docker","s":1.0},{"skill":"linux","req":"required","nearest":"linux","s":1.0},{"skill":"aws","req":"good_to_have","nearest":"aws","s":1.0},{"skill":"chatgpt","req":"good_to_have","nearest":"llm","s":0.7545},{"skill":"claude code","req":"good_to_have","nearest":"llm","s":0.6206}]};
+const fmt = n => n.toLocaleString("en-US");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+
+/* tooltip */
+const tip = document.getElementById("tip");
+document.addEventListener("mouseover", e => { const t = e.target.closest("[data-tip]"); if (!t) return tip.classList.remove("on"); tip.textContent = t.dataset.tip; tip.classList.add("on"); });
+document.addEventListener("mousemove", e => { tip.style.left = Math.min(e.clientX + 14, innerWidth - 310) + "px"; tip.style.top = (e.clientY + 14) + "px"; });
+
+/* ---- step 1: dots ---- */
+const STAGES = [["fetched", 0], ["location", 1337], ["seniority", 324], ["duplicates", 144], ["role type", 116], ["language", 1]];
+const total = 2018, cols = 58, cell = 9;
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const stageOf = []; STAGES.slice(1).forEach(([, n], i) => { for (let k = 0; k < n; k++) stageOf.push(i + 1); });
+while (stageOf.length < total) stageOf.push(99);  // kept
+for (let i = stageOf.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [stageOf[i], stageOf[j]] = [stageOf[j], stageOf[i]]; }
+const dots = document.getElementById("dots");
+const circles = stageOf.map((s, i) => el("circle", { cx: (i % cols) * cell + 5, cy: Math.floor(i / cols) * cell + 5, r: 3.2, fill: "var(--blue)" }, dots));
+const left = [2018, 681, 357, 213, 97, 96, 96];
+const labels = ["postings fetched", "left after location", "left after seniority", "left after duplicates", "left after role type", "left after language", "kept for the model"];
+function setStep(k) {
+  circles.forEach((c, i) => { const s = stageOf[i]; const gone = s <= Math.min(k, 5);
+    c.setAttribute("fill", gone ? "var(--dropped)" : "var(--blue)"); c.setAttribute("opacity", gone ? (k >= 6 ? .35 : .7) : 1);
+    c.setAttribute("r", !gone && k >= 6 ? 4.2 : 3.2); });
+  document.getElementById("count").textContent = fmt(left[k]); document.getElementById("countlab").textContent = labels[k];
+  document.querySelectorAll(".step").forEach(s => s.classList.toggle("on", +s.dataset.step === k));
+}
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) setStep(+e.target.dataset.step); }), { rootMargin: "-45% 0px -45% 0px" });
+document.querySelectorAll(".step").forEach(s => io.observe(s));
+setStep(0);
+document.getElementById("funneltable").innerHTML = STAGES.map(([n, d], i) => `<tr><td>${n}</td><td class="n">${d ? "−" + fmt(d) : ""}</td><td class="n">${fmt(left[i])}</td></tr>`).join("");
+
+/* ---- step 2: chips, matches, strip ---- */
+const skills = D.topSkills;
+document.getElementById("chips").innerHTML = skills.map((s, i) => `<span class="chip" style="transition-delay:${i * 120}ms">${s.skill}<small>${s.req === "required" ? "required" : "good to have"}</small></span>`).join("");
+document.getElementById("matches").innerHTML = skills.map((s, i) => `<div class="match"><span>${s.skill}</span><div class="bar${s.s < 0.81 ? " adj" : ""}" style="--v:${s.s};transition-delay:${600 + i * 120}ms" data-tip="${s.skill} → ${s.nearest}: similarity ${s.s.toFixed(3)}"></div><span class="num">${s.s.toFixed(2)}</span></div><div class="match" style="margin-top:-6px"><span></span><span class="who small">→ ${s.nearest}</span><span></span></div>`).join("");
+const strip = document.getElementById("strip"), X = v => 20 + (v - 0.4) / 0.6 * 400;
+el("line", { x1: 20, x2: 420, y1: 270, y2: 270, stroke: "var(--border)" }, strip);
+[0.4, 0.55, 0.7, 0.81, 1].forEach(v => { el("line", { x1: X(v), x2: X(v), y1: 270, y2: 275, stroke: "var(--ink3)" }, strip); el("text", { x: X(v), y: 290, "text-anchor": "middle" }, strip).textContent = v.toFixed(2); });
+[[0.55, "ADJ 0.55"], [0.81, "HAVE 0.81"]].forEach(([v, t]) => { el("line", { x1: X(v), x2: X(v), y1: 14, y2: 268, class: "thr" }, strip); el("text", { x: X(v) + 4, y: 12 }, strip).textContent = t; });
+seed = 11;
+D.pairs.filter(p => p[2] >= 0.4).forEach(([a, b, s]) => {
+  const band = s >= 0.81 ? "have" : s >= 0.55 ? "adj" : "miss";
+  el("circle", { cx: X(s), cy: 24 + rnd() * 236, r: 3.4, fill: `var(--${band})`, opacity: .9, "data-tip": `${a} → ${b}: ${s.toFixed(3)}` }, strip);
+});
+document.getElementById("bandnote").textContent = `Across all 96 jobs: ${fmt(D.bands.have)} skill mentions matched outright (most at exactly 1.0, the same skill), ${fmt(D.bands.adjacent)} partly, ${fmt(D.bands.missing)} not at all. Similar is not the same: "android → linux" scores 0.79, so it earns only partial credit, never full.`;
+
+/* ---- step 3: the score bar ---- */
+const best = D.top[0], DOM = { agent_llm: 1, backend: .75, data: .5, ml: .5, generic_swe: .25, other: 0 };
+document.getElementById("toptitle").textContent = `#1 · ${best.company} — ${best.title}`;
+const sb = document.getElementById("scorebar"), S = v => (v / 2 * 100) + "%";
+const d0 = DOM[best.bucket], k0 = best.cov, g0 = d0 + k0 - best.score;
+sb.innerHTML = `<div class="s1" style="left:0;width:${S(d0)}" data-tip="domain ${d0.toFixed(3)}"></div><div class="s2" style="left:${S(d0)};width:${S(k0 - g0)}" data-tip="skills ${k0.toFixed(3)}"></div><div class="s3" style="left:${S(d0 + k0 - g0)};width:${S(g0)}" data-tip="gap −${g0.toFixed(3)}"></div>`;
+
+/* ---- step 4: rows ---- */
+const AL = 1.25, P = v => (v / 2 * 100) + "%";
+document.getElementById("rows").innerHTML = D.top.map((r, i) => { const d = DOM[r.bucket], k = r.cov, g = d + k - r.score;
+  return `<div class="row" style="transition-delay:${i * 90}ms" data-tip="${r.company} — ${r.title}: ${d.toFixed(2)} + ${k.toFixed(3)} − ${g.toFixed(3)} = ${r.score.toFixed(3)}"><span class="rk num">${i + 1}</span><span class="tt">${r.company} <small>· ${r.title}</small></span><div class="bars"><div class="d" style="left:0;width:${P(d)}"></div><div class="k" style="left:${P(d)};width:${P(k - g)}"></div><div class="g" style="left:${P(d + k - g)};width:${P(g)}"></div><div class="al" style="left:${P(AL)}"></div></div><span class="sc num">${r.score.toFixed(3)}</span></div>`; }).join("");
+document.getElementById("ranktable").innerHTML = D.top.map((r, i) => { const d = DOM[r.bucket], g = d + r.cov - r.score;
+  return `<tr><td>${i + 1}</td><td>${r.company} — ${r.title}</td><td class="n">${d.toFixed(2)}</td><td class="n">${r.cov.toFixed(3)}</td><td class="n">−${g.toFixed(3)}</td><td class="n">${r.score.toFixed(3)}</td></tr>`; }).join("");
+
+/* reveal on scroll */
+const ro = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); ro.unobserve(e.target); } }), { threshold: .25 });
+document.querySelectorAll(".reveal").forEach(r => reduced ? r.classList.add("in") : ro.observe(r));
+</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# scripts/demo/run.yml -- the demo's sourcing run (G4a). Same keys as config/scoring.yml, made small:
+# only the boards imported from scripts/demo/companies.yml (provenance `demo`), and JobSpy off
+# (an empty site list), so the demo never searches LinkedIn or Indeed.
+
+kind: scoring
+boards: [demo]
+
+pacing:
+  between_companies: 1.0
+  jitter: 0.5
+  workers: 4
+
+http:
+  timeout: 15.0
+  cooldown_seconds: 900.0
+  proxy: null
+  per_host: 2
+
+jobspy:
+  sites: []
+
+path2:
+  enabled: false
