@@ -27,48 +27,69 @@ def _job(**overrides):
 
 
 # --- extract_max_years -------------------------------------------------
-def test_extract_max_years_plain():
-    assert funnel.extract_max_years("3+ years of experience required") == 3
+@pytest.mark.parametrize(
+    ("text", "years"),
+    [
+        pytest.param("3+ years of experience required", 3, id="plain"),
+        pytest.param("2 years minimum, 5+ years preferred", 5, id="takes_the_max_of_multiple_matches"),
+        # real Accenture posting text: the true requirement is 3 years, but a naive max-of-all-matches picks up
+        # "15" from the education line instead.
+        pytest.param(
+            "**Must have skills :** \n Large Language Models (LLMs)\n\n"
+            "**Minimum 3 Year(s) Of Experience Is Required**\n"
+            "**Educational Qualification :** \n 15 years full time education\n\n"
+            "Summary: As an AI / ML Engineer, a typical day involves...",
+            3,
+            id="ignores_education_boilerplate",
+        ),
+        # the boilerplate sometimes has no separate "Educational Qualification" label -- the exclusion keys off
+        # "full time education" alone too.
+        pytest.param(
+            "2 years of experience required. 15 years full-time education.",
+            2,
+            id="ignores_full_time_education_phrasing_either_order",
+        ),
+        # the exclusion is narrow -- a genuine high experience requirement elsewhere in the same JD, with no
+        # education phrasing nearby, still counts.
+        pytest.param(
+            "10+ years of professional software engineering experience required.",
+            10,
+            id="still_counts_unrelated_high_numbers",
+        ),
+        # list items joined without a space: the point is a sentence end, not a decimal
+        pytest.param(
+            "license in TX, FL and/or PA.3+ years of clinical experience.1+ years",
+            3,
+            id="reads_a_figure_right_after_a_full_stop",
+        ),
+        pytest.param("2-5 years of experience in working with AI models", 2, id="range_counts_its_lower_end"),
+        # the max over the posting stays: freehire's minimum would keep this 6-year role
+        pytest.param(
+            "* 6-8 years of experience in Software Engineering\n* Minimum 2 years of hands-on experience with LLMs",
+            6,
+            id="a_range_still_loses_to_a_higher_requirement_elsewhere",
+        ),
+    ],
+)
+def test_extract_max_years_reads(text, years):
+    assert funnel.extract_max_years(text) == years
 
 
-def test_extract_max_years_takes_the_max_of_multiple_matches():
-    assert funnel.extract_max_years("2 years minimum, 5+ years preferred") == 5
-
-
-def test_extract_max_years_none_when_absent():
-    assert funnel.extract_max_years("Great team, great mission, no year stated") is None
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param("Great team, great mission, no year stated", id="none_when_absent"),
+        pytest.param("€20 yearly learning budget", id="does_not_read_yearly_as_years"),
+    ],
+)
+def test_extract_max_years_none(text):
+    assert funnel.extract_max_years(text) is None
 
 
 def test_extract_max_years_none_is_not_zero():
     # locked rule: unknown is None, never a stand-in for an explicit 0
     assert funnel.extract_max_years("") is None
     assert funnel.extract_max_years(None) is None
-
-
-def test_extract_max_years_ignores_education_boilerplate():
-    # real Accenture posting text: the true requirement is 3 years, but a
-    # naive max-of-all-matches picks up "15" from the education line instead.
-    text = (
-        "**Must have skills :** \n Large Language Models (LLMs)\n\n"
-        "**Minimum 3 Year(s) Of Experience Is Required**\n"
-        "**Educational Qualification :** \n 15 years full time education\n\n"
-        "Summary: As an AI / ML Engineer, a typical day involves..."
-    )
-    assert funnel.extract_max_years(text) == 3
-
-
-def test_extract_max_years_ignores_full_time_education_phrasing_either_order():
-    # the boilerplate sometimes has no separate "Educational Qualification"
-    # label -- the exclusion keys off "full time education" alone too.
-    text = "2 years of experience required. 15 years full-time education."
-    assert funnel.extract_max_years(text) == 2
-
-
-def test_extract_max_years_still_counts_unrelated_high_numbers():
-    # the exclusion is narrow -- a genuine high experience requirement
-    # elsewhere in the same JD, with no education phrasing nearby, still counts.
-    text = "10+ years of professional software engineering experience required."
-    assert funnel.extract_max_years(text) == 10
 
 
 # Not-a-requirement figures (2026-10-26). Every phrase below is quoted from a real job in our database that
@@ -157,15 +178,6 @@ def test_extract_max_years_reads_decimals_whole_and_rounds_up():
     assert funnel.extract_max_years("Preferred experience: - 5.1-7 years") == 6
 
 
-def test_extract_max_years_reads_a_figure_right_after_a_full_stop():
-    # list items joined without a space: the point is a sentence end, not a decimal
-    assert funnel.extract_max_years("license in TX, FL and/or PA.3+ years of clinical experience.1+ years") == 3
-
-
-def test_extract_max_years_range_counts_its_lower_end():
-    assert funnel.extract_max_years("2-5 years of experience in working with AI models") == 2
-
-
 @pytest.mark.parametrize(
     "text,years",
     [
@@ -179,16 +191,6 @@ def test_extract_max_years_range_counts_its_lower_end():
 )
 def test_extract_max_years_reads_every_way_of_writing_a_range(text, years):
     assert funnel.extract_max_years(text) == years
-
-
-def test_a_range_still_loses_to_a_higher_requirement_elsewhere():
-    # the max over the posting stays: freehire's minimum would keep this 6-year role
-    text = "* 6-8 years of experience in Software Engineering\n* Minimum 2 years of hands-on experience with LLMs"
-    assert funnel.extract_max_years(text) == 6
-
-
-def test_extract_max_years_does_not_read_yearly_as_years():
-    assert funnel.extract_max_years("€20 yearly learning budget") is None
 
 
 # --- word-boundary matching (the approved correctness fix) --------------
@@ -216,25 +218,18 @@ def test_agent_does_not_match_agentic():
 
 
 # --- the MTS carve-out ---------------------------------------------------
-def test_staff_engineer_is_caught_by_the_senior_term():
-    term = funnel.has_senior_title_term("Staff Software Engineer", CONFIG.senior_title_terms)
-    assert term == "staff"
-
-
-def test_member_of_technical_staff_survives_the_title_term_check():
-    term = funnel.has_senior_title_term("Member of Technical Staff - MTS", CONFIG.senior_title_terms)
-    assert term is None
-
-
-def test_mts_abbreviation_alone_also_survives():
-    term = funnel.has_senior_title_term("MTS, Applied AI", CONFIG.senior_title_terms)
-    assert term is None
-
-
-def test_senior_member_of_technical_staff_is_still_caught_via_senior():
-    # neutralizing "staff" doesn't neutralize other senior terms in the title
-    term = funnel.has_senior_title_term("Senior Member of Technical Staff", CONFIG.senior_title_terms)
-    assert term == "senior"
+@pytest.mark.parametrize(
+    ("title", "term"),
+    [
+        pytest.param("Staff Software Engineer", "staff", id="staff_engineer_is_caught_by_the_senior_term"),
+        pytest.param("Member of Technical Staff - MTS", None, id="member_of_technical_staff_survives"),
+        pytest.param("MTS, Applied AI", None, id="mts_abbreviation_alone_also_survives"),
+        # neutralizing "staff" doesn't neutralize other senior terms in the title
+        pytest.param("Senior Member of Technical Staff", "senior", id="senior_mts_is_still_caught_via_senior"),
+    ],
+)
+def test_mts_carve_out(title, term):
+    assert funnel.has_senior_title_term(title, CONFIG.senior_title_terms) == term
 
 
 def test_mts_role_type_addition_actually_works_end_to_end():
@@ -291,19 +286,21 @@ def test_role_type_keeps_on_allow():
     assert r.keep
 
 
-def test_role_type_drops_on_block():
-    r = funnel.passes_role_type("Sales Development Representative", CONFIG)
+@pytest.mark.parametrize(
+    "title",
+    [
+        pytest.param("Sales Development Representative", id="drops_on_block"),
+        pytest.param("Backend Sales Engineer", id="block_wins_on_both"),
+    ],
+)
+def test_role_type_block_term_drops(title):
+    r = funnel.passes_role_type(title, CONFIG)
     assert not r.keep and "block term" in r.reason
 
 
 def test_role_type_drops_neither():
     r = funnel.passes_role_type("Executive Assistant", CONFIG)
     assert not r.keep and r.reason == "no allow term matched"
-
-
-def test_role_type_block_wins_on_both():
-    r = funnel.passes_role_type("Backend Sales Engineer", CONFIG)
-    assert not r.keep and "block term" in r.reason
 
 
 @pytest.mark.parametrize(

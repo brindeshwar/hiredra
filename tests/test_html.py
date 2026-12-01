@@ -12,26 +12,20 @@ def test_falsy_or_blank_returns_empty(value):
     assert html_to_text(value).strip() == ""
 
 
-def test_basic_tags_stripped():
-    assert html_to_text("<p>Hello <b>world</b></p>") == "Hello world"
-
-
-def test_double_encoded_markup_and_entities():
-    # &lt;p&gt; -> <p>, and &amp;amp; -> &amp; -> & once the tags are gone
-    assert html_to_text("&lt;p&gt;Hi &amp;amp; bye&lt;/p&gt;") == "Hi & bye"
-
-
-def test_escaped_angle_brackets_in_single_encoded_html_are_text():
-    # real tags present: one encoding level, so "&lt;String&gt;" is the text "<String>" (Oracle, Lever, Workday)
-    assert html_to_text("<p>Java: List&lt;String&gt;</p>") == "Java: List<String>"
-
-
-def test_nbsp_becomes_space():
-    assert html_to_text("<p>a&nbsp;b</p>") == "a b"
-
-
-def test_script_and_style_removed():
-    assert html_to_text("<style>x{}</style><script>evil()</script><p>Text</p>") == "Text"
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        pytest.param("<p>Hello <b>world</b></p>", "Hello world", id="basic_tags_stripped"),
+        # &lt;p&gt; -> <p>, and &amp;amp; -> &amp; -> & once the tags are gone
+        pytest.param("&lt;p&gt;Hi &amp;amp; bye&lt;/p&gt;", "Hi & bye", id="double_encoded_markup_and_entities"),
+        # real tags present: one encoding level, so "&lt;String&gt;" is the text "<String>" (Oracle, Lever, Workday)
+        pytest.param("<p>Java: List&lt;String&gt;</p>", "Java: List<String>", id="escaped_angle_brackets_are_text"),
+        pytest.param("<p>a&nbsp;b</p>", "a b", id="nbsp_becomes_space"),
+        pytest.param("<style>x{}</style><script>evil()</script><p>Text</p>", "Text", id="script_and_style_removed"),
+    ],
+)
+def test_html_to_text(value, text):
+    assert html_to_text(value) == text
 
 
 def test_list_items_become_lines():

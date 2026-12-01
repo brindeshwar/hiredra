@@ -102,43 +102,81 @@ def test_rule_1_no_skills_header(tmp_path):
     assert "rule 1" in _errors(tmp_path, "# P\n## Summary\ntext\n")
 
 
-def test_rule_1_two_skills_headers(tmp_path):
-    msg = _errors(
-        tmp_path, _section("**Strong:**\npython\n**Working:**\ndocker\n**Familiar:**\nrust\n## Skills again\n")
-    )
-    assert "rule 1" in msg and "line 3, line 10" in msg
-
-
-def test_rule_2_missing_tier(tmp_path):
-    msg = _errors(tmp_path, _section("**Strong:**\npython\n**Working:**\ndocker\n"))
-    assert "line 3: rule 2: the Familiar tier is missing" in msg
-
-
-def test_rule_2_tier_twice(tmp_path):
-    msg = _errors(
-        tmp_path, _section("**Strong:**\npython\n**Working:**\ndocker\n**Strong again:**\nrust\n**Familiar:**\nc\n")
-    )
-    assert "line 8: rule 2: Strong appears again (first at line 4)" in msg
-
-
-def test_rule_3_label_without_token_line(tmp_path):
-    msg = _errors(tmp_path, _section("**Strong:**\n\n**Working:**\ndocker\n**Familiar:**\nrust\n"))
-    assert "line 4: rule 3: the Strong label has no token line before line 6" in msg
-
-
-def test_rule_3_label_at_the_end_of_the_section(tmp_path):
-    msg = _errors(tmp_path, _section("**Strong:**\npython\n**Working:**\ndocker\n**Familiar:**\n\n## Next\n"))
-    assert "line 8: rule 3: the Familiar label has no token line" in msg
-
-
-def test_rule_3_second_token_line(tmp_path):
-    msg = _errors(tmp_path, _section("**Strong:**\npython\nfastapi\n**Working:**\ndocker\n**Familiar:**\nrust\n"))
-    assert "line 6: rule 3: a token line must come right after a tier label" in msg
-
-
-def test_rule_4_empty_tokens(tmp_path):
-    msg = _errors(tmp_path, _section("**Strong:**\npython,,fastapi\n**Working:**\ndocker,\n**Familiar:**\nrust\n"))
-    assert "line 5: rule 4: empty token" in msg and "line 7: rule 4: empty token" in msg
+# Each case: the Skills section's body, and every message fragment the error must contain.
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        pytest.param(
+            "**Strong:**\npython\n**Working:**\ndocker\n**Familiar:**\nrust\n## Skills again\n",
+            ("rule 1", "line 3, line 10"),
+            id="rule_1_two_skills_headers",
+        ),
+        pytest.param(
+            "**Strong:**\npython\n**Working:**\ndocker\n",
+            ("line 3: rule 2: the Familiar tier is missing",),
+            id="rule_2_missing_tier",
+        ),
+        pytest.param(
+            "**Strong:**\npython\n**Working:**\ndocker\n**Strong again:**\nrust\n**Familiar:**\nc\n",
+            ("line 8: rule 2: Strong appears again (first at line 4)",),
+            id="rule_2_tier_twice",
+        ),
+        pytest.param(
+            "**Strong:**\n\n**Working:**\ndocker\n**Familiar:**\nrust\n",
+            ("line 4: rule 3: the Strong label has no token line before line 6",),
+            id="rule_3_label_without_token_line",
+        ),
+        pytest.param(
+            "**Strong:**\npython\n**Working:**\ndocker\n**Familiar:**\n\n## Next\n",
+            ("line 8: rule 3: the Familiar label has no token line",),
+            id="rule_3_label_at_the_end_of_the_section",
+        ),
+        pytest.param(
+            "**Strong:**\npython\nfastapi\n**Working:**\ndocker\n**Familiar:**\nrust\n",
+            ("line 6: rule 3: a token line must come right after a tier label",),
+            id="rule_3_second_token_line",
+        ),
+        pytest.param(
+            "**Strong:**\npython,,fastapi\n**Working:**\ndocker,\n**Familiar:**\nrust\n",
+            ("line 5: rule 4: empty token", "line 7: rule 4: empty token"),
+            id="rule_4_empty_tokens",
+        ),
+        pytest.param(
+            "**Strong:**\npython\n**Working:**\ndocker, python\n**Familiar:**\nrust\n",
+            ("line 7: rule 5: token 'python' is already listed under Strong (line 5)",),
+            id="rule_5_token_in_two_tiers",
+        ),
+        pytest.param(
+            "**Strong:**\npython, python\n**Working:**\ndocker\n**Familiar:**\nrust\n",
+            ("line 5: rule 5",),
+            id="rule_5_token_twice_in_one_tier",
+        ),
+        pytest.param(
+            "**Strong:**\npython\n**Expert:**\ngo\n**Working:**\ndocker\n**Familiar:**\nrust\n",
+            ("line 6: rule 6: unknown label '**Expert:**'",),
+            id="rule_6_unknown_label",
+        ),
+        pytest.param(
+            "**Strong:**\npython\nI also like Go.\n**Working:**\ndocker\n**Familiar:**\nrust\n",
+            ("line 6: rule 6: unexpected line",),
+            id="rule_6_stray_prose",
+        ),
+        pytest.param(
+            "**Strong:**\npython\n### Notes\n**Working:**\ndocker\n**Familiar:**\nrust\n",
+            ("line 6: rule 6",),
+            id="rule_6_subheading_inside_the_section",
+        ),
+        pytest.param(
+            "**Strong:**\nPython\n**Working:**\ndocker,\n",
+            ("3 problem(s)",),  # bad token, empty token, missing Familiar
+            id="every_problem_is_listed_at_once",
+        ),
+    ],
+)
+def test_grammar_rule_errors(tmp_path, body, expected):
+    msg = _errors(tmp_path, _section(body))
+    for fragment in expected:
+        assert fragment in msg
 
 
 @pytest.mark.parametrize("bad", ["Python", "fast api", "-go", "c%", "_x"])
@@ -147,41 +185,7 @@ def test_rule_4_token_regex(tmp_path, bad):
     assert f"line 5: rule 4: token {bad!r}" in msg
 
 
-def test_rule_5_token_in_two_tiers(tmp_path):
-    msg = _errors(tmp_path, _section("**Strong:**\npython\n**Working:**\ndocker, python\n**Familiar:**\nrust\n"))
-    assert "line 7: rule 5: token 'python' is already listed under Strong (line 5)" in msg
-
-
-def test_rule_5_token_twice_in_one_tier(tmp_path):
-    msg = _errors(tmp_path, _section("**Strong:**\npython, python\n**Working:**\ndocker\n**Familiar:**\nrust\n"))
-    assert "line 5: rule 5" in msg
-
-
-def test_rule_6_unknown_label(tmp_path):
-    msg = _errors(
-        tmp_path, _section("**Strong:**\npython\n**Expert:**\ngo\n**Working:**\ndocker\n**Familiar:**\nrust\n")
-    )
-    assert "line 6: rule 6: unknown label '**Expert:**'" in msg
-
-
-def test_rule_6_stray_prose(tmp_path):
-    msg = _errors(
-        tmp_path, _section("**Strong:**\npython\nI also like Go.\n**Working:**\ndocker\n**Familiar:**\nrust\n")
-    )
-    assert "line 6: rule 6: unexpected line" in msg
-
-
-def test_rule_6_subheading_inside_the_section(tmp_path):
-    msg = _errors(tmp_path, _section("**Strong:**\npython\n### Notes\n**Working:**\ndocker\n**Familiar:**\nrust\n"))
-    assert "line 6: rule 6" in msg
-
-
 def test_rule_7_not_claimed_twice(tmp_path):
     body = "**Strong:**\npython\nExplicitly NOT claimed: a\n**Working:**\ndocker\n**Familiar:**\nrust\nExplicitly NOT claimed: b\n"
     msg = _errors(tmp_path, _section(body))
     assert "line 11: rule 7" in msg and "first at line 6" in msg
-
-
-def test_every_problem_is_listed_at_once(tmp_path):
-    msg = _errors(tmp_path, _section("**Strong:**\nPython\n**Working:**\ndocker,\n"))
-    assert "3 problem(s)" in msg  # bad token, empty token, missing Familiar

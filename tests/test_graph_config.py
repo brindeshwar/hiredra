@@ -95,19 +95,22 @@ def test_tag_changes_with_prefix_dimensions_and_model(tmp_path):
     assert len({base, with_prefix, other_dim, other_model}) == 4
 
 
-def test_unknown_key_is_an_error(tmp_path):
-    with pytest.raises(ValueError, match="unknown key"):
-        _load(tmp_path, _BASE.replace("dimensions: 768", "dimensions: 768\n  taskType: x"))
+@pytest.mark.parametrize(
+    ("old", "new", "error"),
+    [
+        pytest.param("dimensions: 768", "dimensions: 768\n  taskType: x", "unknown key", id="unknown_key"),
+        pytest.param("  inputs_per_request: 50\n", "", "missing key", id="missing_key"),
+        pytest.param("  auto_cosine: 0.96\n", "", "missing key", id="missing_band_key"),
+    ],
+)
+def test_bad_key_is_an_error(tmp_path, old, new, error):
+    with pytest.raises(ValueError, match=error):
+        _load(tmp_path, _BASE.replace(old, new))
 
 
 def test_unknown_section_is_an_error(tmp_path):
     with pytest.raises(ValueError, match="unknown section"):
         _load(tmp_path, _BASE + "\nextra:\n  a: 1\n")
-
-
-def test_missing_key_is_an_error(tmp_path):
-    with pytest.raises(ValueError, match="missing key"):
-        _load(tmp_path, _BASE.replace("  inputs_per_request: 50\n", ""))
 
 
 @pytest.mark.parametrize(
@@ -208,8 +211,3 @@ def test_real_config_bands_are_the_approved_ones():
 def test_misordered_band_cutoffs_are_rejected(tmp_path, old, new):
     with pytest.raises(ValueError, match="dedup"):
         _load(tmp_path, _BASE.replace(old, new))
-
-
-def test_missing_band_key_is_an_error(tmp_path):
-    with pytest.raises(ValueError, match="missing key"):
-        _load(tmp_path, _BASE.replace("  auto_cosine: 0.96\n", ""))
