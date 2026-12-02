@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from pydantic import ValidationError
 
 from hiredra.resume import build as build_mod
@@ -78,9 +79,35 @@ def test_skills_are_claimable_only_grouped_job_first_and_hidden_ones_left_out():
 
 
 def test_the_shipped_display_config_loads():
-    display, cfg = load_skill_display(), load_resume_config()
+    display, cfg = load_skill_display(private=None), load_resume_config()  # the public table alone, as in CI
     assert display.categories[0] == "Languages" and display.category_of("langchain") == "AI / LLM"
     assert display.category_of("some-new-agent-tool") == "AI / LLM" and "full-stack" in cfg.banned_phrases
+
+
+def test_the_private_display_file_adds_to_and_overrides_the_public_one(tmp_path):
+    public = tmp_path / "public.yml"
+    public.write_text(
+        "categories: [Languages, Backend]\n"
+        "category: {python: Languages, x: Languages}\n"
+        "name: {python: Python}\n"
+        "hide: [a]\n"
+        "fallback: []\n",
+        encoding="utf-8",
+    )
+    private = tmp_path / "private.yml"
+    private.write_text(
+        "category: {x: Backend, rare-skill: Backend}\nname: {rare-skill: Rare Skill}\nhide: [b]\n", encoding="utf-8"
+    )
+    d = load_skill_display(public, private)
+    assert d.category == {"python": "Languages", "x": "Backend", "rare-skill": "Backend"}  # private wins on x
+    assert d.display("rare-skill") == "Rare Skill" and d.hide == {"a", "b"}
+    assert load_skill_display(public, tmp_path / "missing.yml").category == {"python": "Languages", "x": "Languages"}
+    private.write_text("categories: [Other]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="only"):
+        load_skill_display(public, private)  # the private file can't redefine the categories
+    private.write_text("category: {y: Nowhere}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="unknown"):
+        load_skill_display(public, private)  # nor point at a category the public table doesn't have
 
 
 # ── the claim gate ────────────────────────────────────────────────────────────
