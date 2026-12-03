@@ -91,3 +91,11 @@ ignore = ["C408", "SIM105", "SIM108", "SIM117", "UP047", "PERF401", "PERF403"]
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI's dependency injection is a call in a default argument by design.
 extend-immutable-calls = ["fastapi.Depends"]
+
+[tool.basedpyright]
+# Type checking in CI (owner, 2026-12-03): today's errors are recorded in .basedpyright/baseline.json and shrink
+# file by file; any NEW error fails CI. "standard" is pyright's default strictness, which the 243 measured errors
+# were counted at; basedpyright's own defaults are stricter.
+include = ["hiredra"]
+typeCheckingMode = "standard"
+pythonVersion = "3.12"
