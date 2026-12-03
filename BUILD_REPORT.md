@@ -64,8 +64,10 @@ npm run dev
 
 - **Résumé wording**: the model mostly keeps the profile's own sentences and rarely adds the bold terms the example
   uses; letters sometimes write "100 plus" or "Q and A". Quality work on tailoring is the next big step.
-- **Scores and order**: weights are placeholders (most jobs score 2.00), so which jobs get packets first is provisional.
-  The matching fix ("PR 6": partial credit from 0.615, full credit by name only) still waits for the owner's yes.
+- **Scores and order** (updated 2026-12-03): weights version 2 is live on `main` (formula V5, decision #57); the
+  matching fix "PR 6" was dropped because it scored lower on the owner's ratings (#45). The 15 jobs already queued in
+  batches B0001 and B0002 still carry their old placeholder score (2.00), because a re-score skips queued jobs; one of
+  them has closed since. They are re-checked in the after-merge work.
 - **Form coverage**: Greenhouse and Lever only. Ashby, Workday, Amazon and the rest are batched with their packets but
   no prepared answers ("not supported yet"); the copy panel and the packet files still work for them.
 - **Draft answers**: none of the real forms read so far asked a free-text question the rules mark as draftable, so
@@ -75,7 +77,23 @@ npm run dev
 - **Facts**: the private facts file has no city yet (not in the profile), so location fields are left for you.
 - **Packaging**: the app runs from the repo (`npm run dev` / `npm start`); there is no installer yet.
 
-## The owner's review checklist
+## Review at merge (2026-12-03)
+
+The owner chose not to review the end-to-end parts' quality item by item before the merge: those parts are reworked
+one at a time afterwards (the merge plan), so the checklist below moves to that work. The merge was judged by three
+gates instead, checked on `build/e2e` after it had taken in everything on `main`:
+
+1. **Safety: pass.** The CI safety guards are clean; on the local three-page test form the filler filled 9 fields, left
+   salary and consent for the owner, refused "Submit application", "Apply now" and "Finish": 0 submit events, 0
+   final-button clicks.
+2. **Nothing breaks: pass.** 2,540 Python tests pass with Postgres; the desktop app's type check is clean and its 10
+   tests pass. `build/e2e` only adds to `main` (73 files); its migrations 0008 and 0009 are already applied locally.
+3. **Privacy: pass after #201.** A search of every added file for the owner's private details (from the profile and
+   the facts file) found two: the owner's rarer skill tokens in `config/skill_display.yml`, now in a private
+   `data/skill_display.yml` read on top of the public table (the result is identical), and a name from the profile in
+   a code comment, now "Acme Labs". The profile used by the tests is invented.
+
+## The owner's review checklist (moved to the after-merge work)
 
 1. Open `data/packets/<job>/cv.docx` and `cv.pdf` for three jobs: one page, the example's layout, no claim that is
    not in the master profile, important terms bold.
