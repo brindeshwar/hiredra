@@ -1,0 +1,197 @@
+# config/skill_display.yml -- how a skill token is shown on a resume, and under which heading.
+#
+# Read by hiredra/resume/skills.py, which builds the resume's skills section in code (never by a model). Only the
+# owner's Strong and Working skills are ever printed; this table only says how to group and spell them. A token not
+# listed here goes under the category its keyword rules pick (see `fallback`), spelled as the token with hyphens as
+# spaces. The category order here is the order on the page.
+
+categories:
+  - Languages
+  - AI / LLM
+  - ML / NLP
+  - Backend
+  - Infra & Tools
+
+# token -> category. Tokens are the master profile's spellings (lower case, hyphens). Common skills only: the
+# owner's own rarer tokens live in the private data/skill_display.yml, read on top of this file.
+category:
+  python: Languages
+  java: Languages
+  typescript: Languages
+  javascript: Languages
+  go: Languages
+  golang: Languages
+  rust: Languages
+  c: Languages
+  c++: Languages
+  c#: Languages
+  kotlin: Languages
+  scala: Languages
+  ruby: Languages
+  sql: Languages
+  bash: Languages
+  html: Languages
+  css: Languages
+
+  llm: AI / LLM
+  llms: AI / LLM
+  ai-agents: AI / LLM
+  langchain: AI / LLM
+  langgraph: AI / LLM
+  llamaindex: AI / LLM
+  crewai: AI / LLM
+  autogen: AI / LLM
+  mcp: AI / LLM
+  rag: AI / LLM
+  embeddings: AI / LLM
+  vector-search: AI / LLM
+  vector-databases: AI / LLM
+  semantic-search: AI / LLM
+  prompt-engineering: AI / LLM
+  model-evaluation: AI / LLM
+  gemini: AI / LLM
+  openai: AI / LLM
+  anthropic: AI / LLM
+  generative-ai: AI / LLM
+
+  machine-learning: ML / NLP
+  deep-learning: ML / NLP
+  neural-networks: ML / NLP
+  natural-language-processing: ML / NLP
+  computer-vision: ML / NLP
+  fine-tuning: ML / NLP
+  reinforcement-learning: ML / NLP
+  pytorch: ML / NLP
+  tensorflow: ML / NLP
+  keras: ML / NLP
+  transformers: ML / NLP
+  hugging-face: ML / NLP
+  scikit-learn: ML / NLP
+  numpy: ML / NLP
+  pandas: ML / NLP
+  data-visualization: ML / NLP
+
+  fastapi: Backend
+  flask: Backend
+  django: Backend
+  node.js: Backend
+  express: Backend
+  spring-boot: Backend
+  rest-api: Backend
+  api-design: Backend
+  graphql: Backend
+  grpc: Backend
+  oauth2: Backend
+  authentication: Backend
+  relational-databases: Backend
+  postgresql: Backend
+  mysql: Backend
+  mongodb: Backend
+  redis: Backend
+  data-pipelines: Backend
+  etl: Backend
+  elt: Backend
+  data-ingestion: Backend
+  kafka: Backend
+
+  docker: Infra & Tools
+  containerization: Infra & Tools
+  kubernetes: Infra & Tools
+  aws: Infra & Tools
+  ec2: Infra & Tools
+  s3: Infra & Tools
+  gcp: Infra & Tools
+  azure: Infra & Tools
+  linux: Infra & Tools
+  git: Infra & Tools
+  github: Infra & Tools
+  github-actions: Infra & Tools
+  ci-cd: Infra & Tools
+  terraform: Infra & Tools
+  unit-testing: Infra & Tools
+  jira: Infra & Tools
+  react: Backend
+
+# How a token is printed when it differs from "token with hyphens as spaces".
+name:
+  python: Python
+  java: Java
+  typescript: TypeScript
+  javascript: JavaScript
+  golang: Go
+  sql: SQL
+  html: HTML
+  css: CSS
+  llm: LLMs
+  llms: LLMs
+  ai-agents: AI agents
+  langchain: LangChain
+  langgraph: LangGraph
+  llamaindex: LlamaIndex
+  crewai: CrewAI
+  autogen: AutoGen
+  mcp: Model Context Protocol (MCP)
+  rag: RAG
+  embeddings: Embeddings
+  vector-search: Vector search
+  vector-databases: Vector databases
+  semantic-search: Semantic search
+  prompt-engineering: Prompt engineering
+  model-evaluation: LLM evaluation
+  gemini: Gemini
+  openai: OpenAI
+  anthropic: Anthropic
+  generative-ai: Generative AI
+  machine-learning: Machine learning
+  natural-language-processing: NLP
+  computer-vision: Computer vision
+  reinforcement-learning: Reinforcement learning
+  pytorch: PyTorch
+  tensorflow: TensorFlow
+  transformers: Hugging Face Transformers
+  hugging-face: Hugging Face
+  scikit-learn: scikit-learn
+  numpy: NumPy
+  pandas: pandas
+  fastapi: FastAPI
+  node.js: Node.js
+  rest-api: REST APIs
+  api-design: API design
+  graphql: GraphQL
+  oauth2: OAuth 2.0
+  relational-databases: Relational databases
+  postgresql: PostgreSQL
+  mysql: MySQL
+  mongodb: MongoDB
+  redis: Redis
+  etl: ETL
+  elt: ELT
+  docker: Docker
+  kubernetes: Kubernetes
+  aws: AWS
+  ec2: AWS EC2
+  s3: AWS S3
+  gcp: GCP
+  azure: Azure
+  git: Git
+  github: GitHub
+  github-actions: GitHub Actions
+  ci-cd: CI/CD
+  jira: Jira
+  react: React
+  data-pipelines: Data pipelines
+  vector-databases: Vector databases
+
+# Tokens never printed in the skills section: broad practices that read as filler in a skills list (they still count
+# for matching and may appear in bullets).
+hide: [
+  data-structures, algorithms, unit-testing, generative-ai, object-oriented-programming, data-ingestion,
+  neural-networks, fine-tuning, data-visualization
+]
+
+# Keyword rules for a token not listed under `category`: the first rule whose word appears in the token wins.
+fallback:
+  - {category: AI / LLM, words: [llm, agent, prompt, rag, embedding, vector, gpt, genai]}
+  - {category: ML / NLP, words: [learning, neural, nlp, vision, model, data, classification]}
+  - {category: Backend, words: [api, database, server, backend, auth, sql, queue]}
+  - {category: Infra & Tools, words: []}
