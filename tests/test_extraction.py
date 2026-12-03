@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import pytest
 
-
 from hiredra import extraction
 from hiredra.storage import (
     connect,

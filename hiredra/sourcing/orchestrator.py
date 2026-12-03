@@ -14,19 +14,19 @@ import queue
 import random
 import threading
 import time
+from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor
 from concurrent.futures import wait as wait_any
-from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlsplit
 
 from hiredra.sourcing.belt import OTHER, Belt, Task, lay_out
 from hiredra.sourcing.config import RunConfig
-from hiredra.sourcing.http import Blocked, FetchError, HTTPError, HttpClient, TransientError
-from hiredra.sourcing.jobspy_source import JobSpySource, SiteOutcome
+from hiredra.sourcing.http import Blocked, FetchError, HttpClient, HTTPError, TransientError
 from hiredra.sourcing.job import Job
+from hiredra.sourcing.jobspy_source import JobSpySource, SiteOutcome
 from hiredra.sourcing.provider import CompanyEntry, FetchContext, Provider, company_slug
 from hiredra.sourcing.providers import _common
 from hiredra.sourcing.providers._common import CHUNK, Pace
@@ -40,7 +40,7 @@ status_log = logging.getLogger("hiredra.sourcing.status")
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 @dataclass(frozen=True, slots=True)

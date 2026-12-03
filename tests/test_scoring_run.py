@@ -14,10 +14,10 @@ import pytest
 import yaml
 
 from hiredra.graph.config import GraphConfig
-from hiredra.quota import DailyQuotaExceeded
 from hiredra.graph.index import save_vectors
 from hiredra.graph.lock import RunLock
 from hiredra.profile import parse_skills
+from hiredra.quota import DailyQuotaExceeded
 from hiredra.scoring import run as sr
 from hiredra.scoring.__main__ import main as scoring_main
 from hiredra.scoring.score import load_weights

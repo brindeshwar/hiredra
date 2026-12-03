@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 
 from hiredra.sourcing.http import HttpClient, HttpConfig
@@ -213,7 +213,7 @@ def scan_job(job: dict, http: HttpClient | None = None) -> dict:
     http = http or HttpClient(HttpConfig())
     source, url = job.get("source"), job.get("apply_url") or job.get("url") or ""
     scan = {"job_id": job["job_id"], "ats": source, "via": "unsupported", "url": url, "dead": False, "captcha": False,
-            "scanned_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "fields": []}  # fmt: skip
+            "scanned_at": datetime.now(UTC).isoformat(timespec="seconds"), "fields": []}  # fmt: skip
     try:
         if source == "greenhouse":
             m = _GH_HOST.search(job.get("url") or "")

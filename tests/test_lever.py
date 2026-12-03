@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import httpx
 from urllib.parse import urlsplit
+
+import httpx
 import pytest
 
 from hiredra.sourcing.http import Blocked, FetchError, HTTPError

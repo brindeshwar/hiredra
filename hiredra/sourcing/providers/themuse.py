@@ -17,7 +17,6 @@ run's walk with what it read (the hourly allowance), as freehire does.
 
 from __future__ import annotations
 
-
 from hiredra.sourcing._html import html_to_text
 from hiredra.sourcing.http import FetchError
 from hiredra.sourcing.job import Job

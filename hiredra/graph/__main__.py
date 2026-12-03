@@ -32,17 +32,17 @@ from datetime import date
 from pathlib import Path
 
 from hiredra.graph.config import DEFAULT_CONFIG_PATH, load_graph_config
-from hiredra.graph.descriptions import embedding_descriptions, refresh_descriptions
-from hiredra.graph.sync import input_texts
 from hiredra.graph.curation import (
     DEFAULT_ALIAS_PATH,
     DEFAULT_NEVER_MERGE_PATH,
     load_aliases,
     load_never_merge,
 )
+from hiredra.graph.descriptions import embedding_descriptions, refresh_descriptions
 from hiredra.graph.harvest import DEFAULT_DF_PATH, harvest, load_df
 from hiredra.graph.lock import RunLock
 from hiredra.graph.merge import DEFAULT_REVIEW_PATH, apply_review, propose_merges, write_review
+from hiredra.graph.sync import input_texts
 from hiredra.lock import LockHeld
 from hiredra.quota import classify_failure
 from hiredra.storage import (

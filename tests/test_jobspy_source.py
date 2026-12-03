@@ -15,8 +15,8 @@ from hiredra.sourcing.jobspy_source import (
     JobSpySource,
     SiteQuery,
 )
-from hiredra.sourcing.sink import persist_jobs
 from hiredra.sourcing.provider import FetchContext
+from hiredra.sourcing.sink import persist_jobs
 from hiredra.storage import db
 
 _ROW = {

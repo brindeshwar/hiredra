@@ -37,7 +37,7 @@ import sys
 import time
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -193,7 +193,7 @@ def same_skill(name: str, known: str, fillers: Collection[str]) -> str | None:
     accented = any(ord(ch) > 127 for ch in name)
     # A spelling slip changes letters inside words; it never adds a word ("ai governance" is not "governance"),
     # and a short word is a name of its own ("gui" is not "ui", owner 2026-11-12): those must match exactly.
-    same_short = all(x == y or min(len(x), len(y)) > 3 for x, y in zip(words, base))
+    same_short = all(x == y or min(len(x), len(y)) > 3 for x, y in zip(words, base, strict=False))
     if len(words) == len(base) and same_short and min(len(a), len(b)) >= 5 and _edits(a, b) <= (3 if accented else 2):
         return "spelling"
     extra = [w for w in words if w not in base]
@@ -399,7 +399,7 @@ def log_merges(merged: Sequence[tuple[str, str, str]], path: Path = MERGES_PATH)
         w = csv.writer(fh)
         if new:
             w.writerow(["at", "name", "merged_into", "why", "prompt"])
-        at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        at = datetime.now(UTC).isoformat(timespec="seconds")
         w.writerows([at, n, into, why, PROMPT_VERSION] for n, into, why in merged)
 
 

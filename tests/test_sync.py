@@ -11,9 +11,9 @@ from google.genai.errors import ClientError, ServerError
 
 from hiredra.graph.config import GraphConfig
 from hiredra.graph.embedder import EmbeddingError
-from hiredra.quota import DailyQuotaExceeded
 from hiredra.graph.index import load_skills
 from hiredra.graph.sync import check_canary, embed_pending, ensure_index_current
+from hiredra.quota import DailyQuotaExceeded
 from hiredra.storage import add_market_skill, connect, get_skill_vocab, init_db, skill_index_status
 
 DIM = 8

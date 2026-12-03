@@ -107,7 +107,7 @@ def _band(fit: float) -> str:
 def build_features(job: dict, skills: list[dict], fits, result, reasons, weights: Weights, graph_cfg, levels) -> dict:
     """The ``score_features`` ledger row (plan contract sec 3.4)."""
     rows, counts, tiers = [], Counter(), Counter()
-    for item, f in zip(skills, fits):
+    for item, f in zip(skills, fits, strict=True):
         band = _band(f.fit)
         counts[item["requirement"]] += 1
         counts[band] += 1
@@ -207,7 +207,10 @@ def run_scoring(
             break
 
         result = score_job(
-            [(skill_fit(f.fit, levels.get(f.nearest), weights), i["requirement"]) for f, i in zip(fits, items)],
+            [
+                (skill_fit(f.fit, levels.get(f.nearest), weights), i["requirement"])
+                for f, i in zip(fits, items, strict=True)
+            ],
             job["domain_bucket"],
             weights,
         )

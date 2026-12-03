@@ -29,8 +29,8 @@ import numpy as np
 
 from hiredra.graph.config import GraphConfig
 from hiredra.graph.embedder import Embedder
-from hiredra.quota import classify_failure
 from hiredra.graph.index import blob_to_vector
+from hiredra.quota import classify_failure
 from hiredra.storage import iter_skill_vocab
 
 

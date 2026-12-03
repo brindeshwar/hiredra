@@ -24,7 +24,7 @@ import json
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -122,7 +122,7 @@ def plan_overlay(
         raise OverlayError(f"{len(leftover)} token(s) need the vector check but no embedder was given")
     vectors = embed_factory()([t.replace("-", " ") for t, _ in leftover])
     matrix = np.array([s.vector for s in nodes], dtype=np.float32)
-    for (token, tier), vec in zip(leftover, vectors):
+    for (token, tier), vec in zip(leftover, vectors, strict=True):
         sims = matrix @ np.asarray(vec, dtype=np.float32)
         best = int(np.argmax(sims))
         cosine = float(sims[best])
@@ -140,7 +140,7 @@ def write_links(plan: OverlayPlan, path: Path | str = DEFAULT_LINKS_PATH) -> Pat
     p.write_text(
         json.dumps(
             {
-                "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
                 "skills_hash": plan.skills_hash,
                 "note": (
                     'Only links with "approve": true are applied; the rest become new profile nodes. '
@@ -240,7 +240,7 @@ def apply_overlay(
                 "skills_hash": profile.skills_hash,
                 "file_hash": profile.file_hash,
                 "last_updated": profile.last_updated,
-                "applied_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "applied_at": datetime.now(UTC).isoformat(timespec="seconds"),
                 "counts": result.counts,
                 "collisions": result.collisions,
             },

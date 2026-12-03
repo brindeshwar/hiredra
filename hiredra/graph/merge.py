@@ -43,7 +43,7 @@ import json
 import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -328,7 +328,7 @@ def write_review(report: ProposalReport, path: Path | str = DEFAULT_REVIEW_PATH)
     p.write_text(
         json.dumps(
             {
-                "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
                 "embed_tag": report.embed_tag,
                 "threshold": report.threshold,
                 "note": (
@@ -413,7 +413,7 @@ def apply_review(
             report.skipped.append((dup, survivor, reason))
             log(f"skipped {dup!r} -> {survivor!r}: {reason}")
 
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     target = p.with_name(f"{p.stem}.applied-{stamp}{p.suffix}")
     n = 0
     while target.exists():  # never overwrite an earlier review record (and Windows can't rename onto one)

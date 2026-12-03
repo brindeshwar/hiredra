@@ -34,12 +34,13 @@ import duckdb
 import pandas
 import psycopg
 
+from hiredra import pg
 from hiredra.filter import load_filter_config, run_funnel
 from hiredra.sourcing._html import html_to_text
 from hiredra.sourcing.config import Pacing, RunConfig, load_companies
+from hiredra.sourcing.http import HttpConfig
 from hiredra.sourcing.job import Job
 from hiredra.sourcing.jobspy_source import JobSpyConfig, JobSpyResult
-from hiredra.sourcing.http import HttpConfig
 from hiredra.sourcing.orchestrator import run as run_orchestrator
 from hiredra.sourcing.providers._common import iso_date
 from hiredra.sourcing.providers.ashby import _CAREERS_RE as _ASHBY_RE
@@ -47,7 +48,6 @@ from hiredra.sourcing.providers.greenhouse import _SLUG_RE as _GH_RE
 from hiredra.sourcing.providers.lever import _CAREERS_RE as _LEVER_HOST_RE
 from hiredra.sourcing.runstore import PgRunStore
 from hiredra.sourcing.sink import ScoringSink
-from hiredra import pg
 from hiredra.storage import connect, init_db
 
 DATA_DIR = Path("data/discovery")
