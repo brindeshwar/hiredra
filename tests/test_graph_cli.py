@@ -10,8 +10,8 @@ import numpy as np
 import pytest
 
 from hiredra.graph import __main__ as cli
-from hiredra.quota import DailyQuotaExceeded
 from hiredra.graph.harvest import harvest as real_harvest
+from hiredra.quota import DailyQuotaExceeded
 from hiredra.storage import (
     add_market_skill,
     connect,

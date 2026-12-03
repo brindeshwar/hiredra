@@ -11,7 +11,7 @@ The result is ``answers.json`` in the packet folder, and the job's attention ite
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -85,7 +85,7 @@ def build_answers(scan: dict, facts: dict[str, str], *, job: dict, profile: Prof
         "via": scan.get("via"),
         "url": scan.get("url"),
         "dead": scan.get("dead", False),
-        "made_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "made_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "prompt_version": PROMPT_VERSION,
         "fields": fields,
     }

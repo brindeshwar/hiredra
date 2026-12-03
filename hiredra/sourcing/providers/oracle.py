@@ -7,9 +7,8 @@ description, so each new requisition's detail is one more GET (a hydrating sourc
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from html import unescape
 

@@ -23,11 +23,11 @@ from hiredra.sourcing.http import FetchError, HTTPError
 from hiredra.sourcing.job import Job
 from hiredra.sourcing.provider import CompanyEntry, FetchContext
 from hiredra.sourcing.providers._common import (
-    salary_range,
     assert_allowed_url,
     clean,
     infer_remote,
     iso_date,
+    salary_range,
     work_mode,
 )
 

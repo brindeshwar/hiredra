@@ -62,7 +62,7 @@ _KEYS = {
 }
 GAP_SCOPES = ("below_bar", "short_of_full")
 LEVELS = ("production", "built-with", "learned")  # Strong / Working / Familiar (D4)
-NO_LEVELS = {lvl: 1.0 for lvl in LEVELS}
+NO_LEVELS = dict.fromkeys(LEVELS, 1.0)
 
 #: float32 cosines can land a hair under an exact bar (same tolerance as hiredra.graph.fit).
 _EPS = 1e-6

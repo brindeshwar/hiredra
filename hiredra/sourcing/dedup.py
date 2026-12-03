@@ -30,11 +30,12 @@ and clusters reposts only with the description in the key.
 from __future__ import annotations
 
 import re
-import psycopg
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from urllib.parse import parse_qsl, urlsplit
+
+import psycopg
 
 from hiredra.location import parse
 from hiredra.sourcing.job import Job

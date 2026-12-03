@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from hiredra import liveness
-from hiredra.sourcing.http import HTTPError, HttpClient, HttpConfig
+from hiredra.sourcing.http import HttpClient, HttpConfig, HTTPError
 from hiredra.sourcing.job import Job
 from hiredra.sourcing.provider import FetchContext
 from hiredra.sourcing.providers._common import hydrate

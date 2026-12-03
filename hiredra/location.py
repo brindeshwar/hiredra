@@ -1361,12 +1361,128 @@ _WORKPLACE_RE = re.compile(
 # ("London SW1A 2HB"). Ported from freehire's stripUKPostcode (MIT): the full outward + inward form under
 # a real postcode area only, never an ordinal ("B2 2nd floor"); GY/JE/IM are Crown dependencies, not GB.
 _UK_POSTCODE_RE = re.compile(r"\b([A-Z]{1,2})\d[A-Z\d]? \d[ABD-HJLNP-UW-Z]{2}\b", re.I)
-_UK_POSTCODE_AREAS = set(
-    "ab al b ba bb bd bh bl bn br bs bt ca cb cf ch cm co cr ct cv cw da dd de dg dh dl dn dt dy e ec eh en ex "
-    "fk fy g gl gu ha hd hg hp hr hs hu hx ig ip iv ka kt kw ky l la ld le ll ln ls lu m me mk ml n ne ng nn np "
-    "nr nw ol ox pa pe ph pl po pr rg rh rm s sa se sg sk sl sm sn so sp sr ss st sw sy ta td tf tn tq tr ts tw "
-    "ub w wa wd wf wn wr ws wv yo ze".split()
-)
+_UK_POSTCODE_AREAS = {
+    "ab",
+    "al",
+    "b",
+    "ba",
+    "bb",
+    "bd",
+    "bh",
+    "bl",
+    "bn",
+    "br",
+    "bs",
+    "bt",
+    "ca",
+    "cb",
+    "cf",
+    "ch",
+    "cm",
+    "co",
+    "cr",
+    "ct",
+    "cv",
+    "cw",
+    "da",
+    "dd",
+    "de",
+    "dg",
+    "dh",
+    "dl",
+    "dn",
+    "dt",
+    "dy",
+    "e",
+    "ec",
+    "eh",
+    "en",
+    "ex",
+    "fk",
+    "fy",
+    "g",
+    "gl",
+    "gu",
+    "ha",
+    "hd",
+    "hg",
+    "hp",
+    "hr",
+    "hs",
+    "hu",
+    "hx",
+    "ig",
+    "ip",
+    "iv",
+    "ka",
+    "kt",
+    "kw",
+    "ky",
+    "l",
+    "la",
+    "ld",
+    "le",
+    "ll",
+    "ln",
+    "ls",
+    "lu",
+    "m",
+    "me",
+    "mk",
+    "ml",
+    "n",
+    "ne",
+    "ng",
+    "nn",
+    "np",
+    "nr",
+    "nw",
+    "ol",
+    "ox",
+    "pa",
+    "pe",
+    "ph",
+    "pl",
+    "po",
+    "pr",
+    "rg",
+    "rh",
+    "rm",
+    "s",
+    "sa",
+    "se",
+    "sg",
+    "sk",
+    "sl",
+    "sm",
+    "sn",
+    "so",
+    "sp",
+    "sr",
+    "ss",
+    "st",
+    "sw",
+    "sy",
+    "ta",
+    "td",
+    "tf",
+    "tn",
+    "tq",
+    "tr",
+    "ts",
+    "tw",
+    "ub",
+    "w",
+    "wa",
+    "wd",
+    "wf",
+    "wn",
+    "wr",
+    "ws",
+    "wv",
+    "yo",
+    "ze",
+}
 
 
 # Russian/Ukrainian "city" markers before a name ("г Москва", "город Самара", "м. Львів"); freehire's
@@ -1734,9 +1850,7 @@ def parse(location: str | None, jd: str = "", title: str = "") -> dict:
         remote = "hybrid"
     elif full_onsite.search(text) and not HYBRID_RE.search(head):
         remote = "onsite"
-    elif onsite_req.search(text):
-        remote = "hybrid"
-    elif HYBRID_RE.search(head):
+    elif onsite_req.search(text) or HYBRID_RE.search(head):
         remote = "hybrid"
     elif out["remote_hint"] or REMOTE_RE.search(loc):
         remote = "remote"
@@ -1746,12 +1860,14 @@ def parse(location: str | None, jd: str = "", title: str = "") -> dict:
         remote = "onsite"
     # a role-specific remote statement in the JD counts anywhere; a company blurb ("remote-first", "fully remote team")
     # counts only when the location isn't a specific city
-    elif re.search(
-        r"\b(?:100%|fully|entirely) remote (?:role|position|job|opportunity)\b|\bremote (role|position|job)\b|\bthis (role|position) is (?:fully |100% )?remote\b|\bwork(?:ing)? remotely from anywhere\b|\bwork location:?\s*(?:fully |100% )?remote\b|\b(?:fully|100%) remote\s*(?:[—–\-:,.!]|\n|we hire|must|you)",
-        head,
+    elif (
+        re.search(
+            r"\b(?:100%|fully|entirely) remote (?:role|position|job|opportunity)\b|\bremote (role|position|job)\b|\bthis (role|position) is (?:fully |100% )?remote\b|\bwork(?:ing)? remotely from anywhere\b|\bwork location:?\s*(?:fully |100% )?remote\b|\b(?:fully|100%) remote\s*(?:[—–\-:,.!]|\n|we hire|must|you)",
+            head,
+        )
+        or not out["cities"]
+        and re.search(r"\b(fully|100%|entirely) remote\b|\bremote[- ]first\b", head)
     ):
-        remote = "remote"
-    elif not out["cities"] and re.search(r"\b(fully|100%|entirely) remote\b|\bremote[- ]first\b", head):
         remote = "remote"
     else:
         remote = "unknown"

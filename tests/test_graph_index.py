@@ -92,7 +92,7 @@ def test_save_then_load_round_trips_vectors(conn):
     save_vectors(conn, names, m, cfg.embed_tag)
 
     by_name = {s.name: s for s in load_skills(conn, cfg)}
-    for n, row in zip(names, m):
+    for n, row in zip(names, m, strict=True):
         np.testing.assert_array_equal(by_name[n].vector, row)
     assert get_skill_vocab(conn, "kafka")["embed_tag"] == cfg.embed_tag
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 import pytest
 
 from hiredra.sourcing.runstore import PgRunStore

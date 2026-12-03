@@ -15,7 +15,7 @@ Locks are per database: a test database never blocks the real one.
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import psycopg
 
@@ -57,7 +57,7 @@ class RunLock:
     def __enter__(self) -> RunLock:
         # key|pid|what|since: Postgres keeps 63 bytes of application_name, so the note is compact and `what` gives way
         head = f"{self.key}|{os.getpid()}|"
-        tail = f"|{datetime.now(timezone.utc):%Y-%m-%dT%H:%MZ}"
+        tail = f"|{datetime.now(UTC):%Y-%m-%dT%H:%MZ}"
         what = self.what.replace("|", "/")[: 63 - len(head) - len(tail)]
         conn = psycopg.connect(self.url or pg.database_url(), autocommit=True, application_name=head + what + tail)
         if not conn.execute("SELECT pg_try_advisory_lock(hashtext(%s))", (self.key,)).fetchone()[0]:

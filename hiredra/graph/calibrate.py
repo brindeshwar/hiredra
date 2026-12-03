@@ -30,7 +30,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import numpy as np
@@ -214,7 +214,7 @@ def suggest_pairs(
         picked.extend(rng.sample(pool, min(per_band, len(pool))))
     picked.sort(key=lambda p: (p["a"], p["b"]))
     sidecar = {
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "seed": seed,
         "n": n,
         "bands": [[round(low + i * width, 4), round(low + (i + 1) * width, 4)] for i in range(bands)],
@@ -267,7 +267,7 @@ def pair_cosines(
     if missing:
         if embed_factory is None:
             raise ValueError(f"{len(missing)} name(s) are not graph nodes and need embedding: {', '.join(missing)}")
-        vectors.update(zip(missing, embed_factory()(missing)))
+        vectors.update(zip(missing, embed_factory()(missing), strict=True))
     return {
         # 6 places: the value the snapshot stores, so the regression guard sweeps the same numbers
         p.key: round(float(np.asarray(vectors[p.a], np.float32) @ np.asarray(vectors[p.b], np.float32)), 6)

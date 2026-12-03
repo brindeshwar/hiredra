@@ -22,11 +22,11 @@ from hiredra.sourcing.job import Job
 from hiredra.sourcing.provider import CompanyEntry, FetchContext
 from hiredra.sourcing.providers._common import (
     DETAIL_BUDGET,
+    Robots,
     clean,
     hydrate,
     infer_remote,
     iso_date,
-    Robots,
     sitemap_locs,
     work_mode,
 )

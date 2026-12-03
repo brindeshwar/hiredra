@@ -16,12 +16,13 @@ with a fake one.
 
 from __future__ import annotations
 
-import psycopg
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
-from hiredra.sourcing.dedup import load_seen_index, SeenIndex, dedup
+import psycopg
+
+from hiredra.sourcing.dedup import SeenIndex, dedup, load_seen_index
 from hiredra.sourcing.job import Job
 from hiredra.storage import db
 

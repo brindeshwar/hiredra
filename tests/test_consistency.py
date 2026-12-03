@@ -54,9 +54,7 @@ class Fake:
         self.calls.append(list(texts))
         out = []
         for i, t in enumerate(texts):
-            if self.mode == "alone_differs" and len(texts) == 1:
-                out.append(_perturbed(t, 0.5))
-            elif self.mode == "batch_size_matters" and len(texts) > 1:
+            if self.mode == "alone_differs" and len(texts) == 1 or self.mode == "batch_size_matters" and len(texts) > 1:
                 out.append(_perturbed(t, 0.5))
             elif self.mode == "order_matters" and i > 0 and texts[0] > texts[-1]:
                 out.append(_perturbed(t, 0.5))  # the reversed run only

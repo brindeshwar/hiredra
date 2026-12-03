@@ -22,7 +22,7 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from hiredra.sourcing._html import html_to_text
-from hiredra.sourcing.http import FetchError, HTTPError, HttpConfig
+from hiredra.sourcing.http import FetchError, HttpConfig, HTTPError
 from hiredra.sourcing.job import Job
 from hiredra.sourcing.provider import CompanyEntry, FetchContext
 from hiredra.sourcing.providers._common import DETAIL_BUDGET, Robots, clean, hydrate, infer_remote, iso_date

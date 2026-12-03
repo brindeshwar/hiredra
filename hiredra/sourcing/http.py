@@ -170,8 +170,8 @@ def _parse_retry_after(value: str | None) -> float | None:
     if when is None:
         return None
     if when.tzinfo is None:
-        when = when.replace(tzinfo=_dt.timezone.utc)
-    delta = (when - _dt.datetime.now(_dt.timezone.utc)).total_seconds()
+        when = when.replace(tzinfo=_dt.UTC)
+    delta = (when - _dt.datetime.now(_dt.UTC)).total_seconds()
     return max(0.0, delta)
 
 

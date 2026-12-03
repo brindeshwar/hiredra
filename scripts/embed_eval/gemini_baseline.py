@@ -16,11 +16,11 @@ import time
 from pathlib import Path
 
 import numpy as np
+from hiredra.graph.usage import DEFAULT_USAGE_PATH, DailyUsage
 
 from hiredra.graph.config import load_graph_config
 from hiredra.graph.embedder import build_embedder
 from hiredra.graph.index import load_skills
-from hiredra.graph.usage import DEFAULT_USAGE_PATH, DailyUsage
 from hiredra.storage import connect, resolve_alias
 from hiredra.vocab import normalize
 
@@ -46,7 +46,7 @@ def main() -> None:
     embed = build_embedder(cfg, usage=usage)
     t0 = time.perf_counter()
     if missing:
-        for s, v in zip(missing, embed(missing)):
+        for s, v in zip(missing, embed(missing), strict=True):
             vecs[s] = v
     secs = time.perf_counter() - t0
     norm = {s: v / np.linalg.norm(v) for s, v in vecs.items()}

@@ -24,7 +24,7 @@ from hiredra.sourcing._html import html_to_text, ld_job_posting
 from hiredra.sourcing.http import FetchError, HttpConfig
 from hiredra.sourcing.job import Job
 from hiredra.sourcing.provider import CompanyEntry, FetchContext
-from hiredra.sourcing.providers._common import DETAIL_BUDGET, clean, hydrate, infer_remote, iso_date, Robots, work_mode
+from hiredra.sourcing.providers._common import DETAIL_BUDGET, Robots, clean, hydrate, infer_remote, iso_date, work_mode
 from hiredra.sourcing.providers.remoteboards import job_type
 
 SITE = "www.ycombinator.com"

@@ -13,7 +13,7 @@ import pytest
 
 from hiredra.sourcing.belt import BeltConfig, Platform
 from hiredra.sourcing.config import Pacing, RunConfig, load_companies
-from hiredra.sourcing.http import Blocked, FetchError, HTTPError, HttpClient, HttpConfig
+from hiredra.sourcing.http import Blocked, FetchError, HttpClient, HttpConfig, HTTPError
 from hiredra.sourcing.job import Job
 from hiredra.sourcing.jobspy_source import JobSpyConfig, JobSpyResult, SiteOutcome, SiteQuery
 from hiredra.sourcing.orchestrator import run

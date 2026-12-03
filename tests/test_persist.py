@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
+
 import httpx
 import pytest
 
 from hiredra.sourcing.job import Job
-from hiredra.sourcing.sink import PersistResult, persist_jobs
 from hiredra.sourcing.provider import CompanyEntry, FetchContext
 from hiredra.sourcing.providers.greenhouse import GreenhouseProvider
+from hiredra.sourcing.sink import PersistResult, persist_jobs
 from hiredra.storage import db
 
 
@@ -42,7 +44,7 @@ def test_persisted_rows_start_fetched(conn):
 
 def test_result_is_immutable():
     r = PersistResult(inserted=1, reseen=0)
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
         r.inserted = 5  # type: ignore[misc]
 
 

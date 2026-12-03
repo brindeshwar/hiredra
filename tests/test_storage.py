@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import itertools
 import struct
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -30,7 +30,7 @@ def fake_clock(monkeypatch):
 
 
 def _at(second: int) -> datetime:
-    return datetime(2026, 9, 9, 0, 0, second, tzinfo=timezone.utc)
+    return datetime(2026, 9, 9, 0, 0, second, tzinfo=UTC)
 
 
 def _job(**over):
@@ -230,7 +230,7 @@ def test_record_outcome_sets_fields_and_keeps_status(conn):
     row = db.get_job(conn, JID)
     assert row["status"] == "applied"  # unchanged
     assert row["outcome"] == "offer"
-    assert row["outcome_at"] == datetime(2026, 10, 1, tzinfo=timezone.utc)
+    assert row["outcome_at"] == datetime(2026, 10, 1, tzinfo=UTC)
     assert row["outcome_detail"] == "verbal"
 
 
