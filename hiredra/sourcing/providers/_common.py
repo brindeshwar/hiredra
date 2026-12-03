@@ -12,7 +12,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any, Protocol, TypeVar
 from urllib.parse import quote, urlsplit
@@ -64,7 +64,7 @@ def iso_date(value: Any) -> str | None:
         return value.isoformat()
     if isinstance(value, (int, float)):
         try:
-            return datetime.fromtimestamp(value / 1000, tz=timezone.utc).date().isoformat()
+            return datetime.fromtimestamp(value / 1000, tz=UTC).date().isoformat()
         except (OverflowError, OSError, ValueError):
             return None
     if isinstance(value, str):

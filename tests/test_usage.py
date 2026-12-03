@@ -3,7 +3,7 @@ No network, no key: time is a fake clock."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -13,19 +13,19 @@ from hiredra.storage import connect
 
 def _at(text: str):
     """A clock frozen at an ISO UTC time."""
-    moment = datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
+    moment = datetime.fromisoformat(text).replace(tzinfo=UTC)
     return lambda: moment
 
 
 class Clock:
     def __init__(self, text: str):
-        self.now = datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
+        self.now = datetime.fromisoformat(text).replace(tzinfo=UTC)
 
     def __call__(self):
         return self.now
 
     def set(self, text: str):
-        self.now = datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
+        self.now = datetime.fromisoformat(text).replace(tzinfo=UTC)
 
 
 @pytest.fixture()
@@ -125,7 +125,7 @@ def test_daylight_saving_shifts_the_utc_time_of_the_reset(conn):
 
 
 def test_pacific_day_and_next_reset_helpers():
-    now = datetime(2026, 9, 21, 14, 11, tzinfo=timezone.utc)
+    now = datetime(2026, 9, 21, 14, 11, tzinfo=UTC)
     assert pacific_day(now) == "2026-09-21"
     assert next_reset(now).isoformat() == "2026-09-22T00:00:00-07:00"
     assert reset_text(now) == "2026-09-22 00:00 Pacific = 2026-09-22 12:30 IST"

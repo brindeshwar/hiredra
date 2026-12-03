@@ -22,10 +22,11 @@ the Step 5 skill pairs), so the same design is delivered as a sheet:
 from __future__ import annotations
 
 import csv
+import itertools
 import json
 import random
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from hiredra.storage import DATA_DIR, get_job
@@ -200,7 +201,7 @@ def write_sample(conn, *, sheet: Path = SHEET_PATH, key: Path = KEY_PATH, seed: 
     if sheet.exists() and not force:
         raise SheetError(f"{sheet} already exists; ingest it first, or pass --force to draw a new sample")
     picks = sample(conn, seed=seed)
-    sampled_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    sampled_at = datetime.now(UTC).isoformat(timespec="seconds")
     descriptions = sheet.with_name(DESCRIPTIONS_PATH.name)
     sheet.parent.mkdir(parents=True, exist_ok=True)
     sheet.write_text(render_sheet(conn, picks, descriptions.name), encoding="utf-8")
@@ -287,7 +288,7 @@ def write_addition(
     )
     meta["jobs"].update({p["job_id"]: {k: p[k] for k in ("split", "sitting", "score_at_sampling")} for p in picks})
     meta[f"sitting{sitting}"] = {
-        "sampled_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "sampled_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "seed": seed,
         "sampler_version": TIED_SAMPLER_VERSION if tied else ADD_SAMPLER_VERSION,
     }
@@ -303,7 +304,7 @@ def parse_sheet(text: str) -> list[tuple[str, str, str]]:
     """``(job_id, rating, reason)`` for every ticked job. Raises ``SheetError`` listing every bad block."""
     starts = [m.start() for m in _BLOCK_RE.finditer(text)] + [len(text)]
     rows, problems = [], []
-    for a, b in zip(starts, starts[1:]):
+    for a, b in itertools.pairwise(starts):
         block = text[a:b]
         label = _BLOCK_RE.match(block).group(1)
         ticked = [r for mark, r in _TICK_RE.findall(block) if mark != " "]

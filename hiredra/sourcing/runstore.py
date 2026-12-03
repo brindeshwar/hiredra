@@ -14,9 +14,10 @@ both injected. Tests use ``FakeRunStore``.
 from __future__ import annotations
 
 import json
-import psycopg
 from dataclasses import dataclass, field
 from typing import Protocol
+
+import psycopg
 
 from hiredra.sourcing.sink import SinkStats
 from hiredra.storage import db

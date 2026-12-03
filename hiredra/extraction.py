@@ -44,7 +44,7 @@ import re
 import sys
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, TypedDict
 
@@ -960,7 +960,7 @@ def main(argv: list[str] | None = None) -> int:
     for stage, stats, used in results:
         if stats.stopped:
             hint = _STOP_HINTS.get(stats.stopped, "")
-            reset = f"; resets {reset_text(datetime.now(timezone.utc))}" if stats.stopped == "daily_quota" else ""
+            reset = f"; resets {reset_text(datetime.now(UTC))}" if stats.stopped == "daily_quota" else ""
             print(f"{stage} STOPPED ({stats.stopped}): {stats.stop_detail} -- {hint}{reset}")
         print(
             f"{stage}: seen={stats.seen} extracted={stats.extracted} skipped_thin={stats.skipped_thin} "

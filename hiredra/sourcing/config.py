@@ -190,7 +190,7 @@ def board_entry(row: Mapping[str, Any]) -> CompanyEntry:
     extra: dict[str, Any] = {"slug": row["board"], "provenance": row["provenance"], "board_id": row["id"]}
     if row["list_tag"]:
         extra["tag"] = row["list_tag"]
-    if "last_ms" in row.keys() and row["last_ms"] is not None:
+    if "last_ms" in row.keys() and row["last_ms"] is not None:  # noqa: SIM118 -- a Row is a tuple: `in row` would test its values
         extra["last_seconds"] = row["last_ms"] / 1000.0  # its last crawl's time: its place on the belt
     return CompanyEntry(
         name=row["name"] or row["board"], careers_url=row["careers_url"], provider=row["provider"], extra=extra

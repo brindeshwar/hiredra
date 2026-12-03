@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import struct
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import psycopg
-
 import pytest
 
 from hiredra.storage import (
@@ -156,7 +155,7 @@ def test_merge_folds_counts_dates_and_records_the_alias(conn):
     assert get_skill_vocab(conn, "fast api") is None
     survivor = get_skill_vocab(conn, "fastapi")
     assert survivor["seen_count"] == 3
-    assert survivor["first_seen_at"] == datetime(2026, 3, 1, tzinfo=timezone.utc)  # the earlier one
+    assert survivor["first_seen_at"] == datetime(2026, 3, 1, tzinfo=UTC)  # the earlier one
     assert resolve_alias(conn, "fast api") == "fastapi"
 
 

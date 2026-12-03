@@ -6,9 +6,9 @@ Knows nothing about filtering or scoring. See ``docs/sourcing.md``.
 from hiredra.sourcing.http import (
     Blocked,
     FetchError,
-    HTTPError,
     HttpClient,
     HttpConfig,
+    HTTPError,
     TransientError,
 )
 from hiredra.sourcing.job import FIELDS, Job

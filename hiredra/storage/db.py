@@ -35,7 +35,7 @@ import secrets
 import struct
 import time
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -140,7 +140,7 @@ def _now() -> str:
 
     Tests monkeypatch this module attribute to get a deterministic clock.
     """
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def new_run_id() -> str:
@@ -1462,7 +1462,7 @@ def skill_index_status(
         "COUNT(*) FILTER (WHERE source = 'profile') AS profile FROM skill_vocab",
         (embed_tag, embed_tag),
     ).fetchone()
-    out = {k: int(row[k] or 0) for k in row.keys()}
+    out = {k: int(row[k] or 0) for k in row.keys()}  # noqa: SIM118 -- a Row is a tuple: `in row` would test its values
     if inputs is not None:
         moved = sum(
             _input_stale(r, inputs)

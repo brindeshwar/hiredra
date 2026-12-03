@@ -18,9 +18,9 @@ from hiredra.sourcing.http import (
     Blocked,
     CooldownRegistry,
     FetchError,
-    HTTPError,
     HttpClient,
     HttpConfig,
+    HTTPError,
     TransientError,
 )
 

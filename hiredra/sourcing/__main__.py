@@ -36,18 +36,19 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from hiredra.filter import load_filter_config, passes_location, passes_role_type, passes_seniority_gate
+from hiredra.lock import LockHeld, RunLock
 from hiredra.sourcing import companies as company_merge
 from hiredra.sourcing import discover
 from hiredra.sourcing.config import INVENTORY_PROVENANCE, board_entry, load_companies, load_inventory, load_run_config
 from hiredra.sourcing.http import FetchError, HttpClient, HttpConfig, HTTPError
 from hiredra.sourcing.identity import company_slug as company_key
-from hiredra.sourcing.orchestrator import RunReport, run as run_orchestrator
+from hiredra.sourcing.orchestrator import RunReport
+from hiredra.sourcing.orchestrator import run as run_orchestrator
 from hiredra.sourcing.provider import FetchContext, company_slug
-from hiredra.sourcing.registry import REGISTRY, route
 from hiredra.sourcing.providers._common import Robots, sitemap_locs
+from hiredra.sourcing.registry import REGISTRY, route
 from hiredra.sourcing.runstore import PgRunStore
 from hiredra.sourcing.sink import ScoringSink
-from hiredra.lock import LockHeld, RunLock
 from hiredra.storage import db
 
 
@@ -683,7 +684,7 @@ def _cmd_boards_discover_phenom(args: argparse.Namespace) -> int:
                 print(f"  - {name} ({host}): {err}")
                 continue
 
-            def eligible(group: list[dict]) -> int:
+            def eligible(group: list[dict], name: str = name, host: str = host) -> int:
                 jobs = (phenom.to_job(name, host, r, None) for r in group)
                 return sum(_known_eligible(j, funnel) for j in jobs if j is not None)
 

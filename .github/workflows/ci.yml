@@ -111,6 +111,37 @@ jobs:
       - name: Tests
         run: npm test
 
+  audit:
+    name: Dependency audit (pip-audit, npm audit)
+    # Fails when a locked dependency has a known vulnerability. Known exceptions are listed here with their reason,
+    # never silenced in bulk; torch comes from the PyTorch index, not PyPI, so pip-audit skips it.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.12.10"
+          python-version: "3.12"
+          enable-cache: true
+      - name: Python dependencies (every group in uv.lock)
+        # Ignored until the JobSpy 1.3 / numpy 2 / pandas 3 upgrade (python-jobspy 1.1.x pins numpy 1.26, which holds
+        # back both): markdownify, a JobSpy dependency (PYSEC-2026-1604), and transformers, behind the local
+        # embedding model, which only loads the pinned Qwen weights (PYSEC-2026-2290, -3929, -4174).
+        env:
+          IGNORED: >-
+            --ignore-vuln PYSEC-2026-1604
+            --ignore-vuln PYSEC-2026-2290 --ignore-vuln PYSEC-2026-3929 --ignore-vuln PYSEC-2026-4174
+        run: |
+          uv export --frozen --format requirements-txt --no-hashes --all-groups --no-emit-project -o requirements-audit.txt
+          uvx pip-audit==2.10.1 -r requirements-audit.txt --no-deps --disable-pip --progress-spinner off $IGNORED
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Desktop app dependencies (package-lock.json)
+        working-directory: app
+        run: npm audit --audit-level=moderate
+
   secrets:
     name: Secret scan (gitleaks, full history)
     runs-on: ubuntu-latest

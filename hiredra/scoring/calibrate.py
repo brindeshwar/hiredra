@@ -98,7 +98,7 @@ class Combo:
                   "generic_swe": self.generic}  # fmt: skip
         return replace(base, w_domain=self.w_domain, w_gap=self.w_gap, cover_bar=self.cover_bar,
                        good_to_have_factor=self.x, domain_fit=domain, gap_scope=self.gap_scope,
-                       gap_per_skill=self.gap_per_skill, level_factor=dict(zip(LEVELS, self.levels)))  # fmt: skip
+                       gap_per_skill=self.gap_per_skill, level_factor=dict(zip(LEVELS, self.levels, strict=True)))  # fmt: skip
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -156,14 +156,14 @@ def design_combo(start: Combo) -> Combo:
 
 def _differs(a, b) -> bool:
     if isinstance(a, tuple):
-        return any(_differs(x, y) for x, y in zip(a, b))
+        return any(_differs(x, y) for x, y in zip(a, b, strict=True))
     if isinstance(a, (str, bool)):
         return a != b
     return abs(a - b) > _EPS
 
 
 def changed_knobs(combo: Combo, default: Combo) -> int:
-    return sum(_differs(a, b) for a, b in zip(vars(combo).values(), vars(default).values()))
+    return sum(_differs(a, b) for a, b in zip(vars(combo).values(), vars(default).values(), strict=True))
 
 
 def score_all(jobs: list[RatedJob], combo: Combo, base: Weights, have: float, adj: float) -> list[float]:
@@ -171,7 +171,7 @@ def score_all(jobs: list[RatedJob], combo: Combo, base: Weights, have: float, ad
     out = []
     for j in jobs:
         levels = j.levels or (None,) * len(j.skills)
-        pairs = [(skill_fit(fit(s, have, adj), lvl, w), req) for (s, req), lvl in zip(j.skills, levels)]
+        pairs = [(skill_fit(fit(s, have, adj), lvl, w), req) for (s, req), lvl in zip(j.skills, levels, strict=True)]
         out.append(score_job(pairs, j.bucket, w).score)
     return out
 
@@ -205,8 +205,8 @@ def choose(results: list[tuple[Combo, float]], default: Combo) -> tuple[Combo, f
 
 def apply_line(scores: list[float], ratings: list[str]) -> tuple[float | None, float | None]:
     """(line, balanced accuracy): the apply-job score that best splits apply from skip. None without both."""
-    applies = [s for s, r in zip(scores, ratings) if r == "apply"]
-    skips = [s for s, r in zip(scores, ratings) if r == "skip"]
+    applies = [s for s, r in zip(scores, ratings, strict=True) if r == "apply"]
+    skips = [s for s, r in zip(scores, ratings, strict=True) if r == "skip"]
     if not applies or not skips:
         return None, None
     best: tuple[float, float] | None = None
@@ -394,7 +394,7 @@ def private_report(cal: Calibration) -> str:
     out = ["# Step 7 calibration report (private)", "", "```", summary(cal), "```", ""]
     for name, jobs, scores in (("Tune", cal.tune, cal.tune_scores), ("Holdout", cal.holdout, cal.holdout_scores)):
         out += [f"## {name}", "", "| score | rating | above line | job | your reason |", "|---|---|---|---|---|"]
-        for j, s in sorted(zip(jobs, scores), key=lambda t: -t[1]):
+        for j, s in sorted(zip(jobs, scores, strict=True), key=lambda t: -t[1]):
             above = "" if cal.apply_line is None else ("yes" if s >= cal.apply_line - _EPS else "no")
             out.append(f"| {s:.3f} | {j.rating} | {above} | `{j.job_id}` | {j.reason.replace('|', '/')} |")
         out.append("")
@@ -418,7 +418,7 @@ def write_weights(cal: Calibration, path: Path = DEFAULT_WEIGHTS_PATH, *, today:
         "good_to_have_factor": c.x,
         "gap_scope": c.gap_scope,
         "gap_per_skill": str(c.gap_per_skill).lower(),
-        "level_factor": "{" + ", ".join(f"{lvl}: {v}" for lvl, v in zip(LEVELS, c.levels)) + "}",
+        "level_factor": "{" + ", ".join(f"{lvl}: {v}" for lvl, v in zip(LEVELS, c.levels, strict=True)) + "}",
         "apply_line": round(cal.apply_line, 6) if cal.apply_line is not None else "null",
     }  # fmt: skip
     for key, value in subs.items():

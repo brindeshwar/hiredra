@@ -85,7 +85,7 @@ def fit_skills(
     misses = [name for name in dict.fromkeys(folded) if name not in cache]
     if misses:
         vectors = embed(misses)
-        for name, vector in zip(misses, vectors):
+        for name, vector in zip(misses, vectors, strict=True):
             cache[name] = vector
 
     results: list[SkillFit] = []

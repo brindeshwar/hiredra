@@ -8,7 +8,6 @@ flagged ``critic_unresolved``.
 from __future__ import annotations
 
 from datetime import date
-
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints

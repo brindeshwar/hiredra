@@ -50,9 +50,9 @@ def test_run_then_runs_subcommands(tmp_path, monkeypatch, capsys, pg_url):
 def test_print_report_handles_non_ascii_content(capsys):
     """Job/company/detail strings can carry arbitrary Unicode (e.g. a company
     name, or a block reason quoting a non-English error page)."""
+    from hiredra.sourcing.__main__ import _print_report
     from hiredra.sourcing.orchestrator import CompanyOutcome, RunReport
     from hiredra.sourcing.sink import SinkStats
-    from hiredra.sourcing.__main__ import _print_report
 
     report = RunReport(
         run_id="R1",

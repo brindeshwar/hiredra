@@ -17,9 +17,9 @@ import json
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from html import unescape
 from pathlib import Path
 from typing import Any
-from html import unescape
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 from hiredra.sourcing._html import next_data

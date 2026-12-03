@@ -34,7 +34,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from hiredra.sourcing.http import HTTPError, HttpClient, HttpConfig
+from hiredra.sourcing.http import HttpClient, HttpConfig, HTTPError
 from hiredra.sourcing.provider import CompanyEntry, FetchContext, Provider
 from hiredra.sourcing.registry import REGISTRY
 from hiredra.storage import add_note, iter_jobs, set_status
