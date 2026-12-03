@@ -12,10 +12,6 @@ in PowerShell), or put `uv run` in front of each one.
    only; the password is in `.env`).
 2. Check the schema is current: `python -m hiredra.pg status`. If a migration is pending, back up first
    (section 5), then `python -m hiredra.pg migrate`.
-3. **Until `build/e2e` merges into `main`, run from a `build/e2e` checkout.** The local database already
-   carries that branch's migrations (0008, 0009). From a `main` checkout, `pg status` reports them as
-   "applied, but its file is gone", and the commands that check the schema refuse to run. The pipeline
-   commands are the same on both branches.
 
 ## 1. One pipeline run, in order
 
@@ -141,8 +137,13 @@ and comparing every table's row count. It keeps the newest 8 dated folders.
 
 ## 7. Later stages
 
-The résumé and cover letter, the Apply workspace and the desktop app are on the `build/e2e` branch until it
-merges into `main`. Then:
-- this runbook gains the packet top-up step (it takes the `llm` lock, so it runs after extraction and
-  describe);
-- the desktop app's Pipeline screen runs the same steps in the same order, under the same locks.
+The résumé and cover letter, the Apply workspace and the desktop app are on `main` since 2026-12-03 (a first,
+functional version; see `BUILD_REPORT.md`). They are not part of the routine run yet: the packets are being reworked
+for quality first.
+- **Packets:** `python -m hiredra.resume packets --top N`. It takes the `llm` lock, so it never overlaps extraction or
+  describe; run it after them.
+- **Form answers:** `python -m hiredra.autofill scan --tailored`, also under the `llm` lock, then
+  `python -m hiredra.autofill batch` to queue up to 10 for review. Nothing is ever submitted.
+- **Everything in order:** `python -m hiredra.e2e` runs every stage and stops at the first that fails (a held lock
+  stops it with exit code 4).
+- **The desktop app's Pipeline screen** runs the same steps in the same order, under the same locks.
