@@ -39,6 +39,24 @@ jobs:
       - name: Tests
         run: uv run pytest -q
 
+  typecheck:
+    name: Type check (basedpyright, baseline)
+    # Today's errors are recorded in .basedpyright/baseline.json; any NEW type error fails. The backlog shrinks file
+    # by file (owner, 2026-12-03). The embed group is installed so its imports resolve as they do locally.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          version: "0.12.10"
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install from uv.lock (with the embed group)
+        run: uv sync --frozen --group embed
+      - name: basedpyright
+        run: uvx basedpyright==1.40.2
+
   postgres:
     name: Tests on Postgres (pgvector)
     # D1.12: the DB tests need a real Postgres; the Windows job skips them (no HIREDRA_TEST_DATABASE_URL there),

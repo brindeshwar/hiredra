@@ -83,3 +83,11 @@ extend-exclude = ["reference", "graphify-out", "data", "docs"]
 [tool.ruff.lint]
 # Syntax errors and real bugs only (pyflakes). Style rules stay off on purpose: no churn.
 select = ["E9", "F"]
+
+[tool.basedpyright]
+# Type checking in CI (owner, 2026-12-03): today's errors are recorded in .basedpyright/baseline.json and shrink
+# file by file; any NEW error fails CI. "standard" is pyright's default strictness, which the 243 measured errors
+# were counted at; basedpyright's own defaults are stricter.
+include = ["hiredra"]
+typeCheckingMode = "standard"
+pythonVersion = "3.12"
