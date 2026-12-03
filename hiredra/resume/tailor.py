@@ -99,7 +99,7 @@ def build_prompt(job: dict, profile: ProfileText, cfg: ResumeConfig, feedback: l
 
 def resolve_ref(ref: str, profile: ProfileText) -> str | None:
     """The profile heading a model's ``ref`` means: exact, then case-insensitive, then by the entry's name (the part
-    before " — "), so "Anchor8" or "anchor8 - AI Engineer" still finds its entry. None when nothing matches."""
+    before " — "), so "Acme Labs" or "acme labs - AI Engineer" still finds its entry. None when nothing matches."""
     want = ref.strip().removeprefix("### ").strip()
     low = want.casefold()
     for e in profile.entries:

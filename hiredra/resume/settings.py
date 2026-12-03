@@ -1,4 +1,5 @@
-"""``config/resume.yml`` and ``config/skill_display.yml``, read once per run."""
+"""``config/resume.yml`` and ``config/skill_display.yml`` (plus the private ``data/skill_display.yml`` on top), read
+once per run."""
 
 from __future__ import annotations
 
@@ -10,6 +11,9 @@ import yaml
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 RESUME_CONFIG = _REPO_ROOT / "config" / "resume.yml"
 SKILL_DISPLAY = _REPO_ROOT / "config" / "skill_display.yml"
+#: The owner's own rarer skill tokens (git-ignored): read on top of the public table, so the repo never lists them.
+SKILL_DISPLAY_PRIVATE = _REPO_ROOT / "data" / "skill_display.yml"
+_PRIVATE_KEYS = {"category", "name", "hide"}
 
 
 @dataclass(frozen=True)
@@ -60,10 +64,22 @@ def load_resume_config(path: Path | str = RESUME_CONFIG) -> ResumeConfig:
     return ResumeConfig(**data)
 
 
-def load_skill_display(path: Path | str = SKILL_DISPLAY) -> SkillDisplay:
+def load_skill_display(
+    path: Path | str = SKILL_DISPLAY, private: Path | str | None = SKILL_DISPLAY_PRIVATE
+) -> SkillDisplay:
+    """The public table, with the private file's ``category`` / ``name`` / ``hide`` entries added on top (a private
+    entry replaces a public one). No private file is fine: the public table alone (CI, a fresh clone)."""
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    extra = {}
+    if private is not None and Path(private).exists():
+        extra = yaml.safe_load(Path(private).read_text(encoding="utf-8")) or {}
+        unknown = set(extra) - _PRIVATE_KEYS
+        if unknown:
+            raise ValueError(
+                f"{Path(private).name}: only {sorted(_PRIVATE_KEYS)} may be set here, got {sorted(unknown)}"
+            )
     cats = tuple(data.get("categories") or ())
-    category = {str(k): str(v) for k, v in (data.get("category") or {}).items()}
+    category = {str(k): str(v) for k, v in {**(data.get("category") or {}), **(extra.get("category") or {})}.items()}
     bad = {v for v in category.values() if v not in cats} | {
         r["category"] for r in data.get("fallback") or () if r["category"] not in cats
     }
@@ -72,7 +88,7 @@ def load_skill_display(path: Path | str = SKILL_DISPLAY) -> SkillDisplay:
     return SkillDisplay(
         categories=cats,
         category=category,
-        name={str(k): str(v) for k, v in (data.get("name") or {}).items()},
+        name={str(k): str(v) for k, v in {**(data.get("name") or {}), **(extra.get("name") or {})}.items()},
         fallback=tuple((r["category"], tuple(r.get("words") or ())) for r in data.get("fallback") or ()),
-        hide=frozenset(str(x) for x in data.get("hide") or ()),
+        hide=frozenset(str(x) for x in [*(data.get("hide") or ()), *(extra.get("hide") or ())]),
     )
