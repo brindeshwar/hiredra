@@ -20,8 +20,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
-import psycopg
-
 from hiredra.sourcing.dedup import SeenIndex, dedup, load_seen_index
 from hiredra.sourcing.job import Job
 from hiredra.storage import db
@@ -69,7 +67,7 @@ class Sink(Protocol):
 class ScoringSink:
     """Persisting sink. One database connection, owned by the caller (never closed here)."""
 
-    def __init__(self, conn: psycopg.Connection, run_id: str) -> None:
+    def __init__(self, conn: db.Conn, run_id: str) -> None:
         self._conn = conn
         self._run_id = run_id
         self._fetched = 0

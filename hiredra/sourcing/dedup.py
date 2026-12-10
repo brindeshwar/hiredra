@@ -35,10 +35,9 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from urllib.parse import parse_qsl, urlsplit
 
-import psycopg
-
 from hiredra.location import parse
 from hiredra.sourcing.job import Job
+from hiredra.storage.db import Conn
 
 _AGG_PREFIX = "jobspy-"
 _WS = re.compile(r"\s+")
@@ -303,7 +302,7 @@ class SeenIndex:
             self.by_ct.setdefault(ct, []).append((jid, source, _countries(location, title)))
 
 
-def load_seen_index(conn: psycopg.Connection) -> SeenIndex:
+def load_seen_index(conn: Conn) -> SeenIndex:
     idx = SeenIndex()
     # Insertion order, as SQLite gave it: the first stored job claims a url / role key (setdefault, first match).
     rows = conn.execute("SELECT job_key, url, apply_url, company, title, source, location FROM jobs ORDER BY id")
@@ -314,7 +313,7 @@ def load_seen_index(conn: psycopg.Connection) -> SeenIndex:
 
 
 # ── entry point ────────────────────────────────────────────────────────────
-def dedup(conn: psycopg.Connection, jobs: Iterable[Job], *, index: SeenIndex | None = None) -> DedupResult:
+def dedup(conn: Conn, jobs: Iterable[Job], *, index: SeenIndex | None = None) -> DedupResult:
     """``index``: the store's index, built once per run by the caller (``ScoringSink``) and kept current with
     ``index.add`` as jobs are stored. Building it reads every stored job: 6.4 s on 118k (2026-11-02), once per board
     without it."""
