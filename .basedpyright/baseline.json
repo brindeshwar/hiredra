@@ -196,14 +196,6 @@
         ],
         "./hiredra/graph/describe.py": [
             {
-                "code": "reportOperatorIssue",
-                "range": {
-                    "startColumn": 49,
-                    "endColumn": 54,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportArgumentType",
                 "range": {
                     "startColumn": 49,

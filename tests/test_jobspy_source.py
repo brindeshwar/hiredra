@@ -141,8 +141,8 @@ def test_linkedin_uses_its_own_query(ctx):
     assert [c["search_term"] for c in linkedin_calls] == ["tight"]
     assert linkedin_calls[0]["job_type"] == "fulltime"
     assert linkedin_calls[0]["hours_old"] == 168
-    assert linkedin_calls[0]["linkedin_fetch_description"] is True
-    assert "linkedin_fetch_description" not in fake.site_calls("indeed")[0]
+    assert linkedin_calls[0]["fetch_description"] is True
+    assert "fetch_description" not in fake.site_calls("indeed")[0]
 
 
 def test_linkedin_falls_back_to_default_when_no_linkedin_query(ctx):
@@ -163,9 +163,7 @@ def _blocks_via_log(logger_name: str, message: str):
 
 def test_blocked_via_log_trips_cooldown(ctx):
     fake = FakeScrape()
-    fake.by_site["linkedin"] = _blocks_via_log(
-        "JobSpy:LinkedIn", "429 Response - Blocked by LinkedIn for too many requests"
-    )
+    fake.by_site["linkedin"] = _blocks_via_log("jobspy.linkedin", "response status code 429 (blocked: use a proxy)")
     src, _ = _source(fake, sites=("linkedin",), linkedin_query=SiteQuery(search_terms=("x",)))
     result = src.fetch(ctx)
 
@@ -187,6 +185,8 @@ def test_blocked_via_log_trips_cooldown(ctx):
         'Naukri API response status code 406 - {"message":"recaptcha required","statusCode":406}',
         "Indeed responded with status code: 403 (submit GitHub issue ...)",
         "Glassdoor: Cloudflare challenge encountered",
+        "response status code 429 (blocked: use a proxy)",  # JobSpy 1.5 (util.check_status)
+        "unexpected page with no jobs (blocked?)",  # JobSpy 1.5 LinkedIn
     ],
 )
 def test_block_marker_regex_matches_real_jobspy_lines(ctx, message):
@@ -195,10 +195,26 @@ def test_block_marker_regex_matches_real_jobspy_lines(ctx, message):
     assert _block_marker(["Scraping page 1 / 1", message, "finished scraping"]) == message
 
 
+def test_blocked_via_result_attrs_trips_cooldown(ctx):
+    """JobSpy 1.5 also returns each site's error on the frame (df.attrs), with no log line needed."""
+    fake = FakeScrape()
+
+    def _attrs_block(**kw):
+        df = pd.DataFrame()
+        df.attrs = {"errors": {"linkedin": "response status code 429 (blocked: use a proxy)"}, "warnings": {}}
+        return df
+
+    fake.by_site["linkedin"] = _attrs_block
+    src, _ = _source(fake, sites=("linkedin",), linkedin_query=SiteQuery(search_terms=("x",)))
+    result = src.fetch(ctx)
+    assert result.outcomes[0].status == "blocked"
+    assert "jobspy-linkedin" in ctx.http.cooldowns.active()
+
+
 def test_naukri_406_recaptcha_is_a_block_not_empty(ctx):
     fake = FakeScrape()
     fake.by_site["naukri"] = _blocks_via_log(
-        "JobSpy:Naukri",
+        "jobspy.naukri",
         'Naukri API response status code 406 - {"message":"recaptcha required","statusCode":406}',
     )
     src, _ = _source(fake, sites=("naukri",), default_query=SiteQuery(search_terms=("x",)), cooldown_long=21600.0)

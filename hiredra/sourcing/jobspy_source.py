@@ -36,11 +36,10 @@ log = logging.getLogger("hiredra.sourcing.jobspy")
 # Sites whose blocks are opaque and long (hours-days), per docs/sourcing.md sec. 5.
 _LONG_COOLDOWN_SITES = frozenset({"glassdoor", "naukri", "bayt", "bdjobs"})
 
-# JobSpy per-scraper logger names (JobSpy:LinkedIn, ...); propagate is False, so
-# we attach directly. getLogger() is idempotent -- safe before jobspy imports.
-_JOBSPY_LOGGERS = tuple(
-    f"JobSpy:{s}" for s in ("LinkedIn", "Indeed", "Google", "Glassdoor", "Naukri", "ZipRecruiter", "Bayt", "BDJobs")
-)
+# JobSpy 1.5 logs per scraper module ("jobspy.linkedin", ...), and every one of them propagates to the parent
+# "jobspy" logger, so listening there hears all sites. (1.1.x used "JobSpy:LinkedIn" names that did not propagate;
+# #210.) getLogger() is idempotent -- safe before jobspy imports.
+_JOBSPY_LOGGERS = ("jobspy",)
 
 # A JobSpy log line (or exception text) that means "the board is blocking us".
 # Note: `captcha` has no leading boundary on purpose -- it must match "recaptcha"
@@ -141,6 +140,15 @@ def _capture_jobspy_logs() -> Iterator[_RecordCollector]:
         for logger, level in saved:
             logger.removeHandler(collector)
             logger.setLevel(level)
+
+
+def _reported(df: object) -> list[str]:
+    """The errors and warnings JobSpy 1.5 attaches to its result (``df.attrs``), one message each."""
+    attrs = getattr(df, "attrs", None) or {}
+    out = [str(m) for m in (attrs.get("errors") or {}).values() if m]
+    for msgs in (attrs.get("warnings") or {}).values():
+        out.extend(str(m) for m in msgs or () if m)
+    return out
 
 
 def _block_marker(messages: list[str]) -> str | None:
@@ -306,7 +314,8 @@ class JobSpySource:
         if site == "google" and query.google_search_term:
             params["google_search_term"] = query.google_search_term
         if site == "linkedin" and self.config.linkedin_fetch_description:
-            params["linkedin_fetch_description"] = True
+            # JobSpy 1.2+ name; sent on LinkedIn calls only, so Indeed makes no per-job requests.
+            params["fetch_description"] = True
         if self.config.proxies:
             params["proxies"] = list(self.config.proxies)
         return params
@@ -336,7 +345,7 @@ class JobSpySource:
             if df is not None and not getattr(df, "empty", True):
                 frames.append(df)
 
-            marker = _block_marker(cap.messages)
+            marker = _block_marker([*cap.messages, *_reported(df)])
             if marker:
                 self._trip(ctx, site, marker)
                 jobs = _frames_to_jobs(frames, site)
