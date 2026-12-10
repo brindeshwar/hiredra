@@ -17,8 +17,6 @@ import json
 from dataclasses import dataclass, field
 from typing import Protocol
 
-import psycopg
-
 from hiredra.sourcing.sink import SinkStats
 from hiredra.storage import db
 
@@ -64,7 +62,7 @@ class PgRunStore:
     ``finally``. ``ScoringSink`` shares this same connection.
     """
 
-    def __init__(self, conn: psycopg.Connection) -> None:
+    def __init__(self, conn: db.Conn) -> None:
         self._conn = conn
 
     def begin(self, kind: str, config_name: str | None, *, resume: bool) -> RunHandle:

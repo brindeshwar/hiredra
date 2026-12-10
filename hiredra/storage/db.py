@@ -37,9 +37,10 @@ import time
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, LiteralString, SupportsIndex, cast, overload
 
 import psycopg
+from psycopg.rows import RowMaker
 from psycopg.types.json import Jsonb
 
 from hiredra import pg
@@ -162,34 +163,58 @@ class Row(tuple):
     """A result row readable by position (``row[0]``) and by column name (``row["status"]``), and convertible
     with ``dict(row)`` -- what ``sqlite3.Row`` gave every caller."""
 
+    _index: dict[str, int]
+
     def __new__(cls, values: Sequence[Any], index: dict[str, int]) -> Row:
         row = super().__new__(cls, values)
         row._index = index
         return row
 
-    def __getitem__(self, key):  # type: ignore[override]
+    @overload
+    def __getitem__(self, key: str | SupportsIndex) -> Any: ...
+    @overload
+    def __getitem__(self, key: slice) -> tuple[Any, ...]: ...
+    def __getitem__(self, key: str | SupportsIndex | slice) -> Any:  # pyright: ignore[reportIncompatibleMethodOverride]
         return super().__getitem__(self._index[key] if isinstance(key, str) else key)
 
     def keys(self) -> list[str]:
         return list(self._index)
 
 
-def _row_factory(cursor: psycopg.Cursor) -> Any:
-    index = {c.name: i for i, c in enumerate(cursor.description or ())}
+#: A connection whose rows are ``Row`` -- what ``connect`` returns and every function here takes.
+type Conn = psycopg.Connection[Row]
+
+
+def _row_factory(cursor: Any) -> RowMaker[Row]:
+    index: dict[str, int] = {c.name: i for i, c in enumerate(cursor.description or ())}
     return lambda values: Row(values, index)
 
 
-def connect(url: str | None = None) -> psycopg.Connection:
+def connect(url: str | None = None) -> Conn:
     """Open an autocommit connection to ``url`` (default: ``HIREDRA_DATABASE_URL``)."""
-    return psycopg.connect(url or pg.database_url(), autocommit=True, row_factory=_row_factory)
+    # psycopg's stubs type connect() by its class default (tuple rows); the row factory makes them Rows.
+    return cast(Conn, psycopg.connect(url or pg.database_url(), autocommit=True, row_factory=_row_factory))
 
 
-def init_db(conn: psycopg.Connection) -> None:
+def _one(row: Row | None) -> Row:
+    """The row a query always returns (an aggregate, ``INSERT ... RETURNING``, a job ``_id`` just found)."""
+    if row is None:
+        raise LookupError("the query returned no row")
+    return row
+
+
+def _q(text: str) -> LiteralString:
+    """A query assembled in this module from constants and checked column names, never from outside input.
+    psycopg's type asks for a ``LiteralString``, which an f-string is not."""
+    return cast(LiteralString, text)
+
+
+def init_db(conn: Conn) -> None:
     """Apply every pending migration (``hiredra.pg.migrate``) -- idempotent."""
     pg.migrate(conn)
 
 
-def _id(conn: psycopg.Connection, job_id: str) -> int:
+def _id(conn: Conn, job_id: str) -> int:
     """The bigint id behind ``job_id`` (a ``job_key``). ``KeyError`` if unknown."""
     row = conn.execute("SELECT id FROM jobs WHERE job_key = %s", (job_id,)).fetchone()
     if row is None:
@@ -200,18 +225,19 @@ def _id(conn: psycopg.Connection, job_id: str) -> int:
 # ─────────────────────────────────────────────────────────────────────────────
 # writes
 # ─────────────────────────────────────────────────────────────────────────────
-def _company_id(conn: psycopg.Connection, name: str) -> int | None:
+def _company_id(conn: Conn, name: str) -> int | None:
     """The company ``name`` belongs to (D2.4): by its key, else a recorded alias, else a company whose key differs
     only by hyphens ("Together AI" -> ``togetherai``; the new spelling is then recorded as an alias). Only a name
     none of these reach makes a new company."""
     key = company_key(name)
     if not key:
         return None
-    for by_fold, sql, arg in (
+    lookups: tuple[tuple[bool, LiteralString, str], ...] = (
         (False, "SELECT id FROM companies WHERE slug = %s", key),
         (False, "SELECT company_id FROM company_slug_aliases WHERE alias = %s", key),
         (True, "SELECT id FROM companies WHERE replace(slug, '-', '') = %s ORDER BY id LIMIT 1", key.replace("-", "")),
-    ):
+    )
+    for by_fold, sql, arg in lookups:
         row = conn.execute(sql, (arg,)).fetchone()
         if row is not None:
             if by_fold:  # found by the squashed spelling: remember this one
@@ -221,15 +247,15 @@ def _company_id(conn: psycopg.Connection, name: str) -> int | None:
                 )
             return row[0]
     conn.execute("INSERT INTO companies (slug, name) VALUES (%s, %s) ON CONFLICT (slug) DO NOTHING", (key, name))
-    return conn.execute("SELECT id FROM companies WHERE slug = %s", (key,)).fetchone()[0]
+    return _one(conn.execute("SELECT id FROM companies WHERE slug = %s", (key,)).fetchone())[0]
 
 
-def job_stored(conn: psycopg.Connection, job_id: str) -> bool:
+def job_stored(conn: Conn, job_id: str) -> bool:
     """Is ``job_id`` (``source:raw_id``) in the store? A hydrating provider asks before fetching a detail (D3.4)."""
     return conn.execute("SELECT 1 FROM jobs WHERE job_key = %s", (job_id,)).fetchone() is not None
 
 
-def jobs_stored(conn: psycopg.Connection, job_ids: Sequence[str]) -> set[str]:
+def jobs_stored(conn: Conn, job_ids: Sequence[str]) -> set[str]:
     """Which of ``job_ids`` are in the store, asked once for a whole listing (the belt, once a board is listed)."""
     found: set[str] = set()
     ids = list(job_ids)
@@ -240,7 +266,7 @@ def jobs_stored(conn: psycopg.Connection, job_ids: Sequence[str]) -> set[str]:
     return found
 
 
-def mark_duplicate(conn: psycopg.Connection, job_id: str, *, of: str) -> bool:
+def mark_duplicate(conn: Conn, job_id: str, *, of: str) -> bool:
     """D6.4: ``job_id`` (an aggregator's copy, stored first) is a copy of ``of`` (the company's own posting): hidden
     behind it, a note event says so. A job already pointing at a canonical copy is left alone. True if marked."""
     row = conn.execute(
@@ -254,7 +280,7 @@ def mark_duplicate(conn: psycopg.Connection, job_id: str, *, of: str) -> bool:
     return True
 
 
-def record_alias(conn: psycopg.Connection, name: str, company_id: int) -> bool:
+def record_alias(conn: Conn, name: str, company_id: int) -> bool:
     """Record ``name`` as another spelling of ``company_id`` (build slice 2.6), unless that spelling already reaches
     a company: then the two are one employer under two rows, a merge for the owner, not an alias. True if
     recorded (or already there)."""
@@ -274,7 +300,7 @@ def record_alias(conn: psycopg.Connection, name: str, company_id: int) -> bool:
 
 
 def upsert_job(
-    conn: psycopg.Connection,
+    conn: Conn,
     job: Mapping[str, Any],
     *,
     first_seen_run: str | None = None,
@@ -318,11 +344,15 @@ def upsert_job(
             )  # fmt: skip
             try:
                 with conn.transaction():
-                    new_id = conn.execute(
-                        f"INSERT INTO jobs ({', '.join(_NEW_JOB_COLUMNS)})"
-                        f" VALUES ({', '.join('%s' for _ in _NEW_JOB_COLUMNS)}) RETURNING id",
-                        values,
-                    ).fetchone()[0]
+                    new_id = _one(
+                        conn.execute(
+                            _q(
+                                f"INSERT INTO jobs ({', '.join(_NEW_JOB_COLUMNS)})"
+                                f" VALUES ({', '.join('%s' for _ in _NEW_JOB_COLUMNS)}) RETURNING id"
+                            ),
+                            values,
+                        ).fetchone()
+                    )[0]
             except psycopg.errors.UniqueViolation as err:
                 raise ValueError(
                     f"url {job.get('url')!r} is already stored under a different "
@@ -339,7 +369,7 @@ def upsert_job(
 
 
 def upsert_jobs(
-    conn: psycopg.Connection,
+    conn: Conn,
     jobs: Sequence[Mapping[str, Any]],
     *,
     first_seen_run: str | None = None,
@@ -372,9 +402,7 @@ def upsert_jobs(
     return len(fresh)
 
 
-def _insert_jobs(
-    conn: psycopg.Connection, jobs: list[tuple[str, Mapping[str, Any]]], first_seen_run: str | None
-) -> None:
+def _insert_jobs(conn: Conn, jobs: list[tuple[str, Mapping[str, Any]]], first_seen_run: str | None) -> None:
     """One batch of jobs known to be new, inside the caller's transaction. Each id is taken first, so a copy of a role
     earlier in the same batch (a copy per city, D6.3) can point at it without waiting for the insert."""
     now = _now()
@@ -402,7 +430,9 @@ def _insert_jobs(
     cols = ("id", *_NEW_JOB_COLUMNS)
     with conn.cursor() as cur:
         cur.executemany(
-            f"INSERT INTO jobs ({', '.join(cols)}) OVERRIDING SYSTEM VALUE VALUES ({', '.join('%s' for _ in cols)})",
+            _q(
+                f"INSERT INTO jobs ({', '.join(cols)}) OVERRIDING SYSTEM VALUE VALUES ({', '.join('%s' for _ in cols)})"
+            ),
             rows,
         )
     conn.execute(
@@ -456,7 +486,7 @@ def _new_job_values(
 
 
 def fill_provenance(
-    conn: psycopg.Connection,
+    conn: Conn,
     job_ids: Iterable[str],
     *,
     company_slug: str | None,
@@ -496,7 +526,7 @@ def fill_provenance(
             )
 
 
-def load_boards(conn: psycopg.Connection, provenances: Sequence[str], *, due_only: bool = False) -> list[Row]:
+def load_boards(conn: Conn, provenances: Sequence[str], *, due_only: bool = False) -> list[Row]:
     """The boards a run crawls (decision D2.1): status pending or active, of the given provenances (``("all",)``
     = every provenance), each with its company's display name. Ordered by provider, then board, so a run and its
     ``--resume`` walk the same list. ``due_only`` (``crawl``, D5.1): only boards whose ``next_due_at`` has come and
@@ -524,7 +554,7 @@ def load_boards(conn: psycopg.Connection, provenances: Sequence[str], *, due_onl
 
 
 def import_board(
-    conn: psycopg.Connection,
+    conn: Conn,
     *,
     provider: str,
     board: str,
@@ -584,12 +614,12 @@ def import_board(
     return "known"
 
 
-def _sources(conn: psycopg.Connection, job_ids: list[str]) -> list[Row]:
+def _sources(conn: Conn, job_ids: list[str]) -> list[Row]:
     return conn.execute("SELECT DISTINCT source FROM jobs WHERE job_key = ANY(%s)", (job_ids,)).fetchall()
 
 
 def set_status(
-    conn: psycopg.Connection,
+    conn: Conn,
     job_id: str,
     to_status: str,
     detail: str | None = None,
@@ -615,7 +645,7 @@ def set_status(
 
 
 def set_score(
-    conn: psycopg.Connection,
+    conn: Conn,
     job_id: str,
     *,
     score: float,
@@ -639,7 +669,7 @@ def set_score(
         raise KeyError(f"no job with job_id {job_id!r}")
 
 
-def release_job(conn: psycopg.Connection, job_id: str) -> None:
+def release_job(conn: Conn, job_id: str) -> None:
     """The owner's override (D13): promote a scored job out of the review list and/or from below
     the apply line. Only a ``scored`` job can be released; a note event records it."""
     now = _now()
@@ -653,7 +683,7 @@ def release_job(conn: psycopg.Connection, job_id: str) -> None:
         _add_event(conn, row["id"], "note", detail="scoring: released by the owner", at=now)
 
 
-def set_years_required(conn: psycopg.Connection, job_id: str, years: int | None) -> None:
+def set_years_required(conn: Conn, job_id: str, years: int | None) -> None:
     """Store the filter funnel's extracted years-required feature.
 
     Not a status change and not an event — ``years_required`` is a stored
@@ -668,7 +698,7 @@ def set_years_required(conn: psycopg.Connection, job_id: str, years: int | None)
 
 
 def set_extraction(
-    conn: psycopg.Connection,
+    conn: Conn,
     job_id: str,
     *,
     skills: Sequence[Mapping[str, str]],
@@ -700,12 +730,12 @@ def set_extraction(
         _replace_skills(conn, jid, skills)
 
 
-def _replace_skills(conn: psycopg.Connection, jid: int, skills: Sequence[Mapping[str, str]]) -> None:
+def _replace_skills(conn: Conn, jid: int, skills: Sequence[Mapping[str, str]]) -> None:
     conn.execute("DELETE FROM job_skills WHERE job_id = %s", (jid,))
     _insert_skills(conn, jid, skills, 0)
 
 
-def _insert_skills(conn: psycopg.Connection, jid: int, skills: Sequence[Mapping[str, str]], start: int) -> None:
+def _insert_skills(conn: Conn, jid: int, skills: Sequence[Mapping[str, str]], start: int) -> None:
     """Append ``skills`` from position ``start``; a name repeated (or already stored) is kept once."""
     rows, names = [], set()
     for item in skills:
@@ -720,22 +750,24 @@ def _insert_skills(conn: psycopg.Connection, jid: int, skills: Sequence[Mapping[
         )
 
 
-def set_dictionary_skills(conn: psycopg.Connection, job_id: str, names: Sequence[str], version: str) -> None:
+def set_dictionary_skills(conn: Conn, job_id: str, names: Sequence[str], version: str) -> None:
     """Replace a job's dictionary-found skills (D10.3) with ``names``, as good_to_have after the LLM's own, and
     stamp ``dictionary_version``. The LLM's rows are not touched; a name the LLM already listed is skipped."""
     with conn.transaction():
         jid = _id(conn, job_id)
         conn.execute("DELETE FROM job_skills WHERE job_id = %s AND source = 'dictionary'", (jid,))
-        start = conn.execute(
-            "SELECT COALESCE(MAX(position) + 1, 0) AS n FROM job_skills WHERE job_id = %s", (jid,)
-        ).fetchone()["n"]
+        start = _one(
+            conn.execute(
+                "SELECT COALESCE(MAX(position) + 1, 0) AS n FROM job_skills WHERE job_id = %s", (jid,)
+            ).fetchone()
+        )["n"]
         _insert_skills(
             conn, jid, [{"name": n, "requirement": "good_to_have", "source": "dictionary"} for n in names], start
         )
         conn.execute("UPDATE jobs SET dictionary_version = %s WHERE id = %s", (version, jid))
 
 
-def set_skills(conn: psycopg.Connection, job_id: str, skills: Sequence[Mapping[str, str]], **columns: Any) -> None:
+def set_skills(conn: Conn, job_id: str, skills: Sequence[Mapping[str, str]], **columns: Any) -> None:
     """Rewrite a job's skills list (and any extraction ``columns`` given) without touching the rest -- for the
     re-canonicalization pass that rewrites spellings after a vocabulary merge."""
     allowed = {"extraction_confidence", "extraction_version"}
@@ -744,12 +776,12 @@ def set_skills(conn: psycopg.Connection, job_id: str, skills: Sequence[Mapping[s
     with conn.transaction():
         jid = _id(conn, job_id)
         for col, value in columns.items():
-            conn.execute(f"UPDATE jobs SET {col} = %s WHERE id = %s", (value, jid))
+            conn.execute(_q(f"UPDATE jobs SET {col} = %s WHERE id = %s"), (value, jid))  # col: checked above
         _replace_skills(conn, jid, skills)
 
 
 def record_outcome(
-    conn: psycopg.Connection,
+    conn: Conn,
     job_id: str,
     outcome: str,
     detail: str | None = None,
@@ -771,12 +803,12 @@ def record_outcome(
         _add_event(conn, jid, "outcome", detail=f"{outcome}: {detail}" if detail else outcome, at=now)
 
 
-def add_note(conn: psycopg.Connection, job_id: str, text: str) -> None:
+def add_note(conn: Conn, job_id: str, text: str) -> None:
     """Append a free-text ``note`` event. Changes no column."""
     _add_event(conn, _id(conn, job_id), "note", detail=text, at=_now())
 
 
-def touch_job(conn: psycopg.Connection, job_id: str, *, run_id: str | None = None) -> None:
+def touch_job(conn: Conn, job_id: str, *, run_id: str | None = None) -> None:
     """Record a re-sighting (dedup's cross-run match).
 
     Bumps ``last_seen_at``/``updated_at`` and appends a ``seen`` event. Does not
@@ -789,7 +821,7 @@ def touch_job(conn: psycopg.Connection, job_id: str, *, run_id: str | None = Non
         _touch(conn, _id(conn, job_id), detail=detail, now=now)
 
 
-def touch_jobs(conn: psycopg.Connection, job_ids: Sequence[str], *, run_id: str | None = None) -> int:
+def touch_jobs(conn: Conn, job_ids: Sequence[str], *, run_id: str | None = None) -> int:
     """``touch_job`` for a whole board's re-sighted jobs in two statements, not four round trips each (crawl 3,
     2026-11-07: 741,900 re-sightings a crawl, one by one, kept the run's one writer busy for most of an hour). Each
     job still gets its ``seen`` event, noting ``reopened`` when it had been closed. Returns how many were touched;
@@ -814,15 +846,15 @@ def touch_jobs(conn: psycopg.Connection, job_ids: Sequence[str], *, run_id: str 
     return touched
 
 
-def _touch(conn: psycopg.Connection, jid: int, *, detail: str, now: str) -> None:
+def _touch(conn: Conn, jid: int, *, detail: str, now: str) -> None:
     """A sighting: ``last_seen_at`` moves, and a job closed earlier (D5.3) is open again -- listed, so offered."""
-    was_closed = conn.execute("SELECT closed_at IS NOT NULL FROM jobs WHERE id = %s", (jid,)).fetchone()[0]
+    was_closed = _one(conn.execute("SELECT closed_at IS NOT NULL FROM jobs WHERE id = %s", (jid,)).fetchone())[0]
     conn.execute("UPDATE jobs SET last_seen_at = %s, updated_at = %s, closed_at = NULL WHERE id = %s", (now, now, jid))
     _add_event(conn, jid, "seen", detail=f"{detail}; reopened" if was_closed else detail, at=now)
 
 
 def _add_event(
-    conn: psycopg.Connection,
+    conn: Conn,
     jid: int,
     kind: str,
     *,
@@ -840,24 +872,25 @@ def _add_event(
 # ─────────────────────────────────────────────────────────────────────────────
 # reads
 # ─────────────────────────────────────────────────────────────────────────────
-def get_job(conn: psycopg.Connection, job_id: str) -> dict | None:
+def get_job(conn: Conn, job_id: str) -> dict | None:
     row = conn.execute(_JOB_SELECT + " WHERE j.job_key = %s", (job_id,)).fetchone()
     return dict(row) if row is not None else None
 
 
-def job_exists(conn: psycopg.Connection, job_id: str) -> bool:
+def job_exists(conn: Conn, job_id: str) -> bool:
     """True if ``job_id`` is already stored — the cross-run dedup check (§8)."""
     return conn.execute("SELECT 1 FROM jobs WHERE job_key = %s", (job_id,)).fetchone() is not None
 
 
-def select_jobs(conn: psycopg.Connection, where: str = "", params: Sequence[Any] = (), order: str = "") -> list[dict]:
-    """Job dicts (``get_job``'s shape) for a ``where`` clause over the alias ``j`` (jobs) / ``b`` (boards)."""
+def select_jobs(conn: Conn, where: str = "", params: Sequence[Any] = (), order: str = "") -> list[dict]:
+    """Job dicts (``get_job``'s shape) for a ``where`` clause over the alias ``j`` (jobs) / ``b`` (boards).
+    ``where`` and ``order`` are SQL written in code, never outside input; values always go in ``params``."""
     sql = _JOB_SELECT + (f" WHERE {where}" if where else "") + (f" ORDER BY {order}" if order else "")
-    return [dict(r) for r in conn.execute(sql, params)]
+    return [dict(r) for r in conn.execute(_q(sql), params)]
 
 
 def iter_jobs(
-    conn: psycopg.Connection,
+    conn: Conn,
     *,
     status: str | None = None,
     source: str | None = None,
@@ -874,12 +907,12 @@ def iter_jobs(
     yield from select_jobs(conn, " AND ".join(clauses), params, "j.first_seen_at, j.job_key")
 
 
-def next_jobs(conn: psycopg.Connection, *, status: str, after_id: int, limit: int) -> list[dict]:
+def next_jobs(conn: Conn, *, status: str, after_id: int, limit: int) -> list[dict]:
     """The next ``limit`` jobs of ``status`` past ``after_id``, in id order: for a queue too large to hold in memory."""
     return select_jobs(conn, "j.status = %s AND j.id > %s", (status, after_id), f"j.id LIMIT {int(limit)}")
 
 
-def get_events(conn: psycopg.Connection, job_id: str) -> list[dict]:
+def get_events(conn: Conn, job_id: str) -> list[dict]:
     """All events for a job, oldest first."""
     cur = conn.execute(
         "SELECT e.id, j.job_key AS job_id, e.kind, e.from_status, e.to_status, e.detail, e.at "
@@ -889,7 +922,7 @@ def get_events(conn: psycopg.Connection, job_id: str) -> list[dict]:
     return [dict(r) for r in cur]
 
 
-def status_counts(conn: psycopg.Connection) -> dict[str, int]:
+def status_counts(conn: Conn) -> dict[str, int]:
     """``{status: count}`` over every known status — the dashboard funnel snapshot."""
     counts = dict.fromkeys(STATUSES, 0)
     for row in conn.execute("SELECT status, COUNT(*) AS n FROM jobs GROUP BY status"):
@@ -900,7 +933,7 @@ def status_counts(conn: psycopg.Connection) -> dict[str, int]:
 # ─────────────────────────────────────────────────────────────────────────────
 # runs (v2) — the orchestrator's run bookkeeping. See docs/sourcing.md §9-10.
 # ─────────────────────────────────────────────────────────────────────────────
-def open_run(conn: psycopg.Connection, run_id: str, *, kind: str, config_name: str | None) -> str:
+def open_run(conn: Conn, run_id: str, *, kind: str, config_name: str | None) -> str:
     """Insert the ``running`` row. Returns ``started_at`` (the caller often wants it)."""
     if kind != "scoring":  # the schema also allows 'backfill' (old rows) and 'crawl' (the sourcing unit)
         raise ValueError(f"unknown run kind {kind!r}")
@@ -912,13 +945,13 @@ def open_run(conn: psycopg.Connection, run_id: str, *, kind: str, config_name: s
     return now
 
 
-def checkpoint_run(conn: psycopg.Connection, run_id: str, *, detail: str) -> None:
+def checkpoint_run(conn: Conn, run_id: str, *, detail: str) -> None:
     """Update only ``detail`` (the JSON progress blob) — a mid-run checkpoint."""
     conn.execute("UPDATE runs SET detail = %s::jsonb WHERE run_id = %s", (detail, run_id))
 
 
 def finish_run(
-    conn: psycopg.Connection,
+    conn: Conn,
     run_id: str,
     *,
     status: str,
@@ -939,7 +972,7 @@ def finish_run(
     )
 
 
-def unfinished_run(conn: psycopg.Connection, kind: str, config_name: str | None) -> dict | None:
+def unfinished_run(conn: Conn, kind: str, config_name: str | None) -> dict | None:
     """Most recent ``running`` row for this (kind, config_name) — for ``--resume``."""
     row = conn.execute(
         "SELECT * FROM runs WHERE kind = %s AND config_name IS NOT DISTINCT FROM %s "
@@ -949,7 +982,7 @@ def unfinished_run(conn: psycopg.Connection, kind: str, config_name: str | None)
     return dict(row) if row is not None else None
 
 
-def sweep_stale_runs(conn: psycopg.Connection, kind: str, config_name: str | None) -> int:
+def sweep_stale_runs(conn: Conn, kind: str, config_name: str | None) -> int:
     """Mark still-``running`` rows for this (kind, config_name) as ``failed``.
 
     Called ONLY on a fresh (non-``--resume``) start, before ``open_run``. Scoped
@@ -966,7 +999,7 @@ def sweep_stale_runs(conn: psycopg.Connection, kind: str, config_name: str | Non
     return cur.rowcount
 
 
-def list_runs(conn: psycopg.Connection, *, limit: int = 20) -> list[dict]:
+def list_runs(conn: Conn, *, limit: int = 20) -> list[dict]:
     cur = conn.execute("SELECT * FROM runs ORDER BY started_at DESC LIMIT %s", (limit,))
     return [dict(r) for r in cur]
 
@@ -975,13 +1008,13 @@ def list_runs(conn: psycopg.Connection, *, limit: int = 20) -> list[dict]:
 # cooldowns (v2, migration 0002) — cross-process durability for CooldownRegistry
 # (docs §5). Kept until the sourcing unit's board_health replaces it.
 # ─────────────────────────────────────────────────────────────────────────────
-def load_cooldowns(conn: psycopg.Connection) -> dict[str, float]:
+def load_cooldowns(conn: Conn) -> dict[str, float]:
     """``{key: until}`` (epoch seconds) for cooldowns that haven't expired."""
     now = time.time()
     return {r["key"]: r["until"] for r in conn.execute("SELECT key, until FROM cooldowns") if r["until"] > now}
 
 
-def save_cooldown(conn: psycopg.Connection, key: str, until: float, reason: str | None = None) -> None:
+def save_cooldown(conn: Conn, key: str, until: float, reason: str | None = None) -> None:
     """Write-through from ``CooldownRegistry.on_trip``. Extends, never shortens.
 
     NOTE: main thread only. The fetch workers (D4.1) queue their trips and the
@@ -1001,7 +1034,7 @@ def save_cooldown(conn: psycopg.Connection, key: str, until: float, reason: str 
 CLOSE_AFTER = "48 hours"
 
 
-def record_board_run(conn: psycopg.Connection, run_id: str, result: Any) -> int:
+def record_board_run(conn: Conn, run_id: str, result: Any) -> int:
     """One board's crawl (build step 5): its ``board_crawls`` row (D5.4: ``ok`` for a crawl that saw the whole
     listing, ``partial`` for one that saw part of it, the reason in ``error``), its status (D5.5: ``pending`` becomes
     ``active`` on a clean crawl, a board that answers 404 is ``retired`` with the reason), and, after a crawl that
@@ -1064,7 +1097,7 @@ SLOW_AFTER_CRAWLS = 3
 _DUE_AFTER = {"daily": "20 hours", "weekly": "6 days 20 hours"}
 
 
-def _board_health(conn: psycopg.Connection, board_id: int, status: str, jobs: int, error: str | None, now: str) -> None:
+def _board_health(conn: Conn, board_id: int, status: str, jobs: int, error: str | None, now: str) -> None:
     if status in ("ok", "partial"):
         conn.execute(
             "INSERT INTO board_health (board_id, consecutive_failures, cooldown_until, last_success_at, last_yield_at)"
@@ -1075,14 +1108,16 @@ def _board_health(conn: psycopg.Connection, board_id: int, status: str, jobs: in
             (board_id, now, jobs, now),
         )
     elif status in ("failed", "blocked"):
-        failures = conn.execute(
-            "INSERT INTO board_health (board_id, consecutive_failures, last_failure_at, last_error)"
-            " VALUES (%s, 1, %s, %s) ON CONFLICT (board_id) DO UPDATE SET"
-            " consecutive_failures = board_health.consecutive_failures + 1,"
-            " last_failure_at = excluded.last_failure_at, last_error = excluded.last_error"
-            " RETURNING consecutive_failures",
-            (board_id, now, error),
-        ).fetchone()[0]
+        failures = _one(
+            conn.execute(
+                "INSERT INTO board_health (board_id, consecutive_failures, last_failure_at, last_error)"
+                " VALUES (%s, 1, %s, %s) ON CONFLICT (board_id) DO UPDATE SET"
+                " consecutive_failures = board_health.consecutive_failures + 1,"
+                " last_failure_at = excluded.last_failure_at, last_error = excluded.last_error"
+                " RETURNING consecutive_failures",
+                (board_id, now, error),
+            ).fetchone()
+        )[0]
         if failures >= REST_AFTER_FAILURES:
             hours = min(REST_BASE_HOURS * 2 ** (failures - REST_AFTER_FAILURES), REST_MAX_HOURS)
             conn.execute(
@@ -1092,7 +1127,7 @@ def _board_health(conn: psycopg.Connection, board_id: int, status: str, jobs: in
             )
 
 
-def _board_cadence(conn: psycopg.Connection, board_id: int, eligible: int, now: str) -> None:
+def _board_cadence(conn: Conn, board_id: int, eligible: int, now: str) -> None:
     if eligible:
         conn.execute("UPDATE boards SET cadence = 'daily', last_eligible_at = %s WHERE id = %s", (now, board_id))
         return
@@ -1105,7 +1140,7 @@ def _board_cadence(conn: psycopg.Connection, board_id: int, eligible: int, now: 
         conn.execute("UPDATE boards SET cadence = 'weekly' WHERE id = %s", (board_id,))
 
 
-def _board_due(conn: psycopg.Connection, run_id: str, board_id: int, now: str) -> None:
+def _board_due(conn: Conn, run_id: str, board_id: int, now: str) -> None:
     """The board's next crawl: its cadence after this one, or later while it rests (D5.1, D5.2). Counted from the
     RUN's start, not the board's own crawl, so a run's boards fall due together the next day and the next run finds
     them all due at once (crawl 2's fell due over 6 hours)."""
@@ -1119,7 +1154,7 @@ def _board_due(conn: psycopg.Connection, run_id: str, board_id: int, now: str) -
     )
 
 
-def clear_cooldown(conn: psycopg.Connection, key: str | None = None) -> None:
+def clear_cooldown(conn: Conn, key: str | None = None) -> None:
     """Drop one cooldown, or all of them (manual override)."""
     if key is None:
         conn.execute("DELETE FROM cooldowns")
@@ -1131,7 +1166,7 @@ def clear_cooldown(conn: psycopg.Connection, key: str | None = None) -> None:
 # skill_vocab (v3) — the growing canonical skill vocabulary (build step 3,
 # see hiredra/vocab.py for the resolve logic that calls these).
 # ─────────────────────────────────────────────────────────────────────────────
-def touch_skill_vocab(conn: psycopg.Connection, name: str) -> None:
+def touch_skill_vocab(conn: Conn, name: str) -> None:
     """Record a sighting of ``name``: insert it (``seen_count=1``) if new,
     else bump ``seen_count``. ``name`` is stored exactly as given — callers
     normalize case/whitespace before calling, this function does no folding.
@@ -1162,7 +1197,7 @@ def _vector_text(blob: bytes) -> str:
     return "[" + ",".join(repr(x) for x in struct.unpack(f"<{len(blob) // 4}f", blob)) + "]"
 
 
-def get_skill_vocab(conn: psycopg.Connection, name: str) -> dict | None:
+def get_skill_vocab(conn: Conn, name: str) -> dict | None:
     """Exact lookup by canonical name (case-sensitive — fold before calling)."""
     row = conn.execute(_VOCAB_SELECT + " WHERE name = %s", (name,)).fetchone()
     return _vocab_row(row) if row is not None else None
@@ -1172,7 +1207,7 @@ def get_skill_vocab(conn: psycopg.Connection, name: str) -> dict | None:
 # skill graph nodes + aliases (v4) — build step 4. Persistence only: the Skill
 # object, the vector codec and the embed/merge policy live in hiredra.graph.
 # ─────────────────────────────────────────────────────────────────────────────
-def add_market_skill(conn: psycopg.Connection, name: str) -> bool:
+def add_market_skill(conn: Conn, name: str) -> bool:
     """Insert ``name`` as a ``source='market'`` node (``seen_count=0``: it has
     never been seen in one of OUR jobs). Insert-or-ignore: an existing node is
     left untouched (its ``seen_count``/``source`` are not bumped or rewritten),
@@ -1191,13 +1226,13 @@ def add_market_skill(conn: psycopg.Connection, name: str) -> bool:
         return cur.rowcount == 1
 
 
-def resolve_alias(conn: psycopg.Connection, name: str) -> str | None:
+def resolve_alias(conn: Conn, name: str) -> str | None:
     """The canonical node ``name`` was merged into, or None if it isn't an alias."""
     row = conn.execute("SELECT canonical FROM skill_alias WHERE alias = %s", (name,)).fetchone()
     return row["canonical"] if row is not None else None
 
 
-def add_alias(conn: psycopg.Connection, alias: str, canonical: str) -> None:
+def add_alias(conn: Conn, alias: str, canonical: str) -> None:
     """Record that ``alias`` is another spelling of the existing node ``canonical``.
 
     Raises ``ValueError`` if ``canonical`` is not a node, if ``alias`` is itself a
@@ -1223,7 +1258,7 @@ def add_alias(conn: psycopg.Connection, alias: str, canonical: str) -> None:
         )
 
 
-def merge_skill(conn: psycopg.Connection, dup: str, canonical: str) -> None:
+def merge_skill(conn: Conn, dup: str, canonical: str) -> None:
     """Fold node ``dup`` into node ``canonical`` (one transaction).
 
     ``canonical`` gains ``dup``'s ``seen_count`` and the earlier ``first_seen_at``;
@@ -1259,7 +1294,7 @@ def merge_skill(conn: psycopg.Connection, dup: str, canonical: str) -> None:
         )
 
 
-def rename_skill(conn: psycopg.Connection, old: str, new: str) -> None:
+def rename_skill(conn: Conn, old: str, new: str) -> None:
     """Rename node ``old`` to the unused name ``new``, keeping its counts and flags; its aliases follow it and
     ``old`` becomes an alias. The vector is cleared (the name is part of the embedding input)."""
     with conn.transaction():
@@ -1281,7 +1316,7 @@ def rename_skill(conn: psycopg.Connection, old: str, new: str) -> None:
         conn.execute("INSERT INTO skill_alias (alias, canonical, created_at) VALUES (%s, %s, %s)", (old, new, _now()))
 
 
-def remove_skill(conn: psycopg.Connection, name: str) -> None:
+def remove_skill(conn: Conn, name: str) -> None:
     """Delete node ``name`` and every alias pointing at it (the skill-name cleanup: a compound split into its
     parts, or junk). The caller rewrites the jobs that list it first; ``job_skills`` has no foreign key. A ``mine``
     node is never removed (``ValueError``)."""
@@ -1296,7 +1331,7 @@ def remove_skill(conn: psycopg.Connection, name: str) -> None:
 
 
 def add_artifact(
-    conn: psycopg.Connection,
+    conn: Conn,
     job_id: str,
     kind: str,
     path: str,
@@ -1312,7 +1347,7 @@ def add_artifact(
     )
 
 
-def artifacts_for(conn: psycopg.Connection, job_id: str) -> list[dict]:
+def artifacts_for(conn: Conn, job_id: str) -> list[dict]:
     """The job's artifacts, newest first per kind."""
     rows = conn.execute(
         "SELECT kind, path, sha256, model, prompt_version, created_at, used_at FROM artifacts "
@@ -1323,7 +1358,7 @@ def artifacts_for(conn: psycopg.Connection, job_id: str) -> list[dict]:
 
 
 def record_llm_call(
-    conn: psycopg.Connection,
+    conn: Conn,
     *,
     model: str,
     stage: str,
@@ -1342,13 +1377,13 @@ def record_llm_call(
     )
 
 
-def iter_skill_vocab(conn: psycopg.Connection) -> list[dict]:
+def iter_skill_vocab(conn: Conn) -> list[dict]:
     """Every node as a plain dict (all columns incl. ``vector`` bytes), by name."""
     return [_vocab_row(r) for r in conn.execute(_VOCAB_SELECT + " ORDER BY name")]
 
 
 def apply_profile_overlay(
-    conn: psycopg.Connection,
+    conn: Conn,
     *,
     mine: Mapping[str, str],
     new_nodes: Mapping[str, str],
@@ -1403,7 +1438,7 @@ def apply_profile_overlay(
             )
 
 
-def list_skill_aliases(conn: psycopg.Connection) -> dict[str, list[str]]:
+def list_skill_aliases(conn: Conn) -> dict[str, list[str]]:
     """``{canonical: [aliases…]}`` (aliases sorted), only for nodes that have any."""
     out: dict[str, list[str]] = {}
     for r in conn.execute("SELECT canonical, alias FROM skill_alias ORDER BY canonical, alias"):
@@ -1411,13 +1446,13 @@ def list_skill_aliases(conn: psycopg.Connection) -> dict[str, list[str]]:
     return out
 
 
-def _input_stale(row: Mapping[str, Any], inputs: Mapping[str, str] | None) -> bool:
+def _input_stale(row: Row | Mapping[str, Any], inputs: Mapping[str, str] | None) -> bool:
     """The vector was made from another text than the node's input today (``inputs``: name -> expected input)."""
     return inputs is not None and row["embed_input"] != inputs.get(row["name"], row["name"])
 
 
 def skills_needing_embedding(
-    conn: psycopg.Connection,
+    conn: Conn,
     embed_tag: str,
     limit: int | None = None,
     weights: Mapping[str, int] | None = None,
@@ -1446,9 +1481,7 @@ def skills_needing_embedding(
     return names if limit is None else names[:limit]
 
 
-def skill_index_status(
-    conn: psycopg.Connection, embed_tag: str, inputs: Mapping[str, str] | None = None
-) -> dict[str, int]:
+def skill_index_status(conn: Conn, embed_tag: str, inputs: Mapping[str, str] | None = None) -> dict[str, int]:
     """Counts describing the embedded index against the live ``embed_tag``:
     ``total`` nodes, ``current`` (vector under this tag), ``stale`` (a vector
     under another tag, or with ``inputs`` made from another text), ``unembedded`` (no vector), plus
@@ -1462,6 +1495,7 @@ def skill_index_status(
         "COUNT(*) FILTER (WHERE source = 'profile') AS profile FROM skill_vocab",
         (embed_tag, embed_tag),
     ).fetchone()
+    row = _one(row)
     out = {k: int(row[k] or 0) for k in row.keys()}  # noqa: SIM118 -- a Row is a tuple: `in row` would test its values
     if inputs is not None:
         moved = sum(
@@ -1473,11 +1507,11 @@ def skill_index_status(
         )
         out["current"] -= moved
         out["stale"] += moved
-    out["aliases"] = conn.execute("SELECT COUNT(*) FROM skill_alias").fetchone()[0]
+    out["aliases"] = _one(conn.execute("SELECT COUNT(*) FROM skill_alias").fetchone())[0]
     return out
 
 
-def invalidate_skill_vectors(conn: psycopg.Connection) -> int:
+def invalidate_skill_vectors(conn: Conn) -> int:
     """Drop EVERY stored vector and its tag, so the whole index re-enters the
     embedding queue. Used when the canary shows the provider changed weights
     under an unchanged model id: those vectors are no longer comparable to
@@ -1488,7 +1522,7 @@ def invalidate_skill_vectors(conn: psycopg.Connection) -> int:
     return cur.rowcount
 
 
-def set_skill_vectors(conn: psycopg.Connection, items: Sequence[tuple], embed_tag: str) -> None:
+def set_skill_vectors(conn: Conn, items: Sequence[tuple], embed_tag: str) -> None:
     """Write ``(name, vector_blob)`` or ``(name, vector_blob, input_text)`` items and stamp them with ``embed_tag``
     (and the exact text embedded, ``embed_input``; the bare name when not given), all in ONE transaction: a chunk
     lands whole or not at all. An unknown ``name`` raises ``KeyError`` and rolls the whole batch back -- vectors
