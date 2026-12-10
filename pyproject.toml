@@ -2,7 +2,6 @@
 name = "hiredra"
 version = "0.0.0"
 description = "One system, many agents: sources, scores and tailors job applications, then hands you a batch to send. Human-gated; nothing auto-submits."
-# numpy is held at 1.26.x by python-jobspy's exact pin, and numpy 1.26 supports Python up to 3.12.
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "python-dotenv>=1.0",
@@ -11,11 +10,11 @@ dependencies = [
     "tenacity>=8.2",
     # sourcing -- orchestrator config files (build 2a.8)
     "pyyaml>=6.0",
-    # sourcing -- Path 3 aggregators via JobSpy (build 2a.6). python-jobspy pins numpy==1.26.3
-    # exactly; uv resolves it. If another dependency ever forces a newer numpy, use
-    # [tool.uv] override-dependencies rather than dropping the pin silently.
-    "python-jobspy>=1.1.79,<1.2",
-    "pandas>=2.0,<3",
+    # sourcing -- Path 3 aggregators via JobSpy (build 2a.6). 1.5 dropped 1.1.x's exact numpy pin (#210).
+    # Hiredra's run configs enable only Indeed and LinkedIn, which JobSpy reaches with plain requests;
+    # its curl_cffi browser impersonation serves only sites Hiredra does not enable (Glassdoor, Naukri, ...).
+    "python-jobspy>=1.5,<1.6",
+    "pandas>=2.1.2,<4",
     # skill extraction -- Gemini via LangChain/LangGraph only (build step 3, CLAUDE.md sec 7).
     # Pinned tightly (==), not >=: LangChain breaks across minors far more often than the deps
     # above, and pulling a newer minor mid-project is exactly the drift this project avoids.
@@ -24,9 +23,9 @@ dependencies = [
     "langchain-google-genai==4.4.0",
     "langgraph==1.2.14",
     # graph / per-skill fit -- embeddings + nearest-skill dot product (build step 4).
-    # Upper bounds on python-jobspy, pandas and numpy hold the tested stack (jobspy 1.1.x pins
-    # numpy 1.26.3). Moving to jobspy 1.3 / numpy 2 / pandas 3 is a deliberate upgrade, not drift.
-    "numpy>=1.26,<2",
+    # Upper bounds on python-jobspy, pandas and numpy hold the tested stack; a new major is a
+    # deliberate upgrade, not drift.
+    "numpy>=2,<3",
     # graph / daily request counter -- Pacific-time day boundaries. Windows has no system
     # timezone database, so zoneinfo needs this.
     "tzdata>=2024.1",
