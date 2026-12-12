@@ -1,5 +1,6 @@
 """The résumé step's command line.
 
+    python -m hiredra.resume check [--profile FILE]      # check the version 2 profile and list its résumé lines
     python -m hiredra.resume sample [--out DIR]          # a résumé straight from the master profile, no model call
     python -m hiredra.resume render PAYLOAD.json         # render a payload file (the contract in payload.py)
     python -m hiredra.resume packets --top N [--dry-run] # tailored packets for the N best scored jobs
@@ -16,13 +17,26 @@ import argparse
 import sys
 from pathlib import Path
 
-from hiredra.profile import DEFAULT_PROFILE_PATH
+from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError
 from hiredra.resume.build import write_cv
+from hiredra.resume.library import DEFAULT_LIBRARY_PATH, SLOTS, read_library
 from hiredra.resume.payload import CvPayload
 from hiredra.resume.source import DEFAULT_FACTS_PATH, baseline_payload, load_candidate, read_profile
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = _REPO_ROOT / "data" / "packets"
+
+
+def _check(path: str) -> int:
+    try:
+        lib = read_library(path)
+    except ProfileError as exc:
+        print(exc)
+        return 1
+    for e in lib.of_type("job", "project", "research"):
+        slots = [f"{s} {n}" for s in SLOTS if (n := sum(p.slot == s for p in e.lines))]
+        print(f"{e.name}: {len(e.lines)} printable line(s)" + (f" ({', '.join(slots)})" if slots else ""))
+    return 0
 
 
 def _packets(args) -> int:
@@ -74,6 +88,8 @@ def _packets(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m hiredra.resume", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="command", required=True)
+    c = sub.add_parser("check", help="check the version 2 profile and list its résumé lines")
+    c.add_argument("--profile", default=str(DEFAULT_LIBRARY_PATH))
     s = sub.add_parser("sample", help="a résumé straight from the master profile (no model call)")
     r = sub.add_parser("render", help="render a payload JSON file")
     r.add_argument("payload")
@@ -90,6 +106,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--facts", default=str(DEFAULT_FACTS_PATH))
     args = ap.parse_args(argv)
 
+    if args.command == "check":
+        return _check(args.profile)
     if args.command == "packets":
         args.out = args.out or str(DEFAULT_OUT)
         return _packets(args)
