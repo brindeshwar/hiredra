@@ -6,6 +6,9 @@ and ``angle`` what it stresses. The Skills section keeps its own grammar (``hire
 
 Nothing partial is returned: ``read_library`` raises ``ProfileError`` listing every problem with its line number. A
 printed line may not name a Familiar skill, because only Strong and Working skills may be claimed.
+
+The résumé's core skills are Guidance lines ``- skill-group-<n>: <Label>: token, token, ...``, one per group in page
+order: printed on every résumé, so each token must be a Strong or Working skill.
 """
 
 from __future__ import annotations
@@ -36,7 +39,8 @@ _TYPES = {
     "evidence": ("Evidence", set(), {"note"}),
 }
 _POINT_KEYS = {"what", "proof", "how", "skills", "status", "line", "pin", "print", "slot", "angle"}
-_FIELD = re.compile(r"^- ([a-z][a-z-]*):\s*(.*)$")
+_FIELD = re.compile(r"^- ([a-z][a-z0-9-]*):\s*(.*)$")
+_GROUP_KEY = re.compile(r"^skill-group-(\d+)$")
 _DATES = re.compile(r"^[A-Z][a-z]{2} \d{4} - ([A-Z][a-z]{2} \d{4}|present)$")
 
 
@@ -96,6 +100,27 @@ class Library:
 
     def of_type(self, *types: str) -> list[Entry]:
         return [e for e in self.entries if e.type in types]
+
+    @property
+    def skill_groups(self) -> list[tuple[str, list[str]]]:
+        """The core skills, ``(label, tokens)`` per group, in the ``skill-group-<n>`` order."""
+        keyed = sorted((int(m.group(1)), v) for k, v in self.guidance.items() if (m := _GROUP_KEY.match(k)))
+        return [_split_group(v) for _, v in keyed]
+
+
+def _split_group(value: str) -> tuple[str, list[str]]:
+    label, _, tokens = value.partition(":")
+    return label.strip(), [t.strip() for t in tokens.split(",") if t.strip()]
+
+
+def _check_group(value: str, skills: ProfileSkills | None) -> list[str]:
+    label, tokens = _split_group(value)
+    if not label or not tokens:
+        return ["a skill group must look like 'Label: token, token'"]
+    if skills is None:
+        return []
+    claimable = {*skills.tiers["strong"], *skills.tiers["working"]}
+    return [f"skill group {label!r}: {t!r} is not a Strong or Working skill" for t in tokens if t not in claimable]
 
 
 def names_skill(text: str, token: str) -> bool:
@@ -197,6 +222,8 @@ def read_library(path: Path | str = DEFAULT_LIBRARY_PATH) -> Library:
                 problems.append((n, f"key {key!r} has no value"))
             else:
                 target[key] = value
+                if section == "Guidance" and _GROUP_KEY.match(key):
+                    problems += [(n, why) for why in _check_group(value, skills)]
         else:
             problems.append((n, f"unexpected line: {text[:60]!r}"))
 
