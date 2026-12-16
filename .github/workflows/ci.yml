@@ -128,10 +128,14 @@ jobs:
         # Ignored until the JobSpy 1.3 / numpy 2 / pandas 3 upgrade (python-jobspy 1.1.x pins numpy 1.26, which holds
         # back both): markdownify, a JobSpy dependency (PYSEC-2026-1604), and transformers, behind the local
         # embedding model, which only loads the pinned Qwen weights (PYSEC-2026-2290, -3929, -4174).
+        # Ignored until a fixed release exists (none published yet): orjson, pulled in by langgraph-sdk and langsmith;
+        # Hiredra never calls it directly (PYSEC-2026-4403, -4404, -4405, -4406). Remove once a fix is released.
         env:
           IGNORED: >-
             --ignore-vuln PYSEC-2026-1604
             --ignore-vuln PYSEC-2026-2290 --ignore-vuln PYSEC-2026-3929 --ignore-vuln PYSEC-2026-4174
+            --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404
+            --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
         run: |
           uv export --frozen --format requirements-txt --no-hashes --all-groups --no-emit-project -o requirements-audit.txt
           uvx pip-audit==2.10.1 -r requirements-audit.txt --no-deps --disable-pip --progress-spinner off $IGNORED
