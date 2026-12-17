@@ -32,8 +32,8 @@ VIEWS = {
     "applied": "j.status IN ('applied', 'outcome')",
     "all": "j.status IN ('scored', 'tailored', 'queued', 'applied', 'outcome')",
 }
-PACKET_FILES = {"cv.docx", "cv.pdf", "cover.docx", "cover.pdf", "payload.json", "claims.json", "form_scan.json",
-                "answers.json"}  # fmt: skip
+PACKET_FILES = {"cv.docx", "cv.pdf", "cover.docx", "cover.pdf", "choice.json", "payload.json", "claims.json",
+                "form_scan.json", "answers.json"}  # fmt: skip
 
 
 class StartRun(BaseModel):

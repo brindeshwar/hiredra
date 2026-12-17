@@ -151,7 +151,7 @@ def _header(w: _Page, lib: Library) -> None:
             w.run(p, text, pt=CONTACT_PT)
 
 
-def _project_heading(e: Entry) -> str:
+def project_heading(e: Entry) -> str:
     return e.fields.get("heading") or f"{e.name}: {e.fields.get('tagline', '')}".rstrip(": ")
 
 
@@ -177,9 +177,9 @@ def render_choice(choice: Choice, lib: Library, path: Path | str, size: float = 
             p = w.para(WD_ALIGN_PARAGRAPH.LEFT, before=3, after=GAP)
             links = [x.strip() for x in c.entry.fields.get("links", "").split(",") if x.strip()]
             if links:
-                w.link(p, _project_heading(c.entry), links[0], bold=True)
+                w.link(p, project_heading(c.entry), links[0], bold=True)
             else:
-                w.run(p, clean(_project_heading(c.entry)), bold=True)
+                w.run(p, clean(project_heading(c.entry)), bold=True)
             if stack := c.entry.fields.get("stack"):
                 w.run(p, f" | {stack}")
             p.paragraph_format.keep_with_next = True
