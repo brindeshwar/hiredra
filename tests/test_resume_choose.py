@@ -247,3 +247,32 @@ def test_a_later_slot_prefers_the_variant_that_adds_a_skill_not_yet_shown(tmp_pa
     c = choose(lib, _needs(_skill("fastapi"), embeddings), DISPLAY)
     search = next(p for p in c.projects if p.entry.name == "Search Tool")
     assert [x.point for x in search.lines] == ["search-scope", "search-vectors"]  # 0.6 new beats 1.0 repeated
+
+
+def test_a_project_with_an_order_fills_up_to_two_lines_from_its_unmatched_slots(tmp_path):
+    extra = """#### pipe-alerts
+- what: Added alerts
+- how: Docker
+- skills: docker
+- status: done
+- slot: proof
+- angle: ops
+- line: Added alerts to the pipeline, running in one Docker container.
+
+#### pipe-tests
+- what: Tested it
+- how: pytest
+- skills: docker
+- status: done
+- slot: engineering
+- angle: tests
+- line: Tested the pipeline with 40 checks in a Docker container.
+
+#### next-step"""
+    path = tmp_path / "p4.md"
+    path.write_text(_profile(tmp_path).read_text(encoding="utf-8").replace("#### next-step", extra, 1))
+    lib = read_library(path)
+    pipeline = choose(lib, _needs(_skill("python")), DISPLAY).projects[0]
+    assert [x.point for x in pipeline.lines] == ["scope-line", "pipe-alerts"]  # first unmatched slot fills
+    pipeline = choose(lib, _needs(_skill("python"), _skill("docker")), DISPLAY).projects[0]
+    assert [x.point for x in pipeline.lines] == ["scope-line", "pipe-alerts", "pipe-tests"]  # both match

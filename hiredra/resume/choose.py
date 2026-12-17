@@ -12,8 +12,9 @@ already stored for the job (``score_features``): for each skill the job asks for
   before it; each job skill counted once, so Python, on every entry, does not decide the order, and a project that
   retells a job is not picked for skills the job already shows); at most ``max_projects``. Inside one: the best
   scope line, then for each other slot the variant that adds the most job skills not yet shown; a slot with no
-  match is left out (#66). A ``pin: yes`` variant always wins its slot. A project without ``order`` that would
-  print fewer than ``MIN_PROJECT_LINES`` lines is not printed: a one-line project reads as filler.
+  match is left out (#66). A ``pin: yes`` variant always wins its slot. A one-line project reads as filler: one
+  without ``order`` that would print fewer than ``MIN_PROJECT_LINES`` lines is not printed, and one with ``order``
+  (always printed) fills up to it with its first unmatched slots.
 * Bold: at most two terms per line, the job's matched skills that the line names; a skill is bold at most once
   per entry, so one term is not repeated in bold down a section.
 * Skills: the profile's core skill groups are always printed, in the owner's spelling. A job skill the owner has
@@ -205,10 +206,18 @@ def _chosen(p: Point, slot: str, needs: JobNeeds, display: SkillDisplay, used: s
 
 
 def choose_project(
-    entry: Entry, needs: JobNeeds, display: SkillDisplay, shown: frozenset[JobSkill] = frozenset()
+    entry: Entry,
+    needs: JobNeeds,
+    display: SkillDisplay,
+    shown: frozenset[JobSkill] = frozenset(),
+    *,
+    min_lines: int = 0,
 ) -> ChosenEntry:
-    """``shown``: the job skills the page already shows; a line is chosen for what it adds beyond them."""
+    """``shown``: the job skills the page already shows; a line is chosen for what it adds beyond them.
+    ``min_lines``: when fewer slots match, the first unmatched slots fill up to it, in slot order (a project that is
+    always printed never prints a single line)."""
     picked: list[tuple[str, Point]] = []
+    unmatched: list[tuple[str, Point]] = []
     covered: set[JobSkill] = set()
     for slot in SLOTS:
         variants = [p for p in entry.lines if p.slot == slot]
@@ -226,9 +235,12 @@ def choose_project(
 
             best = max(enumerate(variants), key=key)[1]
             if slot != "scope" and line_score(best, needs)[0] <= 0:
+                unmatched.append((slot, best))
                 continue
         picked.append((slot, best))
         covered.update(line_score(best, needs)[1])
+    picked += unmatched[: max(0, min_lines - len(picked))]
+    picked.sort(key=lambda t: SLOTS.index(t[0]))
     used: set[str] = set()
     lines = [_chosen(p, slot, needs, display, used) for slot, p in picked]
     new = sum(k.credit for k in covered if k not in shown)
@@ -354,7 +366,7 @@ def choose(
     ordered = sorted((e for e in entries if e.fields.get("order")), key=lambda e: int(e.fields["order"]))
     projects: list[ChosenEntry] = []
     for e in ordered:
-        projects.append(choose_project(e, needs, display, shown))
+        projects.append(choose_project(e, needs, display, shown, min_lines=MIN_PROJECT_LINES))
         shown |= projects[-1].covered
 
     def rank(c: ChosenEntry) -> tuple:
