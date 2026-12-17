@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from hiredra.profile import ProfileError
-from hiredra.resume.choose import choose, embolden, needs_from_features
+from hiredra.resume.choose import _covered, choose, choose_project, embolden, needs_from_features
 from hiredra.resume.library import read_library
 from hiredra.resume.settings import SkillDisplay
 
@@ -122,8 +122,8 @@ def test_inside_a_project_scope_first_then_the_best_variant_per_slot(tmp_path):
     assert [(x.slot, x.point) for x in search.lines] == [("scope", "search-scope"), ("core", "search-vectors")]
     search = next(p for p in choose(lib, _needs(_skill("docker")), DISPLAY).projects if p.entry.name == "Search Tool")
     assert [x.point for x in search.lines] == ["search-scope", "search-docker"]
-    nothing = next(p for p in choose(lib, _needs(_skill("go", "python", fit=0.0, band="gap")), DISPLAY).projects
-                   if p.entry.name == "Search Tool")  # fmt: skip
+    tool = next(e for e in lib.of_type("project") if e.name == "Search Tool")
+    nothing = choose_project(tool, _needs(_skill("go", "python", fit=0.0, band="gap")), DISPLAY)
     assert [x.point for x in nothing.lines] == ["search-scope"]  # a slot with no match is left out
 
 
@@ -156,26 +156,83 @@ def test_skills_core_always_job_matches_first_and_never_a_skill_the_owner_lacks(
     assert not any(t.lower() in ("kubernetes", "rust") for items in groups.values() for t, _ in items)
 
 
-def test_the_posting_spelling_is_used_for_the_same_skill(tmp_path):
+def test_core_skills_keep_the_owner_spelling_and_an_added_one_takes_a_distinctive_posting_spelling(tmp_path):
     lib = read_library(_profile(tmp_path))
-    needs = _needs(_skill("postgresql"), text="Experience with POSTGRESQL is a must")
-    backend = dict(choose(lib, needs, DISPLAY).skills)["Backend"]
-    assert backend[0].text == "POSTGRESQL"
+    plain = SkillDisplay(categories=DISPLAY.categories, category=DISPLAY.category, name={"fastapi": "FastAPI"})
+    needs = _needs(_skill("postgresql"), _skill("embeddings"), text="POSTGRESQL and EMBEDDINGS daily")
+    backend = [i.text for i in dict(choose(lib, needs, plain).skills)["Backend"]]
+    assert backend == ["postgresql", "EMBEDDINGS", "FastAPI"]  # core keeps the owner's spelling, not the posting's
+    needs = _needs(_skill("postgresql"), _skill("embeddings"), text="Embeddings are used daily")
+    assert "embeddings" in [i.text for i in dict(choose(lib, needs, plain).skills)["Backend"]]  # a first word only
 
 
-def test_over_the_cap_added_nice_to_haves_drop_first(tmp_path):
+def test_an_added_skill_needs_a_printed_line_that_shows_it(tmp_path):
     lib = read_library(_profile(tmp_path))
-    needs = _needs(_skill("docker", req=False), _skill("embeddings", req=False))
-    groups = dict(choose(lib, needs, DISPLAY, skills_cap=3).skills)
-    assert [i.token for i in groups["Backend"]] == ["docker", "fastapi", "postgresql"]  # core never drops
+    # Docker is claimable, but the Docker line loses its slot to the PostgreSQL line: nothing on the page shows it.
+    needs = _needs(_skill("postgresql"), _skill("docker", req=False))
+    assert "docker" not in [i.token for _, items in choose(lib, needs, DISPLAY).skills for i in items]
+    needs = _needs(_skill("docker"))
+    (docker,) = [i for _, items in choose(lib, needs, DISPLAY).skills for i in items if i.token == "docker"]
+    assert docker.evidence == ("Search Tool / search-docker",)
 
 
-def test_a_project_ranks_by_what_its_lines_cover_together_not_its_single_best_line(tmp_path):
+def test_an_added_skill_must_fit_the_lines_the_core_group_takes(tmp_path):
     lib = read_library(_profile(tmp_path))
-    fastapi, embeddings = _skill("fastapi"), _skill("embeddings")
-    fastapi["w"] = embeddings["w"] = 0.6  # each below Python's 1.0, together above it
-    c = choose(lib, _needs(_skill("python"), fastapi, embeddings), DISPLAY)
-    assert [p.entry.name for p in c.projects] == ["Pipeline", "Search Tool", "Side Thing"]
+    needs = _needs(_skill("docker"))
+    backend = dict(choose(lib, needs, DISPLAY).skills)["Backend"]  # "FastAPI, PostgreSQL" is 19 characters
+    assert [i.token for i in backend] == ["docker", "fastapi", "postgresql"]
+    backend = dict(choose(lib, needs, DISPLAY, line_chars=20).skills)["Backend"]
+    assert [i.token for i in backend] == ["fastapi", "postgresql"]  # Docker would wrap to a second line
+
+
+def test_an_added_skill_is_left_out_when_a_printed_one_already_covers_it():
+    labels = {"machine learning"}
+    printed = ["Vector Databases", "GitHub Actions", "LLM Evaluation", "AI Agents"]
+    for text in ("Vector search", "GitHub", "LLMs", "Machine Learning"):
+        assert _covered(text, labels, printed), text
+    for text in ("AI Safety", "pytest", "Relational Databases"):
+        assert not _covered(text, labels, printed), text
+
+
+def test_a_project_ranks_by_the_job_skills_it_adds_to_the_page(tmp_path):
+    retell = """
+### Retell
+- type: project
+- tagline: The job again
+
+#### retell-scope
+- what: Rebuilt the job's service
+- how: FastAPI
+- skills: python, fastapi
+- status: done
+- slot: scope
+- angle: skills
+- line: Rebuilt a Python service with FastAPI for practice.
+
+#### retell-core
+- what: Added tests
+- how: pytest
+- skills: python, fastapi
+- status: done
+- slot: core
+- angle: tests
+- line: Tested the FastAPI service with 50 Python tests.
+"""
+    path = tmp_path / "p3.md"
+    path.write_text(_profile(tmp_path).read_text(encoding="utf-8").replace("## Evidence", retell + "\n## Evidence"))
+    lib = read_library(path)
+    embeddings = _skill("embeddings")
+    embeddings["w"] = 0.3  # far below Python + FastAPI, but the job entry already shows those two
+    c = choose(lib, _needs(_skill("python"), _skill("fastapi"), embeddings), DISPLAY, max_projects=2)
+    assert [p.entry.name for p in c.projects] == ["Pipeline", "Search Tool"]
+    assert c.left_out[0] == "Retell"
+
+
+def test_a_project_that_would_print_one_line_is_left_out(tmp_path):
+    lib = read_library(_profile(tmp_path))
+    c = choose(lib, _needs(_skill("python")), DISPLAY)
+    assert [p.entry.name for p in c.projects] == ["Pipeline"]  # one line, but it has an order: always printed
+    assert set(c.left_out) == {"Search Tool", "Side Thing"}
 
 
 def test_a_later_slot_prefers_the_variant_that_adds_a_skill_not_yet_shown(tmp_path):
