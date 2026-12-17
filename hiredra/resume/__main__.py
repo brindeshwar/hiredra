@@ -5,12 +5,13 @@
     python -m hiredra.resume choose --job KEY --out DIR --render  # ... and the résumé in the owner's layout
     python -m hiredra.resume sample [--out DIR]          # a résumé straight from the master profile, no model call
     python -m hiredra.resume render PAYLOAD.json         # render a payload file (the contract in payload.py)
-    python -m hiredra.resume packets --top N [--dry-run] # tailored packets for the N best scored jobs
+    python -m hiredra.resume packets --top N [--dry-run] # packets for the N best scored jobs
     python -m hiredra.resume packets --job JOB_KEY       # one job
 
 Every résumé is an editable ``cv.docx`` plus a ``cv.pdf`` fitted to one page. Output goes under ``data/packets/``
-(git-ignored): a résumé is personal data. ``packets`` calls the model in ``config/resume.yml`` (NVIDIA while the
-system is being built) and takes the ``llm`` run lock; it never submits anything.
+(git-ignored): a résumé is personal data. In ``packets`` the résumé is chosen by code from the version 2 profile
+(``--library``) and only the cover letter calls the model in ``config/resume.yml`` (NVIDIA while the system is
+being built); it takes the ``llm`` run lock and never submits anything.
 """
 
 from __future__ import annotations
@@ -108,6 +109,11 @@ def _packets(args) -> int:
     cfg, display = load_resume_config(), load_skill_display()
     profile = read_profile(args.profile)
     candidate = load_candidate(profile, args.facts)
+    try:
+        library = read_library(args.library)
+    except ProfileError as exc:
+        print(exc)
+        return 1
     conn = connect(args.db)
     try:
         init_db(conn)
@@ -124,7 +130,7 @@ def _packets(args) -> int:
         with RunLock("llm", what="resume packets", kind=cfg.provider, url=args.db):
             for job_id in jobs:
                 try:
-                    r = packet.build_packet(conn, job_id, profile=profile, candidate=candidate, gate=gate,
+                    r = packet.build_packet(conn, job_id, profile=profile, library=library, candidate=candidate, gate=gate,
                                             caller=caller, display=display, cfg=cfg, out_root=Path(args.out),
                                             rebuild=args.rebuild and bool(args.job))  # fmt: skip
                 except DailyQuotaExceeded as exc:
@@ -158,13 +164,16 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("sample", help="a résumé straight from the master profile (no model call)")
     r = sub.add_parser("render", help="render a payload JSON file")
     r.add_argument("payload")
-    k = sub.add_parser("packets", help="tailored packets (résumé + cover letter) for scored jobs")
+    k = sub.add_parser("packets", help="packets for scored jobs: résumé chosen by code, cover letter by the model")
     pick = k.add_mutually_exclusive_group(required=True)
     pick.add_argument("--top", type=int, help="the N best scored jobs that have no packet yet")
     pick.add_argument("--job", help="one job key")
     k.add_argument("--dry-run", action="store_true", help="list the jobs; no model call")
     k.add_argument("--rebuild", action="store_true", help="with --job: remake the packet of a tailored job")
     k.add_argument("--db", default=None, help="database URL (default: HIREDRA_DATABASE_URL)")
+    k.add_argument(
+        "--library", default=str(DEFAULT_LIBRARY_PATH), help="the version 2 profile the résumé is chosen from"
+    )
     for p in (s, r, k):
         p.add_argument("--out", default=None)
         p.add_argument("--profile", default=str(DEFAULT_PROFILE_PATH))

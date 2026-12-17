@@ -10,8 +10,10 @@ from pydantic import ValidationError
 
 from hiredra.resume import build as build_mod
 from hiredra.resume import cover, packet, tailor
+from hiredra.resume import page as page_mod
 from hiredra.resume.__main__ import main as resume_main
 from hiredra.resume.claims import Gate, numbers, singular
+from hiredra.resume.library import read_library
 from hiredra.resume.llm import Caller
 from hiredra.resume.settings import ResumeConfig, SkillDisplay, load_resume_config, load_skill_display
 from hiredra.resume.skills import build_skills
@@ -241,11 +243,21 @@ def test_the_caller_paces_retries_passing_failures_and_logs_every_call(pg_url):
 
 
 # ── the packet ────────────────────────────────────────────────────────────────
+LIBRARY = Path(__file__).parent / "fixtures" / "profile_v2.md"
+FEATURES = {"domain_bucket": "backend", "skills": [
+    {"skill": "fastapi", "nearest": "fastapi", "fit": 1.0, "w": 1.0, "req": "required", "band": "have"},
+    {"skill": "python", "nearest": "python", "fit": 1.0, "w": 0.4, "req": "good_to_have", "band": "have"},
+]}  # fmt: skip
+
+
 def _scored_job(conn, key="greenhouse:1"):
+    import json
+
     from tests.test_graph_clean import _job
 
     job_id = _job(conn, int(key.split(":")[1]), [("python", "required"), ("sql", "good_to_have")])
-    conn.execute("UPDATE jobs SET status = 'scored', score = 1.5 WHERE job_key = %s", (job_id,))
+    conn.execute("UPDATE jobs SET status = 'scored', score = 1.5, score_features = %s::jsonb WHERE job_key = %s",
+                 (json.dumps(FEATURES), job_id))  # fmt: skip
     return job_id
 
 
@@ -261,18 +273,22 @@ def test_a_packet_writes_its_files_records_artifacts_and_tailors_the_job(pg_url,
         raise build_mod.PdfUnavailable("no converter")
 
     monkeypatch.setattr(build_mod, "to_pdf", no_converter)
+    monkeypatch.setattr(page_mod, "to_pdf", no_converter)
     monkeypatch.setattr(packet, "_REPO_ROOT", tmp_path)
     p = _profile()
     gate = packet.build_gate(conn, p)
     letter = cover.CoverOut.model_construct(paragraphs=["I am applying for this role and would like to talk." * 2] * 3)
-    caller = FakeCaller(tailor=[_cv()], cover=[letter])
+    caller = FakeCaller(cover=[letter])
     assert packet.select_jobs(conn, 5) == [job_id]
-    r = packet.build_packet(conn, job_id, profile=p, candidate=load_candidate(p, "none.yml"), gate=gate, caller=caller,
-                            display=DISPLAY, cfg=CFG, out_root=tmp_path / "packets")  # fmt: skip
+    r = packet.build_packet(conn, job_id, profile=p, library=read_library(LIBRARY), candidate=load_candidate(p, "none.yml"),
+                            gate=gate, caller=caller, display=DISPLAY, cfg=CFG, out_root=tmp_path / "packets")  # fmt: skip
     files = sorted(x.name for x in r.folder.iterdir())
-    assert files == ["claims.json", "cover.docx", "cv.docx", "payload.json"] and "no_pdf" in r.flags
+    assert files == ["choice.json", "claims.json", "cover.docx", "cv.docx", "payload.json"] and "no_pdf" in r.flags
+    assert r.calls == 1 and [stage for stage, _ in caller.prompts] == ["cover"]  # the résumé needs no model call
+    assert "**FastAPI**" in (r.folder / "payload.json").read_text(encoding="utf-8")  # the approved line, bolded
     assert get_job(conn, job_id)["status"] == "tailored"
-    assert {a["kind"] for a in artifacts_for(conn, job_id)} == {"cv_docx", "cover_docx", "payload", "claims"}
+    kinds = {a["kind"] for a in artifacts_for(conn, job_id)}
+    assert kinds == {"cv_docx", "cover_docx", "choice", "payload", "claims"}
     assert packet.select_jobs(conn, 5) == []  # a job with a packet is not picked again
     conn.close()
 
