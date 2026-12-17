@@ -109,11 +109,6 @@ def _packets(args) -> int:
     cfg, display = load_resume_config(), load_skill_display()
     profile = read_profile(args.profile)
     candidate = load_candidate(profile, args.facts)
-    try:
-        library = read_library(args.library)
-    except ProfileError as exc:
-        print(exc)
-        return 1
     conn = connect(args.db)
     try:
         init_db(conn)
@@ -124,6 +119,11 @@ def _packets(args) -> int:
             for job_id in jobs:
                 print(f"  would build: {job_id}")
             return 0
+        try:
+            library = read_library(args.library)
+        except (ProfileError, FileNotFoundError) as exc:
+            print(f"NOT RUN: the résumé profile could not be read: {exc}")
+            return 1
         gate = packet.build_gate(conn, profile)
         caller = Caller(conn, cfg, usage=usage)
         built = flagged = 0
