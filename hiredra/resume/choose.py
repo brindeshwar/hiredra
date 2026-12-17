@@ -8,22 +8,25 @@ already stored for the job (``score_features``): for each skill the job asks for
 * Jobs (``type: job``): every printed line, in the profile's order: a fixed list (decision #67), under the title
   the profile gives for the job's domain (``titles: agent_llm=AI Engineer; backend=Software Engineer``).
 * Projects and research: entries with ``order`` come first, in that order; then, one at a time, the project whose
-  chosen lines add the most job skills the page does not already show (the job entries and the projects chosen
+  chosen lines add the most job skills the page does not already show, a ``tier: main`` project (the default)
+  ahead of a ``tier: side`` one whenever it adds any (the job entries and the projects chosen
   before it; each job skill counted once, so Python, on every entry, does not decide the order, and a project that
   retells a job is not picked for skills the job already shows); at most ``max_projects``. Inside one: the best
   scope line, then for each other slot the variant that adds the most job skills not yet shown; a slot with no
   match is left out (#66). A ``pin: yes`` variant always wins its slot. A one-line project reads as filler: one
   without ``order`` that would print fewer than ``MIN_PROJECT_LINES`` lines is not printed, and one with ``order``
   (always printed) fills up to it with its first unmatched slots.
-* Bold: at most two terms per line, the job's matched skills that the line names; a skill is bold at most once
-  per entry, so one term is not repeated in bold down a section.
+* Bold: at most two terms per line, the job's matched skills that the line names, in the job's words or the
+  line's own (a line tagged ``vector-search`` bolds "vector search" for a job asking for vector databases); each
+  skill is bold at most once on the page, and skills the page names less often go first, so Python, on nearly
+  every line, does not take the bold from RAG.
 * Skills: the profile's core skill groups are always printed, in the owner's spelling. A job skill the owner has
   (the scorer's ``have`` band, Strong or Working only) moves to the front of its group when it is core. When it is
   not core it is added at the front, required ones first, only if (a) a line on the page shows it (the line's
-  skills list it, or its text names it), (b) nothing printed already covers it (a group's own name, an item whose
-  words contain it, or an item with the same, not generic, first word: "Vector Databases" covers "Vector search"),
-  and (c) its group still fits in as many printed lines as the core skills alone take (``line_chars`` characters a
-  line). A job skill the owner lacks is never printed, however close.
+  skills list it, or its text names it), (b) it is not already printed under another spelling ("RAG" for
+  "Retrieval-Augmented Generation (RAG)"), and (c) its group still fits: a required skill may take one more printed
+  line than the core skills alone take, a nice-to-have none (``line_chars`` characters a line). Every item the job
+  asks for is marked ``bold``. A job skill the owner lacks is never printed, however close.
 """
 
 from __future__ import annotations
@@ -101,6 +104,8 @@ class ChosenLine:
     text: str  # the approved line, with the bold chosen for this job
     score: float
     matched: list[str]  # the job skills this line answers
+    hits: list[JobSkill] = field(default_factory=list, repr=False)
+    words: tuple[str, ...] = ()  # the point's own skill tokens: the line's wording for a matched skill
 
 
 @dataclass
@@ -149,7 +154,13 @@ class Choice:
                 {
                     "group": g,
                     "items": [
-                        {"text": i.text, "token": i.token, "source": i.source, "evidence": list(i.evidence)}
+                        {
+                            "text": i.text,
+                            "token": i.token,
+                            "source": i.source,
+                            "bold": "job" in i.source,
+                            "evidence": list(i.evidence),
+                        }
                         for i in items
                     ],
                 }
@@ -165,16 +176,34 @@ def line_score(point: Point, needs: JobNeeds) -> tuple[float, list[JobSkill]]:
     return sum(k.credit for k in matched), matched
 
 
-def embolden(text: str, matched: list[JobSkill], display: SkillDisplay, used: set[str] | None = None) -> str:
-    """The line with its old bold removed and at most ``BOLD_PER_LINE`` matched terms made bold, strongest first.
-    ``used`` holds the skills already bold in this entry; they are skipped, and the ones bolded here are added."""
+def _terms(k: JobSkill, display: SkillDisplay, words: tuple[str, ...]) -> list[str]:
+    """How a line may name ``k``: the owner's or the job's name, or one of the line's own skill tokens with the same
+    specific first word ("vector search" on a line tagged ``vector-search``, for a job asking for vector databases)."""
+    first = fold(k.nearest).split(" ")[0]
+    own = [t for t in words if fold(t).split(" ")[0] == first and first not in _GENERIC_FIRST]
+    return [display.display(k.nearest), k.nearest, k.skill, *(x for t in own for x in (display.display(t), t))]
+
+
+def embolden(
+    text: str,
+    matched: list[JobSkill],
+    display: SkillDisplay,
+    used: set[str] | None = None,
+    *,
+    words: tuple[str, ...] = (),
+    seen: Counter[JobSkill] | None = None,
+) -> str:
+    """The line with its old bold removed and at most ``BOLD_PER_LINE`` matched terms made bold: the strongest
+    first, and among equals the one the page names least (``seen``: lines per skill). ``used`` holds the skills
+    already bold on the page; they are skipped, and the ones bolded here are added."""
     plain = _BOLD.sub(r"\1", text)
     used = set() if used is None else used
+    seen = Counter() if seen is None else seen
     spans: list[tuple[int, int]] = []
-    for k in sorted(matched, key=lambda k: -k.credit):
+    for k in sorted(matched, key=lambda k: (-k.credit, seen[k])):
         if fold(k.nearest) in used:
             continue
-        for term in (display.display(k.nearest), k.nearest, k.skill):
+        for term in _terms(k, display, words):
             m = _find(plain, term)
             if m and not any(m.start() < b and a < m.end() for a, b in spans):
                 spans.append(m.span())
@@ -200,9 +229,19 @@ def title_for(entry: Entry, domain: str) -> str:
     return pairs.get(domain) or next(iter(pairs.values()), "")
 
 
-def _chosen(p: Point, slot: str, needs: JobNeeds, display: SkillDisplay, used: set[str]) -> ChosenLine:
+def _chosen(p: Point, slot: str, needs: JobNeeds) -> ChosenLine:
+    """The line as approved, its old bold removed; the bold for this job is set once the page is chosen."""
     score, matched = line_score(p, needs)
-    return ChosenLine(p.id, slot, embolden(p.line, matched, display, used), score, [k.skill for k in matched])
+    return ChosenLine(p.id, slot, _BOLD.sub(r"\1", p.line), score, [k.skill for k in matched], matched, p.skills)
+
+
+def _bold_page(entries: list[ChosenEntry], display: SkillDisplay) -> None:
+    """Bold every printed line in page order, each skill at most once on the page."""
+    lines = [x for c in entries for x in c.lines]
+    seen = Counter(k for x in lines for k in x.hits)
+    used: set[str] = set()
+    for x in lines:
+        x.text = embolden(x.text, x.hits, display, used, words=x.words, seen=seen)
 
 
 def choose_project(
@@ -241,8 +280,7 @@ def choose_project(
         covered.update(line_score(best, needs)[1])
     picked += unmatched[: max(0, min_lines - len(picked))]
     picked.sort(key=lambda t: SLOTS.index(t[0]))
-    used: set[str] = set()
-    lines = [_chosen(p, slot, needs, display, used) for slot, p in picked]
+    lines = [_chosen(p, slot, needs) for slot, p in picked]
     new = sum(k.credit for k in covered if k not in shown)
     return ChosenEntry(entry, "", lines, new, covered, sum(k.credit for k in covered))
 
@@ -259,30 +297,37 @@ def _text(needs: JobNeeds, k: JobSkill, token: str, display: SkillDisplay) -> st
     when it has a capital past its first letter ("GraphQL", not a sentence's first word); else the plain name, in
     title case when it is several words."""
     if token in display.name:
-        return display.name[token]
+        return _title(display.name[token])
     shown = display.display(token)
     if fold(k.skill) == fold(token):
         m = _find(needs.text, shown)
         if m and any(ch.isupper() for ch in m.group(0)[1:]):
             return m.group(0)
-    return shown.title() if " " in shown and shown == shown.lower() else shown
+    return _title(shown)
+
+
+def _title(text: str) -> str:
+    """Title Case for a name of several words, as the core rows are written ("Vector Search"); a word with its own
+    capitals or a single word ("pytest") is left as it is."""
+    words = text.split(" ")
+    return " ".join(w[:1].upper() + w[1:] if w.islower() else w for w in words) if len(words) > 1 else text
 
 
 def _words(text: str) -> list[str]:
     return [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in re.findall(r"[a-z0-9.+#]+", text.lower())]
 
 
-def _covered(text: str, labels: set[str], printed: list[str]) -> bool:
-    """Whether ``text`` says nothing the section does not: a group's own name, an item whose words contain it
-    ("GitHub" in "GitHub Actions", "LLMs" in "LLM Evaluation"), or an item with the same specific first word."""
-    words = _words(text)
-    if not words or fold(text) in labels:
-        return True
-    for other in printed:
-        theirs = _words(other)
-        if set(words) <= set(theirs) or (theirs and words[0] == theirs[0] and words[0] not in _GENERIC_FIRST):
-            return True
-    return False
+def _same(a: str, b: str) -> bool:
+    """Whether two printed names are one skill: the same words (plurals aside), or one is the other's bracketed
+    short form ("RAG" and "Retrieval-Augmented Generation (RAG)")."""
+
+    def forms(x: str) -> set[str]:
+        out = {" ".join(_words(x))}
+        if m := re.match(r"^(.*?)\s*\((.+)\)$", x):
+            out |= {" ".join(_words(m.group(1))), " ".join(_words(m.group(2)))}
+        return out
+
+    return bool(forms(a) & forms(b))
 
 
 def _rows(texts: list[str], width: int) -> int:
@@ -314,7 +359,6 @@ def choose_skills(
     groups = [(label, [SkillItem(t, display.display(t), "core") for t in tokens]) for label, tokens in lib.skill_groups]
     if not groups:  # no core groups in the profile: one group per display category, filled by the job alone
         groups = [(c, []) for c in display.categories]
-    labels = {fold(label) for label, _ in groups}
     allowed = [_rows([i.text for i in items], line_chars) if items else 1 for _, items in groups]
 
     front: dict[int, list[SkillItem]] = {gi: [] for gi in range(len(groups))}
@@ -338,11 +382,11 @@ def choose_skills(
         text = _text(needs, k, token, display)
         evidence = _evidence(token, text, points)
         printed = [i.text for gi in front for i in front[gi]] + [i.text for _, items in groups for i in items]
-        if not evidence or _covered(text, labels, printed):
+        if not evidence or any(_same(text, x) for x in printed):
             continue
         gi = _group_for(token, groups, display)
         candidate = [*front[gi], SkillItem(token, text, src, evidence), *groups[gi][1]]
-        if _rows([i.text for i in candidate], line_chars) <= allowed[gi]:
+        if _rows([i.text for i in candidate], line_chars) <= allowed[gi] + (1 if k.required else 0):
             front[gi].append(candidate[len(front[gi])])
 
     return [(label, front[gi] + items) for gi, (label, items) in enumerate(groups) if front[gi] + items]
@@ -354,8 +398,7 @@ def choose(
     jobs = []
     for e in lib.of_type("job"):
         if e.lines:
-            used: set[str] = set()
-            lines = [_chosen(p, p.slot, needs, display, used) for p in e.lines]
+            lines = [_chosen(p, p.slot, needs) for p in e.lines]
             covered = {k for p in e.lines for k in line_score(p, needs)[1]}
             score = max((x.score for x in lines), default=0.0)
             jobs.append(ChosenEntry(e, title_for(e, needs.domain), lines, score, covered))
@@ -370,7 +413,8 @@ def choose(
         shown |= projects[-1].covered
 
     def rank(c: ChosenEntry) -> tuple:
-        return -c.score, -c.raw, index[c.entry.name]
+        side = c.entry.fields.get("tier") == "side"
+        return c.score <= 0, side, -c.score, -c.raw, index[c.entry.name]  # main before side, if it adds anything
 
     rest = [e for e in entries if not e.fields.get("order")]
     while rest:
@@ -385,6 +429,7 @@ def choose(
     else:
         left_out = []
 
+    _bold_page([*jobs, *projects], display)
     chosen = {(c.entry.name, x.point) for c in [*jobs, *projects] for x in c.lines}
     points = [(e.name, p) for e in [*lib.of_type("job"), *entries] for p in e.lines if (e.name, p.id) in chosen]
     return Choice(

@@ -22,6 +22,7 @@ from hiredra.profile import ProfileError, ProfileSkills, parse_skills
 DEFAULT_LIBRARY_PATH = Path(__file__).resolve().parents[2] / "data" / "profile" / "profile.md"
 
 SLOTS = ("scope", "core", "proof", "engineering")  # in story order
+TIERS = ("main", "side")  # a project's weight on a résumé; no tier = main
 STATUSES = ("done", "in progress", "planned")
 
 _SECTIONS = ("Guidance", "Never claim", "Skills", "Education", "Certifications", "Experience", "Projects", "Evidence")
@@ -34,8 +35,8 @@ _TYPES = {
     "education": ("Education", {"school", "dates"}, {"grade", "minor", "courses", "note"}),
     "certification": ("Certifications", {"issuer", "date"}, {"link", "note"}),
     "job": ("Experience", {"titles", "dates"}, {"place", "team", "about", "stack", "note"}),
-    "project": ("Projects", {"tagline"}, {"dates", "status", "order", "links", "about", "stack", "note"}),
-    "research": ("Projects", {"tagline"}, {"dates", "status", "order", "links", "about", "stack", "note"}),
+    "project": ("Projects", {"tagline"}, {"dates", "status", "order", "tier", "links", "about", "stack", "note"}),
+    "research": ("Projects", {"tagline"}, {"dates", "status", "order", "tier", "links", "about", "stack", "note"}),
     "evidence": ("Evidence", set(), {"note"}),
 }
 _POINT_KEYS = {"what", "proof", "how", "skills", "status", "line", "pin", "print", "slot", "angle"}
@@ -162,6 +163,8 @@ def _check_entry(e: Entry, skills: ProfileSkills | None) -> list[tuple[int, str]
         out.append((e.lineno, f"{e.name}: dates {dates!r} must look like 'Aug 2026 - present'"))
     if not e.fields.get("order", "1").isdigit():
         out.append((e.lineno, f"{e.name}: order {e.fields['order']!r} is not a number"))
+    if e.fields.get("tier", "main") not in TIERS:
+        out.append((e.lineno, f"{e.name}: tier {e.fields['tier']!r} must be one of {', '.join(TIERS)}"))
     for p in e.points:
         out += _check_point(p, e, skills)
     return out
