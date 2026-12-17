@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 
 from hiredra.profile import ProfileError
-from hiredra.resume.choose import _covered, choose, choose_project, embolden, needs_from_features
+from hiredra.resume.choose import _same, _title, choose, choose_project, embolden, needs_from_features
 from hiredra.resume.library import read_library
 from hiredra.resume.settings import SkillDisplay
 
@@ -176,22 +177,62 @@ def test_an_added_skill_needs_a_printed_line_that_shows_it(tmp_path):
     assert docker.evidence == ("Search Tool / search-docker",)
 
 
-def test_an_added_skill_must_fit_the_lines_the_core_group_takes(tmp_path):
+def test_an_added_skill_is_left_out_only_when_it_is_already_printed_under_another_spelling():
+    assert _same("RAG", "Retrieval-Augmented Generation (RAG)")
+    assert _same("LLMs", "LLM")
+    assert _same("Vector databases", "Vector Databases")
+    for a, b in (("LLMs", "LLM Evaluation"), ("GitHub", "GitHub Actions"), ("Vector search", "Vector Databases")):
+        assert not _same(a, b), (a, b)
+
+
+def test_a_required_skill_may_take_one_more_line_a_nice_one_none(tmp_path):
     lib = read_library(_profile(tmp_path))
-    needs = _needs(_skill("docker"))
-    backend = dict(choose(lib, needs, DISPLAY).skills)["Backend"]  # "FastAPI, PostgreSQL" is 19 characters
-    assert [i.token for i in backend] == ["docker", "fastapi", "postgresql"]
-    backend = dict(choose(lib, needs, DISPLAY, line_chars=20).skills)["Backend"]
-    assert [i.token for i in backend] == ["fastapi", "postgresql"]  # Docker would wrap to a second line
+    backend = dict(choose(lib, _needs(_skill("docker")), DISPLAY, line_chars=20).skills)["Backend"]
+    assert [i.token for i in backend] == ["docker", "fastapi", "postgresql"]  # required: a second line is fine
+    nice = _needs(_skill("docker", req=False))
+    backend = dict(choose(lib, nice, DISPLAY, line_chars=20).skills)["Backend"]
+    assert [i.token for i in backend] == ["fastapi", "postgresql"]
 
 
-def test_an_added_skill_is_left_out_when_a_printed_one_already_covers_it():
-    labels = {"machine learning"}
-    printed = ["Vector Databases", "GitHub Actions", "LLM Evaluation", "AI Agents"]
-    for text in ("Vector search", "GitHub", "LLMs", "Machine Learning"):
-        assert _covered(text, labels, printed), text
-    for text in ("AI Safety", "pytest", "Relational Databases"):
-        assert not _covered(text, labels, printed), text
+def test_skills_the_job_asks_for_are_bold_in_the_skills_section(tmp_path):
+    lib = read_library(_profile(tmp_path))
+    items = {
+        i["token"]: i["bold"]
+        for g in choose(lib, _needs(_skill("postgresql", req=False), _skill("docker")), DISPLAY).to_dict()["skills"]
+        for i in g["items"]
+    }
+    assert items == {"python": False, "postgresql": True, "docker": True, "fastapi": False}
+
+
+def test_each_skill_is_bold_once_on_the_page_and_rarer_skills_first(tmp_path):
+    lib = read_library(_profile(tmp_path))
+    c = choose(lib, _needs(_skill("python"), _skill("fastapi"), _skill("docker")), DISPLAY)
+    bold = [b for e in [*c.jobs, *c.projects] for x in e.lines for b in re.findall(r"\*\*(.+?)\*\*", x.text)]
+    assert len(bold) == len({b.lower() for b in bold})  # nothing bold twice on the page
+    assert "Docker" in bold
+
+
+def test_bold_may_use_the_lines_own_wording_for_a_matched_skill():
+    needs = _needs(_skill("vector databases", "vector-databases"))
+    line = "Served answers from MongoDB vector search on AWS."
+    words = ("vector-search", "mongodb")
+    assert embolden(line, list(needs.skills), DISPLAY, words=words) == (
+        "Served answers from MongoDB **vector search** on AWS."
+    )
+    assert embolden(line, list(needs.skills), DISPLAY) == line  # without the line's tokens: no match
+
+
+def test_a_main_project_is_picked_before_a_side_one_when_it_adds_any_job_skill(tmp_path):
+    path = tmp_path / "p5.md"
+    text = _profile(tmp_path).read_text(encoding="utf-8")
+    path.write_text(text.replace("- tagline: Example search tool\n", "- tagline: Example search tool\n- tier: side\n"))
+    lib = read_library(path)
+    retell_free = _needs(_skill("embeddings"), _skill("docker"))
+    assert [p.entry.name for p in choose(lib, retell_free, DISPLAY).projects] == ["Pipeline", "Search Tool"]
+    bad = tmp_path / "bad.md"
+    bad.write_text(text.replace("- tagline: Example search tool\n", "- tagline: Example search tool\n- tier: big\n"))
+    with pytest.raises(ProfileError, match="tier 'big' must be one of main, side"):
+        read_library(bad)
 
 
 def test_a_project_ranks_by_the_job_skills_it_adds_to_the_page(tmp_path):
@@ -276,3 +317,10 @@ def test_a_project_with_an_order_fills_up_to_two_lines_from_its_unmatched_slots(
     assert [x.point for x in pipeline.lines] == ["scope-line", "pipe-alerts"]  # first unmatched slot fills
     pipeline = choose(lib, _needs(_skill("python"), _skill("docker")), DISPLAY).projects[0]
     assert [x.point for x in pipeline.lines] == ["scope-line", "pipe-alerts", "pipe-tests"]  # both match
+
+
+def test_an_added_name_of_several_words_is_title_case_like_the_core_rows():
+    assert _title("Machine learning") == "Machine Learning"
+    assert _title("vector search") == "Vector Search"
+    assert _title("pytest") == "pytest"  # one word: as written
+    assert _title("Hugging Face Transformers") == "Hugging Face Transformers"
