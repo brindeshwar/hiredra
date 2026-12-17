@@ -1,6 +1,7 @@
 """The résumé step's command line.
 
     python -m hiredra.resume check [--profile FILE]      # check the version 2 profile and list its résumé lines
+    python -m hiredra.resume choose --job JOB_KEY        # the lines and skills code picks for one scored job
     python -m hiredra.resume sample [--out DIR]          # a résumé straight from the master profile, no model call
     python -m hiredra.resume render PAYLOAD.json         # render a payload file (the contract in payload.py)
     python -m hiredra.resume packets --top N [--dry-run] # tailored packets for the N best scored jobs
@@ -36,6 +37,53 @@ def _check(path: str) -> int:
     for e in lib.of_type("job", "project", "research"):
         slots = [f"{s} {n}" for s in SLOTS if (n := sum(p.slot == s for p in e.lines))]
         print(f"{e.name}: {len(e.lines)} printable line(s)" + (f" ({', '.join(slots)})" if slots else ""))
+    return 0
+
+
+def _choose(args) -> int:
+    import json
+
+    from hiredra.resume.choose import choose, needs_from_features
+    from hiredra.resume.settings import load_skill_display
+    from hiredra.storage import connect
+
+    try:
+        lib = read_library(args.profile)
+    except ProfileError as exc:
+        print(exc)
+        return 1
+    conn = connect(args.db)
+    try:
+        row = conn.execute(
+            "SELECT title, company, description, score_features FROM jobs WHERE job_key = %s", (args.job,)
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None or not row[3]:
+        print(f"{args.job}: no such job, or it is not scored")
+        return 1
+    title, company, description, features = row
+    needs = needs_from_features(features, title=title, description=description or "")
+    choice = choose(lib, needs, load_skill_display(), max_projects=args.projects)
+    print(f"{title} at {company} (domain {needs.domain or '?'}, {len(needs.skills)} job skills)")
+    for heading, group in (("EXPERIENCE", choice.jobs), ("PROJECTS", choice.projects)):
+        print(heading)
+        for c in group:
+            print(f"  {c.entry.name}" + (f" | {c.title}" if c.title else "") + f"  (match {c.score:.2f})")
+            for x in c.lines:
+                print(f"    [{x.slot or '-'} {x.score:.2f}] {x.text}")
+    if choice.left_out:
+        print(f"  left out: {', '.join(choice.left_out)}")
+    print("SKILLS")
+    for label, items in choice.skills:
+        print(f"  {label}: {', '.join(i.text + ('*' if i.source != 'core' else '') for i in items)}")
+    print("  (* = moved or added for this job)")
+    if args.out:
+        out = Path(args.out)
+        out.mkdir(parents=True, exist_ok=True)
+        data = {"job": args.job, "title": title, "company": company, "domain": needs.domain, **choice.to_dict()}
+        (out / "choice.json").write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+        print(f"wrote {out / 'choice.json'}")
     return 0
 
 
@@ -90,6 +138,12 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="command", required=True)
     c = sub.add_parser("check", help="check the version 2 profile and list its résumé lines")
     c.add_argument("--profile", default=str(DEFAULT_LIBRARY_PATH))
+    ch = sub.add_parser("choose", help="the lines and skills code picks for one scored job (no model call)")
+    ch.add_argument("--job", required=True)
+    ch.add_argument("--profile", default=str(DEFAULT_LIBRARY_PATH))
+    ch.add_argument("--projects", type=int, default=4, help="at most this many projects (default 4)")
+    ch.add_argument("--out", default=None, help="also write choice.json into this folder")
+    ch.add_argument("--db", default=None, help="database URL (default: HIREDRA_DATABASE_URL)")
     s = sub.add_parser("sample", help="a résumé straight from the master profile (no model call)")
     r = sub.add_parser("render", help="render a payload JSON file")
     r.add_argument("payload")
@@ -108,6 +162,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "check":
         return _check(args.profile)
+    if args.command == "choose":
+        return _choose(args)
     if args.command == "packets":
         args.out = args.out or str(DEFAULT_OUT)
         return _packets(args)
