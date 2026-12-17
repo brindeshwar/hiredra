@@ -24,6 +24,7 @@ aliases:
   azure: [microsoft azure]
   aws: [amazon web services]
   generative ai: [genai]
+  ai agents: [agentic ai]   # owner, 2026-12-17: the same skill
   llm: [large language models, large language models (llm), large language model]
   machine learning: [ml]
   natural language processing: [nlp]
