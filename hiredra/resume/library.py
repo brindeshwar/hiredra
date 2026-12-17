@@ -30,13 +30,16 @@ _FLAT = {  # sections without entries: their allowed keys, None = any key
     "": {"name", "city", "email", "phone", "linkedin", "github", "portfolio", "updated"},
     "Guidance": None,
 }
-#: entry type -> (its section, required keys, optional keys)
+_PROJECT_KEYS = {"dates", "status", "order", "tier", "heading", "links", "about", "stack", "note"}
+#: entry type -> (its section, required keys, optional keys). Printed on the résumé as written: a job's
+#: ``headline`` (the italic line under it; else the first sentence of ``about``), a project's or a degree's
+#: ``heading`` (else "Name: tagline", or the degree's name) and a degree's ``detail`` line.
 _TYPES = {
-    "education": ("Education", {"school", "dates"}, {"grade", "minor", "courses", "note"}),
+    "education": ("Education", {"school", "dates"}, {"grade", "minor", "courses", "heading", "detail", "note"}),
     "certification": ("Certifications", {"issuer", "date"}, {"link", "note"}),
-    "job": ("Experience", {"titles", "dates"}, {"place", "team", "about", "stack", "note"}),
-    "project": ("Projects", {"tagline"}, {"dates", "status", "order", "tier", "links", "about", "stack", "note"}),
-    "research": ("Projects", {"tagline"}, {"dates", "status", "order", "tier", "links", "about", "stack", "note"}),
+    "job": ("Experience", {"titles", "dates"}, {"place", "team", "about", "headline", "stack", "note"}),
+    "project": ("Projects", {"tagline"}, _PROJECT_KEYS),
+    "research": ("Projects", {"tagline"}, _PROJECT_KEYS),
     "evidence": ("Evidence", set(), {"note"}),
 }
 _POINT_KEYS = {"what", "proof", "how", "skills", "status", "line", "pin", "print", "slot", "angle"}

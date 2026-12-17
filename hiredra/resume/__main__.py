@@ -2,6 +2,7 @@
 
     python -m hiredra.resume check [--profile FILE]      # check the version 2 profile and list its résumé lines
     python -m hiredra.resume choose --job JOB_KEY        # the lines and skills code picks for one scored job
+    python -m hiredra.resume choose --job KEY --out DIR --render  # ... and the résumé in the owner's layout
     python -m hiredra.resume sample [--out DIR]          # a résumé straight from the master profile, no model call
     python -m hiredra.resume render PAYLOAD.json         # render a payload file (the contract in payload.py)
     python -m hiredra.resume packets --top N [--dry-run] # tailored packets for the N best scored jobs
@@ -81,7 +82,16 @@ def _choose(args) -> int:
     if args.out:
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
-        data = {"job": args.job, "title": title, "company": company, "domain": needs.domain, **choice.to_dict()}
+        fit = {}
+        if args.render:
+            from hiredra.resume.page import fit_choice
+
+            done = fit_choice(choice, lib, out)
+            choice = done.choice
+            fit = {"fit": {"size": done.size, "pages": done.pages}, "dropped_to_fit": done.dropped}
+            pages = "unknown pages (no PDF converter)" if done.pages is None else f"{done.pages} page(s)"
+            print(f"wrote {done.docx}: {pages} at {done.size:g} pt; dropped to fit: {done.dropped or 'nothing'}")
+        data = {"job": args.job, "title": title, "company": company, "domain": needs.domain, **choice.to_dict(), **fit}
         (out / "choice.json").write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
         print(f"wrote {out / 'choice.json'}")
     return 0
@@ -143,6 +153,7 @@ def main(argv: list[str] | None = None) -> int:
     ch.add_argument("--profile", default=str(DEFAULT_LIBRARY_PATH))
     ch.add_argument("--projects", type=int, default=4, help="at most this many projects (default 4)")
     ch.add_argument("--out", default=None, help="also write choice.json into this folder")
+    ch.add_argument("--render", action="store_true", help="with --out: also resume.docx and .pdf, fitted to a page")
     ch.add_argument("--db", default=None, help="database URL (default: HIREDRA_DATABASE_URL)")
     s = sub.add_parser("sample", help="a résumé straight from the master profile (no model call)")
     r = sub.add_parser("render", help="render a payload JSON file")
