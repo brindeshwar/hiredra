@@ -53,5 +53,6 @@ export function Busy({ onClick, children, kind = 'plain', disabled = false }: {
   )
 }
 
-export const fmtScore = (s: number | null) => (s === null || s === undefined ? '-' : s.toFixed(2))
+/** Four decimals: the best jobs differ only in the third and fourth. */
+export const fmtScore = (s: number | null) => (s === null || s === undefined ? '-' : s.toFixed(4))
 export const fmtWhen = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '-')

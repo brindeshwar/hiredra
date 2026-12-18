@@ -233,6 +233,20 @@ def test_the_shipped_config_loads_against_the_shipped_graph_config():
     assert w.score_version.startswith(w.calibration_id + ":") and len(w.score_version.split(":")[1]) == 8
 
 
+def test_the_shipped_scoring_is_the_version_the_owner_chose():
+    """Any change to the shipped weights or to the formula fails here. Change these numbers only with the owner's
+    decision to re-calibrate: the built formula once differed from the chosen one for weeks, unnoticed."""
+    from hiredra.graph.config import load_graph_config
+
+    w = sc.load_weights(load_graph_config())
+    assert w.score_version == "formula-v5-2026-11-30:4018dd88"  # every value that changes a score is in this stamp
+    # Worked out by hand. Skills: a full match, a near match over the bar, one under it, a good-to-have miss.
+    skills = [(1.0, "required"), (0.81, "required"), (0.5, "required"), (0.0, "good_to_have")]
+    coverage = 2 / 3.4
+    gap = math.sqrt((0.19**2 + 0.5**2 + 0.4**2) / 3.4)
+    assert sc.score_job(skills, "backend", w).score == pytest.approx(0.5 + coverage - 0.25 * gap, abs=1e-6)
+
+
 def test_null_cover_bar_is_the_midpoint(tmp_path):
     assert _weights(tmp_path, graph=_graph(have=0.88, adj=0.66)).cover_bar == pytest.approx(0.77)
 
