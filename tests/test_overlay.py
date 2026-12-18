@@ -54,7 +54,7 @@ def _node(conn, name, vec=None, cfg=None):
 def _profile(tmp_path, strong="python", working="docker", familiar="rust", name="p.md"):
     p = tmp_path / name
     p.write_text(
-        f"Last updated: 2026-10-16\n## Skills\n**Strong:**\n{strong}\n**Working:**\n{working}\n**Familiar:**\n{familiar}\n",
+        f"- updated: 2026-10-16\n## Skills\n**Strong:**\n{strong}\n**Working:**\n{working}\n**Familiar:**\n{familiar}\n",
         encoding="utf-8",
     )
     return p
@@ -312,9 +312,9 @@ def test_cli_dry_run_then_apply(tmp_path, monkeypatch, capsys, pg_url):
     c.close()
 
 
-def test_cli_without_a_profile_names_the_owner_task(tmp_path, capsys, pg_url):
+def test_cli_without_a_profile_says_so(tmp_path, capsys, pg_url):
     assert graph_main(_cli(tmp_path, pg_url)) == 1
-    assert "owner task O1a" in capsys.readouterr().out
+    assert "NOT RUN: no profile at" in capsys.readouterr().out
 
 
 def test_cli_bad_profile_shows_the_line(tmp_path, capsys, pg_url):

@@ -188,7 +188,7 @@ def suggest_pairs(
     skills = [s for s in load_skills(conn, cfg) if s.vector is not None]
     mine = [s for s in skills if s.mine]
     if not mine:
-        raise ValueError("no embedded 'mine' skills yet -- apply the master-profile overlay (PF1) first")
+        raise ValueError("no embedded 'mine' skills yet -- apply the profile overlay (PF1) first")
     by_name = {s.name: s for s in skills}
     jd = sorted(name for name in _jd_skill_names(conn) if name in by_name and not by_name[name].mine)
     if not jd:

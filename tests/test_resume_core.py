@@ -10,16 +10,16 @@ from pydantic import ValidationError
 
 from hiredra.resume import build
 from hiredra.resume.__main__ import main as resume_main
+from hiredra.resume.claims import Gate
 from hiredra.resume.payload import Candidate, CoverLetter, CvPayload, Experience, Project
-from hiredra.resume.source import baseline_payload, education_items, format_dates, load_candidate, read_profile
+from hiredra.resume.source import baseline_payload, format_dates, read_profile
 from hiredra.resume.word import Layout, clean, render_cover, render_cv
 
 PROFILE = Path(__file__).parent / "fixtures" / "profile_resume.md"
 
 
 def _payload() -> CvPayload:
-    profile = read_profile(PROFILE)
-    return baseline_payload(profile, load_candidate(profile, "no-such-file.yml"))
+    return baseline_payload(read_profile(PROFILE))
 
 
 def _bullets(payload: CvPayload) -> int:
@@ -34,37 +34,33 @@ def test_the_payload_refuses_unknown_keys():
     assert Project(name="x").bullets == []
 
 
-def test_the_profile_reader_finds_entries_bullets_links_and_keeps_guidance_apart():
+def test_the_profile_text_is_the_strict_profile_with_approved_lines_only():
     p = read_profile(PROFILE)
-    assert p.name == "Ada Example"
-    assert p.links == {"github": "github.com/ada-example", "linkedin": "linkedin.com/in/ada-example"}
-    acme, beta = p.section("experience")
-    assert (acme.name, acme.role, acme.dates) == ("Acme Labs (Acme Pvt Ltd)", "Backend Intern", "May–Aug 2025")
-    assert [format_dates(e.dates) for e in (acme, beta)] == ["May 2025 - Aug 2025", "Aug 2026 - Present"]
+    c = p.candidate
+    assert (c.name, c.email, c.location) == ("Ada Example", "ada@example.com", "Example City")
+    assert (c.github, c.linkedin) == ("github.com/ada-example", "linkedin.com/in/ada-example")
+    beta, acme = p.section("experience")  # the profile's order: newest first
+    assert acme.heading == "Acme Labs (Acme Pvt Ltd) — Backend Intern, May 2025 - Aug 2025"
     assert acme.bullets == ["Built a FastAPI service for search", "Cut cost by 20%", "Deployed with Docker"]
-    assert acme.stack == "Python, FastAPI, Docker" and acme.intro == "Acme builds meeting tools."
-    assert beta.role == "AI Engineer / Software Engineer"
-    (overlay,) = p.section("projects")  # "Other work" is not an entry
-    assert (overlay.name, overlay.role, overlay.url) == (
-        "Overlay",
-        "desktop assistant",
-        "github.com/ada-example/overlay",
-    )
-    assert p.section("flagship")[0].url == "github.com/ada-example/pipeline"
-    assert p.guidance == ["Experience level: fresher."] and p.rules == ["Resume: strictly 1 page"]
-    assert education_items(p)[0].model_dump() == {
+    assert acme.stack == "Python, FastAPI, Docker" and acme.intro.startswith("Acme builds meeting tools.")
+    assert beta.role == "AI Engineer / Software Engineer" and format_dates(beta.dates) == "Aug 2026 - Present"
+    assert beta.bullets == ["Built the SDK core"]  # the line marked "print: no" is not there
+    assert [(e.name, e.url) for e in p.section("projects")] == [  # by order; one without an approved line is left out
+        ("Pipeline", "github.com/ada-example/pipeline"), ("Overlay", "github.com/ada-example/overlay"),
+    ]  # fmt: skip
+    assert p.guidance == ["level: fresher"]
+    assert p.rules == ["Never claim: Production users", "Framing: Backend engineering"]
+    assert p.education[0].model_dump() == {
         "title": "B.Tech Computer Science", "org": "Example University", "location": "", "year": "2026",
         "description": "CGPA 8.0.",
     }  # fmt: skip
 
 
-def test_the_candidate_comes_from_the_facts_file_with_the_profile_as_fallback(tmp_path):
-    p = read_profile(PROFILE)
-    assert load_candidate(p, tmp_path / "missing.yml").github == "github.com/ada-example"
-    facts = tmp_path / "facts.yml"
-    facts.write_text("contact:\n  full_name: Ada E.\n  email: ada@example.com\n", encoding="utf-8")
-    c = load_candidate(p, facts)
-    assert (c.name, c.email, c.linkedin) == ("Ada E.", "ada@example.com", "linkedin.com/in/ada-example")
+def test_unprinted_facts_never_count_as_a_source_for_a_claim():
+    gate = Gate(read_profile(PROFILE), {"python"})
+    assert gate.check("a", "Built the SDK core, CGPA 8.0") == []
+    for hidden in ("Served 999 users", "Handled 777 things"):
+        assert [h["rule"] for h in gate.check("a", hidden)] == ["new_number"]
 
 
 def test_the_baseline_uses_only_the_owners_words_and_claimable_skills():
@@ -160,7 +156,7 @@ def test_cli_sample_and_render_write_the_files(tmp_path, monkeypatch, capsys):
         raise build.PdfUnavailable("no converter")
 
     monkeypatch.setattr(build, "to_pdf", no_converter)
-    assert resume_main(["sample", "--profile", str(PROFILE), "--facts", "none.yml", "--out", str(tmp_path)]) == 0
+    assert resume_main(["sample", "--profile", str(PROFILE), "--out", str(tmp_path)]) == 0
     assert (tmp_path / "cv.docx").exists() and "pages: unknown" in capsys.readouterr().out
     payload = tmp_path / "p.json"
     payload.write_text(_payload().model_dump_json(), encoding="utf-8")

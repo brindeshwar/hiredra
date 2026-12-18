@@ -1,4 +1,4 @@
-"""The tailoring step: a résumé for one job, written by a model from the master profile and checked by code.
+"""The tailoring step: a résumé for one job, written by a model from the profile and checked by code.
 
 The model writes only text: a summary, and for each profile entry it uses, its bullets (rephrased and reordered
 from what the entry says) and, for a project, a tagline and a tech line. It names each entry by its ``###`` heading
@@ -22,7 +22,7 @@ from hiredra.resume.claims import Gate, report
 from hiredra.resume.payload import CvPayload, Experience, Project
 from hiredra.resume.settings import ResumeConfig, SkillDisplay
 from hiredra.resume.skills import build_skills
-from hiredra.resume.source import Entry, ProfileText, education_items, first_sentence, format_dates
+from hiredra.resume.source import Entry, ProfileText, first_sentence, format_dates
 
 PROMPT_VERSION = "tailor-1"
 
@@ -68,7 +68,7 @@ def _entry_block(e: Entry) -> str:
 
 def build_prompt(job: dict, profile: ProfileText, cfg: ResumeConfig, feedback: list[dict] | None = None) -> str:
     experience = "\n\n".join(_entry_block(e) for e in profile.section("experience"))
-    projects = "\n\n".join(_entry_block(e) for e in profile.section("flagship") + profile.section("projects"))
+    projects = "\n\n".join(_entry_block(e) for e in profile.section("projects"))
     rules = "\n".join(f"- {r}" for r in profile.rules)
     guidance = "\n".join(f"- {g}" for g in profile.guidance)
     jd = (job.get("description") or "")[: cfg.max_jd_chars]
@@ -170,7 +170,7 @@ def assemble(
     headings = {e.heading: e for e in profile.entries}
     wrote = {e.ref: e for e in out.experience if e.ref in headings}
     experience = []
-    for entry in reversed(profile.section("experience")):  # every job, newest first, even if the model skipped one
+    for entry in profile.section("experience"):  # every job, newest first, even if the model skipped one
         bullets = wrote[entry.heading].bullets if entry.heading in wrote else entry.bullets
         experience.append(Experience(
             company=entry.name, role=entry.role.split(" / ")[0], dates=format_dates(entry.dates),
@@ -181,7 +181,7 @@ def assemble(
         out = out.model_copy(update={"projects": [
             ProjectOut.model_construct(ref=e.heading, tagline=e.role, tech=e.stack,
                                        bullets=e.bullets[: cfg.max_bullets_per_project])
-            for e in (profile.section("flagship") + profile.section("projects"))[: cfg.max_projects]
+            for e in profile.section("projects")[: cfg.max_projects]
         ]})  # fmt: skip
     for p in out.projects[: cfg.max_projects]:
         entry = headings.get(p.ref)
@@ -197,7 +197,7 @@ def assemble(
         summary=out.summary,
         experience=experience,
         projects=projects,
-        education=education_items(profile),
+        education=profile.education,
         skills=build_skills(profile.skills, job_skills, display, per_category=cfg.max_skills_per_category),
     )
 

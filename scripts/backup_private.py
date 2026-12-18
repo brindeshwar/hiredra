@@ -53,8 +53,7 @@ ITEMS = (
     "config",  # tracked, plus the git-ignored companies.wide.yml
     "calibration",
     "data/calibration",
-    "data/master_profile.md",
-    "data/profile",  # the raw profile export, the fact check and the project dossiers
+    "data/profile",  # the profile and the project dossiers
     "data/resume",
     "data/logs",  # run logs and the DB2/DB4/DB5 reports
     "data/scoring",  # investigation reports (years parser, location unknowns, first run)

@@ -1,4 +1,4 @@
-"""The claim gate: generated text may say only what the master profile says (hard rule 4; plan decision F1).
+"""The claim gate: generated text may say only what the profile says (hard rule 4; plan decision F1).
 
 Pure code, no model. Used for the résumé, the cover letter and drafted form answers. Each piece of text is checked
 against its source: the profile entry it rewrites (``ref``, the entry's ``###`` heading), or, for a summary or a
@@ -61,7 +61,13 @@ def entry_text(e: Entry) -> str:
 
 
 def profile_text(p: ProfileText) -> str:
-    return " ".join([p.name, *p.education, *(entry_text(e) for e in p.entries)])
+    return " ".join(
+        [
+            p.candidate.name,
+            *(" ".join(e.model_dump().values()) for e in p.education),
+            *(entry_text(e) for e in p.entries),
+        ]
+    )
 
 
 @dataclass

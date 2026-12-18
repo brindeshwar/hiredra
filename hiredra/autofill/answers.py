@@ -32,7 +32,9 @@ class DraftAnswers(BaseModel):
 
 
 def build_prompt(job: dict, profile: ProfileText, questions: list[str], cv_summary: str) -> str:
-    entries = "\n\n".join(f"### {e.heading}\n" + "\n".join(f"- {b}" for b in e.bullets) for e in profile.entries)
+    entries = "\n\n".join(
+        f"### {e.heading}\n" + "\n".join(f"- {b.replace('**', '')}" for b in e.bullets) for e in profile.entries
+    )
     asked = "\n".join(f"- {q}" for q in questions)
     return (
         "Answer these application questions for the candidate, in the first person, 2 to 4 sentences each, using "

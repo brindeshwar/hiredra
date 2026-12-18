@@ -102,7 +102,6 @@ def build_packet(
     *,
     profile: ProfileText,
     library: Library,
-    candidate,
     gate: Gate,
     caller,
     display: SkillDisplay,
@@ -127,7 +126,7 @@ def build_packet(
         job["score_features"], title=job.get("title") or "", description=job.get("description") or ""
     )
     cv_files = fit_choice(choose(library, needs, display), library, folder, name="cv")
-    payload = payload_from_choice(cv_files.choice, candidate)
+    payload = payload_from_choice(cv_files.choice, profile.candidate)
     letter, cover_claims, cover_flags = cover.write_letter(job, profile, payload, gate, caller, cfg)
     cover_files = write_cover(letter, folder)
 

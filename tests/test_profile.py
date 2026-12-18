@@ -1,5 +1,5 @@
 """Tests for hiredra.profile (plan unit PF1): every rule of the frozen Skills grammar, each with
-its own failing fixture and the line number it must name, plus the hashes and Last updated."""
+its own failing fixture and the line number it must name, plus the hashes and the updated line."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import pytest
 from hiredra.profile import LEVELS, ProfileError, parse_skills, skills_hash
 
 GOOD = """# Owner profile
-**Last updated:** 2026-10-16
+- updated: 2026-10-16
 
 ## Summary
 Prose that is never parsed: python, ## Skills look-alike text, **Weird:**
@@ -45,7 +45,7 @@ def _errors(tmp_path, text) -> str:
 
 def _section(body: str) -> str:
     """A file whose Skills header is line 3, so the body starts at line 4."""
-    return "# P\nLast updated: today\n## Skills\n" + body
+    return "# P\n- updated: today\n## Skills\n" + body
 
 
 def test_the_good_profile_parses(tmp_path):
@@ -78,23 +78,9 @@ def test_skills_hash_ignores_token_order_and_prose_but_file_hash_does_not(tmp_pa
     )
 
 
-def test_missing_last_updated_warns_but_parses(tmp_path):
-    p = parse_skills(_write(tmp_path, GOOD.replace("**Last updated:** 2026-10-16\n", "")))
-    assert p.last_updated is None and "Last updated" in p.warnings[0]
-
-
-@pytest.mark.parametrize(
-    "line",
-    [
-        "Last updated: 2026-10-16",
-        "**Last updated:** 2026-10-16",
-        "  last UPDATED 2026-10-16",
-        "**Last updated** 2026-10-16",
-    ],
-)
-def test_last_updated_forms(tmp_path, line):
-    text = GOOD.replace("**Last updated:** 2026-10-16", line)
-    assert parse_skills(_write(tmp_path, text)).last_updated == "2026-10-16"
+def test_a_missing_updated_line_warns_but_parses(tmp_path):
+    p = parse_skills(_write(tmp_path, GOOD.replace("- updated: 2026-10-16\n", "")))
+    assert p.last_updated is None and "- updated:" in p.warnings[0]
 
 
 # ── one fixture per rule, each naming its line ──────────────────────────────

@@ -1,10 +1,8 @@
-"""The master profile's Skills section: a strict parser for the frozen grammar (plan unit PF1,
-decision D11, contract in the plan's sec 3.7).
+"""The profile's Skills section: a strict parser for the frozen grammar (plan unit PF1, decision D11).
 
-``data/master_profile.md`` (git-ignored) is an EXPORT of the owner's project doc, which is the
-source of truth (A2): code reads it, never edits it. Only the ``## Skills`` section is parsed;
-everything else is prose for the tailoring and critic agents (D4). One more line is read: the
-first ``Last updated:`` line, reported beside the file hash.
+``data/profile/profile.md`` (git-ignored) is the only profile (#62, #71): code reads it, never edits it.
+This reads the ``## Skills`` section, which is all scoring and the graph need; ``hiredra.resume.library``
+reads the rest. One more line is read: the first ``- updated:`` line, reported beside the file hash.
 
     ## Skills <any text>
     **Strong <any text>:**
@@ -26,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_PROFILE_PATH = _REPO_ROOT / "data" / "master_profile.md"
+DEFAULT_PROFILE_PATH = _REPO_ROOT / "data" / "profile" / "profile.md"
 
 TIERS = ("strong", "working", "familiar")
 #: Tier -> graph ``level`` (D4). All three count as ``mine`` for scoring.
@@ -38,7 +36,7 @@ _LABEL_RE = re.compile(r"^\*\*(Strong|Working|Familiar).*:\*\*$")
 _ANY_LABEL_RE = re.compile(r"^\*\*.*:\*\*$")
 _NOT_CLAIMED = "Explicitly NOT claimed:"
 _TOKEN_RE = re.compile(r"^[a-z0-9][a-z0-9+#./-]*$")
-_LAST_UPDATED_RE = re.compile(r"^\s*\**\s*Last updated\s*:?\**\s*(.+)$", re.IGNORECASE)
+_UPDATED_RE = re.compile(r"^- updated:\s*(.+)$")
 
 
 class ProfileError(ValueError):
@@ -148,11 +146,11 @@ def parse_skills(path: Path | str = DEFAULT_PROFILE_PATH) -> ProfileSkills:
 
     last_updated = None
     for line in lines:
-        m = _LAST_UPDATED_RE.match(line)
+        m = _UPDATED_RE.match(line)
         if m:
-            last_updated = m.group(1).strip().strip("*").strip() or None
+            last_updated = m.group(1).strip()
             break
-    warnings = () if last_updated else ("no 'Last updated:' line found -- scoring status can't show the export date",)
+    warnings = () if last_updated else ("no '- updated:' line found -- scoring status can't show the profile's date",)
 
     frozen = {tier: tuple(tiers.get(tier, ())) for tier in TIERS}
     return ProfileSkills(

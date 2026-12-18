@@ -28,7 +28,7 @@ def repo(tmp_path: Path) -> Path:
     _write(r, "config/companies.yml", "companies: []")
     _write(r, "config/companies.wide.yml", "companies: []")
     _write(r, "config/__pycache__/junk.pyc", "cache")
-    _write(r, "data/master_profile.md", "profile")
+    _write(r, "data/profile/profile.md", "profile")
     _write(r, "data/calibration/ratings.csv", "job,rating")
     _write(r, "data/merge_proposals.applied-20260922T205312Z.json", "{}")
     _write(r, "data/market_df.json", "rebuildable")
@@ -48,7 +48,7 @@ def test_copies_the_listed_files_and_nothing_else(repo: Path, tmp_path: Path):
         "docs/project-plan/README.md",
         "config/companies.yml",
         "config/companies.wide.yml",
-        "data/master_profile.md",
+        "data/profile/profile.md",
         "data/calibration/ratings.csv",
         "data/merge_proposals.applied-20260922T205312Z.json",
         bp.MANIFEST,
@@ -68,11 +68,11 @@ def test_manifest_hashes_match_and_verify_passes(repo: Path, tmp_path: Path):
 def test_verify_catches_changed_missing_and_extra_files(repo: Path, tmp_path: Path):
     out = bp.backup(repo, tmp_path / "bk", DAY)
     (out / "CLAUDE.md").write_text("tampered", encoding="utf-8")
-    (out / "data/master_profile.md").unlink()
+    (out / "data/profile/profile.md").unlink()
     _write(out, "stray.txt")
     assert sorted(bp.verify(out)) == [
         "changed: CLAUDE.md",
-        "missing: data/master_profile.md",
+        "missing: data/profile/profile.md",
         "not in manifest: stray.txt",
     ]
     assert bp.main(["--verify", str(out)]) == 1
@@ -81,16 +81,16 @@ def test_verify_catches_changed_missing_and_extra_files(repo: Path, tmp_path: Pa
 def test_same_day_rerun_replaces_only_that_day(repo: Path, tmp_path: Path):
     bk = tmp_path / "bk"
     yesterday = bp.backup(repo, bk, DAY - dt.timedelta(days=1))
-    _write(repo, "data/master_profile.md", "profile v2")
+    _write(repo, "data/profile/profile.md", "profile v2")
     first = bp.backup(repo, bk, DAY)
     (repo / "data/calibration/ratings.csv").unlink()  # backed up by the first run, gone from the repo since
-    _write(repo, "data/master_profile.md", "profile v3")
+    _write(repo, "data/profile/profile.md", "profile v3")
     second = bp.backup(repo, bk, DAY)
 
     assert second == first
-    assert (second / "data/master_profile.md").read_text(encoding="utf-8") == "profile v3"
+    assert (second / "data/profile/profile.md").read_text(encoding="utf-8") == "profile v3"
     assert not (second / "data/calibration/ratings.csv").exists()  # the first run's own files do not survive
-    assert (yesterday / "data/master_profile.md").read_text(encoding="utf-8") == "profile"
+    assert (yesterday / "data/profile/profile.md").read_text(encoding="utf-8") == "profile"
     assert sorted(p.name for p in bk.iterdir()) == ["hiredra-backup-2026-10-16", "hiredra-backup-2026-10-17"]
 
 
@@ -187,7 +187,7 @@ def test_missing_items_are_skipped_not_fatal(tmp_path: Path, capsys):
     empty.mkdir()
     out = bp.backup(empty, tmp_path / "bk", DAY)
     assert _copied(out) == {bp.MANIFEST}
-    assert "skipped (not present yet): data/master_profile.md" in capsys.readouterr().out
+    assert "skipped (not present yet): data/profile" in capsys.readouterr().out
 
 
 def test_main_needs_the_env_key(monkeypatch, tmp_path: Path):

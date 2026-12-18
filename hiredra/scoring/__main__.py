@@ -164,7 +164,7 @@ def _cmd_status(conn, args, graph_cfg, weights) -> int:
     _log(f"current: score_version {weights.score_version} | embed_tag {graph_cfg.embed_tag}")
     try:
         profile = parse_skills(args.profile)
-        _log(f"profile: Last updated {profile.last_updated or '(missing!)'} | file sha256 {profile.file_hash[:16]}")
+        _log(f"profile: updated {profile.last_updated or '(missing!)'} | file sha256 {profile.file_hash[:16]}")
         for w in profile.warnings:
             _log(f"  warning: {w}")
         skills_hash = profile.skills_hash

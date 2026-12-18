@@ -1268,7 +1268,7 @@ def merge_skill(conn: Conn, dup: str, canonical: str) -> None:
     Which node survives is the caller's decision (this is mechanism, not policy).
 
     A ``mine`` node is never absorbed (``ValueError``): the owner's capability is
-    edited in the master profile, not silently folded away. ``job_skills`` still
+    edited in the profile, not silently folded away. ``job_skills`` still
     stores whatever spelling extraction wrote; ``resolve_alias`` maps it back.
     """
     if dup == canonical:
@@ -1389,7 +1389,7 @@ def apply_profile_overlay(
     new_nodes: Mapping[str, str],
     aliases: Iterable[tuple[str, str]],
 ) -> None:
-    """Rebuild the ``mine`` flags from the master profile, in ONE transaction (PF1).
+    """Rebuild the ``mine`` flags from the profile, in ONE transaction (PF1).
 
     Every node first loses ``mine``/``level`` (the graph is rebuilt from the profile file, the
     source-of-truth rule). Then each existing node in ``mine`` ({name: level}) gets them back,

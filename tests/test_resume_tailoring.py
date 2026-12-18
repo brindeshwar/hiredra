@@ -17,7 +17,7 @@ from hiredra.resume.library import read_library
 from hiredra.resume.llm import Caller
 from hiredra.resume.settings import ResumeConfig, SkillDisplay, load_resume_config, load_skill_display
 from hiredra.resume.skills import build_skills
-from hiredra.resume.source import load_candidate, read_profile
+from hiredra.resume.source import read_profile
 from hiredra.storage import add_alias, artifacts_for, connect, get_job, init_db, touch_skill_vocab
 
 PROFILE = Path(__file__).parent / "fixtures" / "profile_resume.md"
@@ -29,7 +29,7 @@ DISPLAY = SkillDisplay(
     fallback=(("Infra & Tools", ()),),
     hide=frozenset({"docker"}),
 )
-ACME = "Acme Labs (Acme Pvt Ltd) — Backend Intern, May–Aug 2025"
+ACME = "Acme Labs (Acme Pvt Ltd) — Backend Intern, May 2025 - Aug 2025"
 PIPELINE = "Pipeline — job matching system"
 
 
@@ -154,7 +154,7 @@ def test_the_gate_lets_a_letter_name_the_job_and_company():
 def test_tailoring_places_model_text_on_profile_facts():
     p = _profile()
     caller = FakeCaller(tailor=[_cv()])
-    t = tailor.tailor(JOB, p, load_candidate(p, "none.yml"), _gate(p), caller, DISPLAY, CFG)
+    t = tailor.tailor(JOB, p, p.candidate, _gate(p), caller, DISPLAY, CFG)
     assert t.claims["pass"] and t.flags == [] and caller.calls == 1
     acme = next(e for e in t.payload.experience if e.company.startswith("Acme"))
     assert (acme.role, acme.dates, acme.about) == (
@@ -172,7 +172,7 @@ def test_a_failing_answer_is_retried_once_then_repaired_from_the_profile():
     p = _profile()
     bad = _cv(summary="A full-stack Kubernetes expert with 99 years.", acme=["Ran Kubernetes for 35% savings"])
     caller = FakeCaller(tailor=[bad, bad])
-    t = tailor.tailor(JOB, p, load_candidate(p, "none.yml"), _gate(p), caller, DISPLAY, CFG)
+    t = tailor.tailor(JOB, p, p.candidate, _gate(p), caller, DISPLAY, CFG)
     assert caller.calls == 2 and "YOUR LAST ANSWER BROKE THESE RULES" in caller.prompts[1][1]
     assert t.flags == ["critic_unresolved"] and t.claims["pass"] and t.claims["fixed"]
     assert t.payload.summary == ""  # a failing summary is dropped, never printed
@@ -183,7 +183,7 @@ def test_a_failing_answer_is_retried_once_then_repaired_from_the_profile():
 def test_no_answer_twice_falls_back_to_the_profile():
     p = _profile()
     caller = FakeCaller(tailor=[None])
-    t = tailor.tailor(JOB, p, load_candidate(p, "none.yml"), _gate(p), caller, DISPLAY, CFG)
+    t = tailor.tailor(JOB, p, p.candidate, _gate(p), caller, DISPLAY, CFG)
     assert caller.calls == 2 and "model_gave_nothing" in t.flags
     assert t.payload.projects and t.payload.experience[0].bullets
 
@@ -203,7 +203,7 @@ def test_refs_are_matched_by_entry_name_and_the_schema_refuses_empty_answers():
 # ── the cover letter ──────────────────────────────────────────────────────────
 def test_the_cover_letter_is_checked_and_falls_back_to_plain_words():
     p = _profile()
-    cv = tailor.tailor(JOB, p, load_candidate(p, "none.yml"), _gate(p), FakeCaller(tailor=[_cv()]), DISPLAY, CFG)
+    cv = tailor.tailor(JOB, p, p.candidate, _gate(p), FakeCaller(tailor=[_cv()]), DISPLAY, CFG)
     good = cover.CoverOut.model_construct(paragraphs=["I am applying for the Backend Engineer role at Initech." * 2,
                                                       "At Acme I built a FastAPI service for search." * 2,
                                                       "Thank you for your time and consideration." * 2])  # fmt: skip
@@ -280,7 +280,7 @@ def test_a_packet_writes_its_files_records_artifacts_and_tailors_the_job(pg_url,
     letter = cover.CoverOut.model_construct(paragraphs=["I am applying for this role and would like to talk." * 2] * 3)
     caller = FakeCaller(cover=[letter])
     assert packet.select_jobs(conn, 5) == [job_id]
-    r = packet.build_packet(conn, job_id, profile=p, library=read_library(LIBRARY), candidate=load_candidate(p, "none.yml"),
+    r = packet.build_packet(conn, job_id, profile=p, library=read_library(LIBRARY),
                             gate=gate, caller=caller, display=DISPLAY, cfg=CFG, out_root=tmp_path / "packets")  # fmt: skip
     files = sorted(x.name for x in r.folder.iterdir())
     assert files == ["choice.json", "claims.json", "cover.docx", "cv.docx", "payload.json"] and "no_pdf" in r.flags
