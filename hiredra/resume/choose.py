@@ -9,13 +9,14 @@ already stored for the job (``score_features``): for each skill the job asks for
   the profile gives for the job's domain (``titles: agent_llm=AI Engineer; backend=Software Engineer``).
 * Projects and research: entries with ``order`` come first, in that order; then, one at a time, the project whose
   chosen lines add the most job skills the page does not already show, a ``tier: main`` project (the default)
-  ahead of a ``tier: side`` one whenever it adds any (the job entries and the projects chosen
+  ahead of a ``tier: side`` one whenever it adds any. A ``tier: always`` project is never missed, and of the main ones at
+  most one is (the owner's rule, #74) (the job entries and the projects chosen
   before it; each job skill counted once, so Python, on every entry, does not decide the order, and a project that
   retells a job is not picked for skills the job already shows); at most ``max_projects``. Inside one: the best
   scope line, then for each other slot the variant that adds the most job skills not yet shown; a slot with no
-  match is left out (#66). A ``pin: yes`` variant always wins its slot. A one-line project reads as filler: one
-  without ``order`` that would print fewer than ``MIN_PROJECT_LINES`` lines is not printed, and one with ``order``
-  (always printed) fills up to it with its first unmatched slots.
+  match is left out (#66). A ``pin: yes`` variant always wins its slot. A one-line project reads as filler: a side one
+  that would print fewer than ``MIN_PROJECT_LINES`` lines is not printed, and any other fills up to it (one with
+  ``order`` to ``TOP_PROJECT_LINES``) with its first unmatched slots.
 * Bold: at most two terms per line, the job's matched skills that the line names, in the job's words or the
   line's own (a line tagged ``vector-search`` bolds "vector search" for a job asking for vector databases); each
   skill is bold at most once on the page, and skills the page names less often go first, so Python, on nearly
@@ -40,6 +41,7 @@ from hiredra.resume.settings import SkillDisplay
 
 BOLD_PER_LINE = 2
 MIN_PROJECT_LINES = 2
+TOP_PROJECT_LINES = 3  # what a project with an ``order`` fills up to, page space allowing
 LINE_CHARS = 92  # characters of a skills row on one printed line: measured in the owner's layout, Arial 9.5 pt
 # A shared first word that does not make two skills the same ("AI Agents" does not cover "AI Safety").
 _GENERIC_FIRST = frozenset({"ai", "data", "machine", "deep", "model", "computer", "software", "web", "cloud", "system"})
@@ -95,12 +97,6 @@ def needs_from_features(features: dict, *, title: str = "", description: str = "
         if r.get("skill")
     )
     return JobNeeds(skills, str(features.get("domain_bucket") or ""), f"{title}\n{description or ''}")
-
-
-def core_needs(lib: Library) -> JobNeeds:
-    """For a résumé without a job: as if a job asked for exactly the owner's core skill groups."""
-    tokens = dict.fromkeys(t for _, group in lib.skill_groups for t in group)
-    return JobNeeds(tuple(JobSkill(t, t, 1.0, 1.0, True, "have") for t in tokens))
 
 
 @dataclass
@@ -414,26 +410,30 @@ def choose(
     index = {e.name: i for i, e in enumerate(entries)}
     ordered = sorted((e for e in entries if e.fields.get("order")), key=lambda e: int(e.fields["order"]))
     projects: list[ChosenEntry] = []
-    for e in ordered:
-        projects.append(choose_project(e, needs, display, shown, min_lines=MIN_PROJECT_LINES))
-        shown |= projects[-1].covered
+
+    def made(e: Entry) -> ChosenEntry:
+        least = TOP_PROJECT_LINES if e.fields.get("order") else 0 if e.tier == "side" else MIN_PROJECT_LINES
+        return choose_project(e, needs, display, shown, min_lines=least)
 
     def rank(c: ChosenEntry) -> tuple:
-        side = c.entry.fields.get("tier") == "side"
-        return c.score <= 0, side, -c.score, -c.raw, index[c.entry.name]  # main before side, if it adds anything
+        return c.score <= 0, c.entry.tier == "side", -c.score, -c.raw, index[c.entry.name]  # main first, if it adds
 
+    for e in ordered:
+        projects.append(made(e))
+        shown |= projects[-1].covered
     rest = [e for e in entries if not e.fields.get("order")]
-    while rest:
-        tried = sorted((choose_project(e, needs, display, shown) for e in rest), key=rank)
-        fit = [c for c in tried if len(c.lines) >= MIN_PROJECT_LINES]
-        if len(projects) >= max_projects or not fit:
-            left_out = [c.entry.name for c in tried]
+    while len(projects) < max_projects:
+        places = max_projects - len(projects)
+        always, main = [e for e in rest if e.always], [e for e in rest if e.tier != "side"]
+        # The last places are kept for the projects that may not be missed: every "always", and all main ones but one.
+        open_to = always if len(always) >= places else main if len(main) > places else rest
+        fit = [c for c in map(made, open_to) if len(c.lines) >= MIN_PROJECT_LINES]
+        if not fit:
             break
-        projects.append(fit[0])
-        shown |= fit[0].covered
-        rest.remove(fit[0].entry)
-    else:
-        left_out = []
+        projects.append(min(fit, key=rank))
+        shown |= projects[-1].covered
+        rest.remove(projects[-1].entry)
+    left_out = [c.entry.name for c in sorted(map(made, rest), key=rank)]
 
     _bold_page([*jobs, *projects], display)
     chosen = {(c.entry.name, x.point) for c in [*jobs, *projects] for x in c.lines}
@@ -444,3 +444,17 @@ def choose(
         skills=choose_skills(lib, needs, display, points, line_chars=line_chars),
         left_out=left_out,
     )
+
+
+def choose_general(lib: Library, display: SkillDisplay) -> Choice:
+    """The résumé for no particular job. Nothing is matched, so every project prints the first lines of its story in the
+    profile's own order; the bold terms are the owner's core skills."""
+    choice = choose(lib, JobNeeds(()), display)
+    core = dict.fromkeys(t for _, group in lib.skill_groups for t in group)
+    needs = JobNeeds(tuple(JobSkill(t, t, 1.0, 1.0, True, "have") for t in core))
+    for c in [*choice.jobs, *choice.projects]:
+        points = {p.id: p for p in c.entry.points}
+        for x in c.lines:
+            x.hits = line_score(points[x.point], needs)[1]
+    _bold_page([*choice.jobs, *choice.projects], display)
+    return choice

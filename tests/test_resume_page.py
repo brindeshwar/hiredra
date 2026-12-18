@@ -99,17 +99,21 @@ def test_trimming_cuts_a_repeated_skill_before_the_only_proof_of_one(tmp_path):
     assert trim_step(c) is None  # the scope line is never cut
 
 
-def test_a_project_adding_nothing_goes_before_any_line_is_cut(tmp_path):
+def test_a_project_goes_only_when_every_line_that_can_go_is_gone_and_never_an_always_one(tmp_path):
     lib = _lib(tmp_path)
     c = _choice(lib)
     pipeline = _project(lib, "Pipeline", [_line("p1", "scope", 1, ["python"]), _line("p2", "core", 1, ["x"]),
-                                          _line("p3", "proof", 1, ["y"]), _line("p4", "core", 1, ["z"])], 3, "1")  # fmt: skip
-    idle = ChosenEntry(lib.entries[0], "", [_line("i1", "scope", 0, []), _line("i2", "core", 0, [])], 0.0)
-    busy = ChosenEntry(lib.entries[1], "", [_line("b1", "scope", 1, ["q"]), _line("b2", "core", 1, ["r"])], 2.0)
-    c.projects = [pipeline, busy, idle]
-    c.skills = [("Backend", [SkillItem("docker", "Docker", "job-nice", (f"{idle.entry.name} / i2",))])]
-    assert trim_step(c) == idle.entry.name
+                                          _line("p3", "proof", 2, ["y"]), _line("p4", "core", 3, ["z"])], 3, "1")  # fmt: skip
+    two = lambda n: [_line(f"{n}1", "scope", 1, [n]), _line(f"{n}2", "core", 1, [f"{n}x"])]  # noqa: E731
+    paper = ChosenEntry(lib.entries[0], "", two("a"), 0.0)
+    paper.entry.fields["tier"] = "always"
+    weak, busy = ChosenEntry(lib.entries[1], "", two("w"), 0.5), ChosenEntry(lib.entries[2], "", two("b"), 2.0)
+    c.projects = [pipeline, weak, busy, paper]
+    c.skills = [("Backend", [SkillItem("docker", "Docker", "job-nice", (f"{weak.entry.name} / w2",))])]
+    assert [trim_step(c) for _ in range(3)] == ["Pipeline / p2", "Pipeline / p3", weak.entry.name]
     assert c.skills == []  # its evidence went with it
+    assert trim_step(c) == busy.entry.name and trim_step(c) is None
+    assert c.projects == [pipeline, paper]
 
 
 def test_fit_tries_ten_then_nine_and_a_half_then_trims(tmp_path):

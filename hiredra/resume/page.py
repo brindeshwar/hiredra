@@ -27,7 +27,15 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor, Twips
 from docx.styles.style import ParagraphStyle
 
-from hiredra.resume.choose import _BOLD, MIN_PROJECT_LINES, Choice, ChosenEntry, ChosenLine, choose, core_needs
+from hiredra.resume.choose import (
+    _BOLD,
+    MIN_PROJECT_LINES,
+    TOP_PROJECT_LINES,
+    Choice,
+    ChosenEntry,
+    ChosenLine,
+    choose_general,
+)
 from hiredra.resume.library import Entry, Library
 from hiredra.resume.pdf import PdfUnavailable, page_count, to_pdf
 from hiredra.resume.settings import SkillDisplay
@@ -252,16 +260,14 @@ def _prune_skills(choice: Choice) -> None:
 
 def trim_step(choice: Choice) -> str | None:
     """Take out the one piece that costs the job least; what went (``"Entry"`` or ``"Entry / point"``), or None
-    when nothing more can go. In this order:
-    1. a fourth project or more shrinks to two lines and then goes, from the bottom;
-    2. a project without an order that adds no job skill to the page goes, lowest first (two projects stay);
-    3. one line: from a project without an order that keeps two, or one with an order that keeps three; a line
-       whose job skills other lines also show before the only proof of a skill, then the lower score, then the
-       lower project;
-    4. the lowest project without an order goes (two projects stay);
-    5. a project with an order loses lines down to two."""
+    when nothing more can go. Lines go before projects (#74). In this order:
+    1. one line: from a project that keeps two, or one with an order that keeps three; a line whose job skills other
+       lines also show before the only proof of a skill, then the lower score, then the lower project;
+    2. a project with an order loses lines down to two;
+    3. the project with the lowest match goes (two projects stay).
+    A project every résumé prints (``Entry.always``) never goes."""
     projects = choice.projects
-    free = [c for c in reversed(projects) if not _ordered(c)]
+    free = sorted((c for c in reversed(projects) if not c.entry.always), key=lambda c: c.score)
 
     def cut(pool: list[tuple[int, ChosenEntry, int]]) -> str | None:
         lines = [((_unique(choice, x) > 0, x.score, rank), x, c)
@@ -278,17 +284,11 @@ def trim_step(choice: Choice) -> str | None:
         choice.left_out.insert(0, c.entry.name)
         return c.entry.name
 
-    if len(projects) > 3 and free:
-        gone = cut([(0, free[0], MIN_PROJECT_LINES)]) or drop(free[0])
-    elif (idle := [c for c in free if c.score <= 0]) and len(projects) > 2:
-        gone = drop(idle[0])
-    else:
-        bottom_up = list(enumerate(reversed(projects)))  # rank 0: the lowest project
-        gone = (
-            cut([(r, c, 3 if _ordered(c) else MIN_PROJECT_LINES) for r, c in bottom_up])
-            or (drop(free[0]) if free and len(projects) > 2 else None)
-            or cut([(r, c, MIN_PROJECT_LINES) for r, c in bottom_up if _ordered(c)])
-        )
+    bottom_up = list(enumerate(reversed(projects)))  # rank 0: the lowest project
+    gone = cut([(r, c, TOP_PROJECT_LINES if _ordered(c) else MIN_PROJECT_LINES) for r, c in bottom_up])
+    gone = gone or cut([(r, c, MIN_PROJECT_LINES) for r, c in bottom_up if _ordered(c)])
+    if not gone and len(projects) > 2 and free:
+        gone = drop(free[0])
     if gone:
         _prune_skills(choice)
     return gone
@@ -345,10 +345,6 @@ def fit_choice(
 
 
 def write_general(lib: Library, display: SkillDisplay, out_dir: Path | str, *, name: str = "resume") -> PageFit:
-    """The résumé for no particular job: made and fitted to one page as for a job that asks for the owner's core skills."""
-    choice = choose(lib, core_needs(lib), display)
-    for _, items in choice.skills:
-        for item in items:
-            item.source = "core"  # every one was "asked for": bold would say nothing
+    """The résumé for no particular job (``choose_general``), fitted to one page."""
     (Path(out_dir) / f"{name}.pdf").unlink(missing_ok=True)  # an older one must not stay if no new PDF can be made
-    return fit_choice(choice, lib, out_dir, name=name)
+    return fit_choice(choose_general(lib, display), lib, out_dir, name=name)

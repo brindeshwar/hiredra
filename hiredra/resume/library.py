@@ -21,7 +21,7 @@ from pathlib import Path
 from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, ProfileSkills, skills_from
 
 SLOTS = ("scope", "core", "proof", "engineering")  # in story order
-TIERS = ("main", "side")  # a project's weight on a résumé; no tier = main
+TIERS = ("always", "main", "side")  # a project's weight on a résumé; no tier = main
 STATUSES = ("done", "in progress", "planned")
 JOB_LINES, PROJECT_LINES = 4, 5  # an entry's limit of printed lines when it has no ``max-lines``
 
@@ -97,6 +97,15 @@ class Entry:
     def lines(self) -> list[Point]:
         """The points a résumé may print."""
         return [p for p in self.points if p.line]
+
+    @property
+    def tier(self) -> str:
+        return self.fields.get("tier", "main")
+
+    @property
+    def always(self) -> bool:
+        """A project every résumé prints: at the top (``order``) or where its match puts it (``tier: always``)."""
+        return bool(self.fields.get("order")) or self.tier == "always"
 
     @property
     def max_lines(self) -> int:

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from hiredra.profile import ProfileError
-from hiredra.resume.choose import _same, _title, choose, choose_project, embolden, needs_from_features
+from hiredra.resume.choose import _same, _title, choose, choose_general, choose_project, embolden, needs_from_features
 from hiredra.resume.library import read_library
 from hiredra.resume.settings import SkillDisplay
 
@@ -231,7 +231,7 @@ def test_a_main_project_is_picked_before_a_side_one_when_it_adds_any_job_skill(t
     assert [p.entry.name for p in choose(lib, retell_free, DISPLAY).projects] == ["Pipeline", "Search Tool"]
     bad = tmp_path / "bad.md"
     bad.write_text(text.replace("- tagline: Example search tool\n", "- tagline: Example search tool\n- tier: big\n"))
-    with pytest.raises(ProfileError, match="tier 'big' must be one of main, side"):
+    with pytest.raises(ProfileError, match="tier 'big' must be one of always, main, side"):
         read_library(bad)
 
 
@@ -269,11 +269,12 @@ def test_a_project_ranks_by_the_job_skills_it_adds_to_the_page(tmp_path):
     assert c.left_out[0] == "Retell"
 
 
-def test_a_project_that_would_print_one_line_is_left_out(tmp_path):
+def test_a_side_project_that_would_print_one_line_is_left_out(tmp_path):
     lib = read_library(_profile(tmp_path))
     c = choose(lib, _needs(_skill("python")), DISPLAY)
-    assert [p.entry.name for p in c.projects] == ["Pipeline"]  # one line, but it has an order: always printed
-    assert set(c.left_out) == {"Search Tool", "Side Thing"}
+    # Pipeline has an order and Search Tool is a main project: both fill up to two lines; a side project does not
+    assert [p.entry.name for p in c.projects] == ["Pipeline", "Search Tool"]
+    assert len(c.projects[1].lines) == 2 and c.left_out == ["Side Thing"]
 
 
 def test_a_later_slot_prefers_the_variant_that_adds_a_skill_not_yet_shown(tmp_path):
@@ -290,7 +291,7 @@ def test_a_later_slot_prefers_the_variant_that_adds_a_skill_not_yet_shown(tmp_pa
     assert [x.point for x in search.lines] == ["search-scope", "search-vectors"]  # 0.6 new beats 1.0 repeated
 
 
-def test_a_project_with_an_order_fills_up_to_two_lines_from_its_unmatched_slots(tmp_path):
+def test_a_project_with_an_order_fills_up_to_three_lines_from_its_unmatched_slots(tmp_path):
     extra = """#### pipe-alerts
 - what: Added alerts
 - how: Docker
@@ -314,7 +315,7 @@ def test_a_project_with_an_order_fills_up_to_two_lines_from_its_unmatched_slots(
     path.write_text(_profile(tmp_path).read_text(encoding="utf-8").replace("#### next-step", extra, 1))
     lib = read_library(path)
     pipeline = choose(lib, _needs(_skill("python")), DISPLAY).projects[0]
-    assert [x.point for x in pipeline.lines] == ["scope-line", "pipe-alerts"]  # first unmatched slot fills
+    assert [x.point for x in pipeline.lines] == ["scope-line", "pipe-alerts", "pipe-tests"]  # in slot order
     pipeline = choose(lib, _needs(_skill("python"), _skill("docker")), DISPLAY).projects[0]
     assert [x.point for x in pipeline.lines] == ["scope-line", "pipe-alerts", "pipe-tests"]  # both match
 
@@ -324,3 +325,42 @@ def test_an_added_name_of_several_words_is_title_case_like_the_core_rows():
     assert _title("vector search") == "Vector Search"
     assert _title("pytest") == "pytest"  # one word: as written
     assert _title("Hugging Face Transformers") == "Hugging Face Transformers"
+
+
+def _main_projects(tmp_path, tiers: dict[str, str]):
+    """Pipeline (order 1) and one project per name, each with a scope and a core line on its own skill."""
+    text = _profile(tmp_path).read_text(encoding="utf-8")
+    head, _, tail = text.partition("## Projects\n")
+    pipeline = tail[tail.index("### Pipeline") :]
+    pipeline = pipeline[: next(i for i in (pipeline.find("\n### ", 5), pipeline.find("\n## ")) if i > 0)]
+    point = "#### {n}-{slot}\n- what: Built it\n- how: Docker\n- skills: {skill}\n- status: done\n- slot: {slot}\n- angle: x\n- line: Built {n} as its {slot} part.\n"
+    made = "\n".join(
+        f"### {name}\n- type: project\n- tagline: {name} tool\n- tier: {tier}\n\n"
+        + "\n".join(point.format(n=name.lower(), slot=slot, skill=skill) for slot in ("scope", "core"))
+        for (name, tier), skill in zip(
+            tiers.items(), ("docker", "embeddings", "fastapi", "docker", "fastapi"), strict=False
+        )
+    )
+    rest = tail[tail.index("\n## ") :]
+    path = tmp_path / "main.md"
+    path.write_text(f"{head}## Projects\n\n{pipeline}\n\n{made}{rest}", encoding="utf-8")
+    return read_library(path)
+
+
+def test_an_always_project_is_never_missed_and_at_most_one_main_one_is(tmp_path):
+    lib = _main_projects(tmp_path, {"Aa": "main", "Bb": "main", "Cc": "side", "Paper": "always", "Dd": "side"})
+    for skills in (["fastapi"], ["docker"], ["embeddings"], ["fastapi", "docker", "embeddings"], []):
+        names = {p.entry.name for p in choose(lib, _needs(*map(_skill, skills)), DISPLAY).projects}
+        assert len(names) == 4 and {"Pipeline", "Paper"} <= names and len(names & {"Aa", "Bb"}) >= 1, skills
+    everywhere = choose(lib, _needs(), DISPLAY)
+    assert [p.entry.name for p in everywhere.projects] == ["Pipeline", "Aa", "Bb", "Paper"]  # no match: the main ones
+
+
+def test_the_resume_for_no_job_prints_each_story_from_its_start_with_the_core_skills_in_bold(tmp_path):
+    lib = _main_projects(tmp_path, {"Aa": "main", "Paper": "always"})
+    lib.guidance["skill-group-1"] = "Tools: docker"
+    c = choose_general(lib, DISPLAY)
+    assert [[x.slot for x in p.lines] for p in c.projects[1:]] == [["scope", "core"], ["scope", "core"]]
+    assert "**" not in "".join(i.text for _, items in c.skills for i in items)
+    assert all(i.source == "core" for _, items in c.skills for i in items)
+    assert any("**" in x.text for p in [*c.jobs, *c.projects] for x in p.lines)
