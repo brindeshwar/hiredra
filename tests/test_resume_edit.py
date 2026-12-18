@@ -160,6 +160,29 @@ def test_sections_without_entries_removal_and_where_a_new_entry_goes(profile):
     assert check(original, Edit("Projects", "")).problems and check(original, Edit("Skills", "")).problems
 
 
+def test_the_changes_are_told_in_plain_words(profile):
+    def told(section, text, name=None, **kw):
+        checked = check(profile.read_bytes(), Edit(section, text, name, **kw))
+        return [(c["where"], c["before"], c["after"]) for c in checked.changes]
+
+    yes = frozenset({"nightly"})
+    assert told("Projects", NEW, approve=yes) == [("Exporter", "", "1 point, 1 approved line")]
+    _save(profile, Edit("Projects", NEW))
+    held = _text(profile, "Projects", "Exporter")
+    assert told("Projects", held, "Exporter") == []
+    assert told("Projects", held, "Exporter", approve=yes) == [("nightly, printed on résumés", "no", "yes")]
+    text = held.replace("### Exporter", "### Loader").replace("python, postgresql", "python, airflow")
+    assert told("Projects", text, "Exporter", skills={"airflow": "working"}) == [
+        ("name", "Exporter", "Loader"),
+        ("nightly, skills", "python, postgresql", "python, airflow"),
+        ("skill airflow", "", "working"),
+    ]
+    assert told("Projects", "", "Exporter") == [("Exporter", "1 point, 0 approved lines", "")]
+    assert told("Never claim", "- Production users\n- Sole author") == [("", "", "- Sole author")]
+    skills = next(s["text"] for s in edit.view(profile)["sections"] if s["section"] == "Skills")
+    assert told("Skills", skills.replace("docker, ", "")) == [("skill docker", "working", "")]
+
+
 def test_a_note_says_when_a_resume_would_leave_the_entry_off(profile):
     raw, both = (
         profile.read_bytes(),

@@ -2,12 +2,13 @@
 // answer, read what would change, approve each new line, save. The Python side checks everything and keeps the old
 // file; this screen only shows its answer.
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Api, ProfileCheck, ProfileEdit, ProfileProblem, ProfileSection, PromptKind } from '../api'
 import { Busy, ErrorLine, fmtWhen, useLoad } from '../ui'
 import type { ScreenProps } from './index'
 
-type Open = { section: string; name?: string; text: string; remove?: boolean }
+type Open = { section: string; name?: string; text: string }
+type Done = (message: string, skillsChanged: boolean, undo?: string | null) => void
 
 /** The sections a new entry can be added to, with the prompt that asks a chat for one. */
 const ADD: Record<string, { label: string; kind?: PromptKind }> = {
@@ -25,22 +26,18 @@ export function problemReport(text: string, problems: ProfileProblem[]): string 
   return `The program that reads your answer found these problems:\n${listed.join('\n')}\nFix only these and send the whole entry again in one code block.`
 }
 
-export function diffKind(line: string): 'added' | 'removed' | 'place' | 'same' {
-  if (line.startsWith('@@')) return 'place'
-  return line.startsWith('+') ? 'added' : line.startsWith('-') ? 'removed' : 'same'
-}
-
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export function ProfileScreen({ api }: ScreenProps) {
   const profile = useLoad(() => api.profile(), [])
   const [open, setOpen] = useState<Open | null>(null)
   const [showHistory, setShowHistory] = useState(false)
-  const [said, setSaid] = useState<string | null>(null)
+  const [said, setSaid] = useState<{ text: string; undo?: string | null } | null>(null)
   const p = profile.data
 
-  const done = (message: string, skillsChanged: boolean) => {
-    setSaid(skillsChanged ? `${message} Your skills changed: job scores still use the old ones until the next scoring run.` : message)
+  const done: Done = (message, skillsChanged, undo) => {
+    const more = ' Your skills changed: job scores still use the old ones until the next scoring run.'
+    setSaid({ text: skillsChanged ? message + more : message, undo })
     setOpen(null)
     setShowHistory(false)
     profile.reload()
@@ -61,15 +58,42 @@ export function ProfileScreen({ api }: ScreenProps) {
           <button onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Close history' : 'History'}</button>
         </div>
       </header>
-      {said && <p className="note">{said}</p>}
+      {said && (
+        <div className="note said profile-row">
+          <span>{said.text}</span>
+          {said.undo && p && (
+            <Busy
+              disabled={profile.loading} // until then the screen still holds the file from before the save
+              onClick={async () => {
+                const r = await api.restoreProfile(said.undo!, p.hash)
+                done('Undone. The profile is as it was before.', r.skills_changed)
+              }}
+            >
+              Undo
+            </Busy>
+          )}
+        </div>
+      )}
       <ErrorLine error={profile.error} />
       {showHistory && p && <History api={api} base={p.hash} onRestored={done} />}
-      {p?.sections.map((s) => <Section key={s.section} section={s} show={show} />)}
+      {p?.sections.map((s) => <Section key={s.section} api={api} base={p.hash} section={s} show={show} onRemoved={done} />)}
     </section>
   )
 }
 
-function Section({ section: s, show }: { section: ProfileSection; show: (o: Open) => void }) {
+function Section({ api, base, section: s, show, onRemoved }: {
+  api: Api
+  base: string
+  section: ProfileSection
+  show: (o: Open) => void
+  onRemoved: Done
+}) {
+  const [asking, setAsking] = useState<string | null>(null)
+  const remove = async (name: string) => {
+    const r = await api.saveProfile({ section: s.section, name, text: '', skills: {}, approve: [], base })
+    if (!r.ok) throw new Error(r.problems.map((x) => x.why).join('; '))
+    onRemoved(`Removed ${name}.`, r.skills_changed, r.version)
+  }
   const add = ADD[s.section]
   const title = s.section || 'Name and contact'
   return (
@@ -90,19 +114,25 @@ function Section({ section: s, show }: { section: ProfileSection; show: (o: Open
               </span>
             )}
           </div>
-          <div className="buttons">
-            <button aria-label={`Edit ${e.name}`} onClick={() => show({ section: s.section, name: e.name, text: e.text })}>Edit</button>
-            <button aria-label={`Remove ${e.name}`} className="danger" onClick={() => show({ section: s.section, name: e.name, text: '', remove: true })}>
-              Remove
-            </button>
-          </div>
+          {asking === e.name ? (
+            <div className="buttons">
+              <span>Remove it? You can undo this.</span>
+              <Busy kind="danger" onClick={() => remove(e.name)}>Yes, remove</Busy>
+              <button onClick={() => setAsking(null)}>Keep</button>
+            </div>
+          ) : (
+            <div className="buttons">
+              <button aria-label={`Edit ${e.name}`} onClick={() => show({ section: s.section, name: e.name, text: e.text })}>Edit</button>
+              <button aria-label={`Remove ${e.name}`} className="danger" onClick={() => setAsking(e.name)}>Remove</button>
+            </div>
+          )}
         </div>
       ))}
     </div>
   )
 }
 
-function History({ api, base, onRestored }: { api: Api; base: string; onRestored: (m: string, skills: boolean) => void }) {
+function History({ api, base, onRestored }: { api: Api; base: string; onRestored: Done }) {
   const versions = useLoad(() => api.profileHistory(), [])
   return (
     <div className="batch">
@@ -132,7 +162,7 @@ function Editor({ api, base, open, onBack, onSaved }: {
   base: string
   open: Open
   onBack: () => void
-  onSaved: (message: string, skillsChanged: boolean) => void
+  onSaved: Done
 }) {
   const [text, setText] = useState(open.text)
   const [levels, setLevels] = useState<Record<string, string>>({})
@@ -143,10 +173,15 @@ function Editor({ api, base, open, onBack, onSaved }: {
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState('')
   const latest = useRef(0)
+  const results = useRef<HTMLDivElement>(null)
+  const first = checked !== null
+  useEffect(() => {
+    if (first) results.current?.scrollIntoView({ block: 'start' }) // the answer is below a tall box: go to it
+  }, [first])
 
   const adding = open.name === undefined && open.section in ADD
   const kind = adding ? ADD[open.section].kind : undefined
-  const title = adding ? ADD[open.section].label : `${open.remove ? 'Remove' : 'Edit'} ${open.name ?? (open.section || 'name and contact')}`
+  const title = adding ? ADD[open.section].label : `Edit ${open.name ?? (open.section || 'name and contact')}`
   const edit = (skills: Record<string, string>, approved: string[]): ProfileEdit => ({
     section: open.section, name: open.name ?? null, text, skills, approve: approved, base
   })
@@ -184,7 +219,7 @@ function Editor({ api, base, open, onBack, onSaved }: {
     const r = await api.saveProfile(edit(levels, approve))
     if (!r.ok) return setChecked(r)
     const what = open.name ?? (open.section || 'Name and contact')
-    onSaved(r.saved ? `Saved. The version before this change is in History.` : `Nothing to save: ${what} is unchanged.`, r.skills_changed)
+    onSaved(r.saved ? `Saved ${what}.` : `Nothing to save: ${what} is unchanged.`, r.skills_changed, r.version)
   }
   const back = () => {
     if (text === open.text || window.confirm('Leave without saving? Your text here will be lost.')) onBack()
@@ -205,26 +240,24 @@ function Editor({ api, base, open, onBack, onSaved }: {
           {copied === 'prompt' && <span className="muted small"> Copied.</span>}
         </div>
       )}
-      {!open.remove && (
-        <textarea
-          className="mono profile-text"
-          aria-label="Profile text"
-          placeholder={adding ? "Paste the chat's answer here" : undefined}
-          spellCheck={false}
-          value={text}
-          onChange={(e) => change(e.target.value)}
-        />
-      )}
+      <textarea
+        className="mono profile-text"
+        aria-label="Profile text"
+        placeholder={adding ? "Paste the chat's answer here" : undefined}
+        spellCheck={false}
+        value={text}
+        onChange={(e) => change(e.target.value)}
+      />
       <div className="actions">
         {!checked && (
-          <button className="primary" disabled={waiting || (!open.remove && !text.trim())} onClick={() => void check()}>
-            {waiting ? 'Checking…' : open.remove ? 'Show what will be removed' : 'Check'}
+          <button className="primary" disabled={waiting || !text.trim()} onClick={() => void check()}>
+            {waiting ? 'Checking…' : 'Check'}
           </button>
         )}
       </div>
       <ErrorLine error={error} />
       {checked && (
-        <>
+        <div ref={results}>
           {checked.problems.length > 0 && (
             <div className="batch">
               <h2>{count(checked.problems.length, 'problem')} to fix. Nothing is saved.</h2>
@@ -299,26 +332,22 @@ function Editor({ api, base, open, onBack, onSaved }: {
           {checked.ok && (
             <div className="batch">
               <h2>What changes</h2>
-              {checked.diff.length === 0 ? (
-                <p className="muted">Nothing.</p>
-              ) : (
-                <div className="diff mono">
-                  {checked.diff.map((d, i) => {
-                    const how = diffKind(d)
-                    return <div key={i} className={how}>{how === 'place' ? '⋯' : d || ' '}</div>
-                  })}
+              {checked.changes.length === 0 && <p className="muted">Nothing.</p>}
+              {checked.changes.map((c, i) => (
+                <div key={i} className="change">
+                  {c.where && <strong>{c.where}</strong>}
+                  {c.before && <div><span className="muted">Before</span> <span>{c.before}</span></div>}
+                  <div><span className="muted">{c.before ? 'After' : 'New'}</span> <span>{c.after || 'Removed'}</span></div>
                 </div>
-              )}
+              ))}
             </div>
           )}
-          {checked.ok && checked.diff.length > 0 && (
+          {checked.ok && checked.changes.length > 0 && (
             <div className="actions">
-              <Busy kind={open.remove ? 'danger' : 'primary'} disabled={waiting} onClick={save}>
-                {open.remove ? `Remove ${open.name}` : 'Save'}
-              </Busy>
+              <Busy kind="primary" disabled={waiting} onClick={save}>Save</Busy>
             </div>
           )}
-        </>
+        </div>
       )}
     </section>
   )

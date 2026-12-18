@@ -25,7 +25,7 @@ from pathlib import Path
 
 from hiredra.profile import DEFAULT_PROFILE_PATH, TIERS, ProfileError, skills_from
 from hiredra.resume.choose import MIN_PROJECT_LINES
-from hiredra.resume.library import Entry, Point, library_from
+from hiredra.resume.library import Entry, Library, Point, library_from
 from hiredra.resume.line_rules import check_line, facts
 
 FLAT = ("", "Guidance", "Never claim", "Skills")  # sections without entries; "" is the header
@@ -66,6 +66,7 @@ class Checked:
     new_lines: list[NewLine] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # what the owner should know; never blocks saving
     diff: list[str] = field(default_factory=list)
+    changes: list[dict] = field(default_factory=list)  # the same in plain words: {"where", "before", "after"}
     skills_changed: bool = False
     result: bytes | None = None  # the whole new file; None while there is a problem
 
@@ -154,6 +155,48 @@ def _add_skills(lines: list[str], skills: dict[str, str]) -> None:
         if tokens and label is not None:
             at = next(i for i in range(label + 1, end) if lines[i].strip())
             lines[at] = ", ".join([lines[at].rstrip(), *tokens])
+
+
+def _size(entry: Entry) -> str:
+    counts = ((len(entry.points), "point"), (len(entry.lines), "approved line"))
+    return ", ".join(f"{n} {word}{'' if n == 1 else 's'}" for n, word in counts)
+
+
+def _facts_of(entry: Entry) -> dict[str, str]:
+    """Every field of the entry under a name the owner can read; ``print`` becomes whether the line is printed."""
+    out = {"name": entry.name} | entry.fields
+    for p in entry.points:
+        out |= {f"{p.id}, {k}": v for k, v in p.fields.items() if k != "print"}
+        if p.fields.get("line"):
+            out[f"{p.id}, printed on résumés"] = "yes" if p.line else "no"
+    return out
+
+
+def _differences(before: dict[str, str], after: dict[str, str]) -> list[dict]:
+    return [
+        {"where": k, "before": before.get(k, ""), "after": after.get(k, "")}
+        for k in {**after, **before}
+        if before.get(k) != after.get(k)
+    ]
+
+
+def _changes(raw: bytes, new: bytes, before: Library, after: Library, edit: Edit) -> list[dict]:
+    if edit.section in FLAT and edit.section != "Skills":
+        a, b = ([*filter(None, _lines(x)[slice(*_section(_lines(x), edit.section))])] for x in (raw, new))
+        ops = difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes()
+        return [{"where": "", "before": "\n".join(a[i:j]), "after": "\n".join(b[k:m])}
+                for op, i, j, k, m in ops if op != "equal"]  # fmt: skip
+    out = []
+    if edit.section not in FLAT:
+        old, now = ({e.name: e for e in lib.entries if e.section == edit.section} for lib in (before, after))
+        name = next(iter(now.keys() - old.keys()), edit.name) or ""
+        was, is_ = old.get(edit.name or ""), now.get(name)
+        if was and is_:
+            out = _differences(_facts_of(was), _facts_of(is_))
+        else:
+            out = [{"where": name, "before": _size(was) if was else "", "after": _size(is_) if is_ else ""}]
+    skills = _differences(dict(before.skills.tokens()), dict(after.skills.tokens()))
+    return out + [s | {"where": f"skill {s['where']}"} for s in skills]
 
 
 def _notes(entry: Entry) -> list[str]:
@@ -284,6 +327,7 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
         name = new[0][4:].strip()
         out.notes = _notes(next(e for e in final.entries if e.section == edit.section and e.name == name))
     out.skills_changed = final.skills.skills_hash != before.skills.skills_hash
+    out.changes = _changes(raw, out.result, before, final, edit)
     out.diff = list(difflib.unified_diff(_lines(raw), _lines(out.result), lineterm="", n=1))[2:]
     return out
 

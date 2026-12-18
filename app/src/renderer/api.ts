@@ -65,7 +65,7 @@ export type ProfileCheck = {
   new_skills: string[]
   new_lines: { point: string; line: string; approved: boolean; problems: string[]; warnings: string[] }[]
   notes: string[]
-  diff: string[]
+  changes: { where: string; before: string; after: string }[]
   skills_changed: boolean
 }
 export type PromptKind = 'project' | 'job' | 'certification'
@@ -105,7 +105,7 @@ export function makeApi(bridge: Bridge) {
     profile: () => get<Profile>('/profile'),
     profilePrompt: (kind: PromptKind) => get<{ text: string }>(`/profile/prompt/${kind}`),
     checkProfile: (edit: ProfileEdit) => post<ProfileCheck>('/profile/check', edit),
-    saveProfile: (edit: ProfileEdit) => post<ProfileCheck & { saved: boolean }>('/profile/save', edit),
+    saveProfile: (edit: ProfileEdit) => post<ProfileCheck & { saved: boolean; version: string | null }>('/profile/save', edit),
     profileHistory: () => get<{ version: string; replaced_at: string }[]>('/profile/history'),
     restoreProfile: (version: string, base: string) =>
       post<{ ok: boolean; skills_changed: boolean }>('/profile/restore', { version, base }),
