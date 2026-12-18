@@ -130,7 +130,7 @@ and comparing every table's row count. It keeps the newest 8 dated folders.
 
 | When | Command |
 |---|---|
-| The owner changed the profile (`data/profile/profile.md`) | `python -m hiredra.graph overlay`: proposes links for skill names it can't place. After the owner approves them, run `python -m hiredra.graph overlay --apply`, then `python -m hiredra.scoring run` (it re-scores on its own) |
+| The owner changed the profile (`data/profile/profile.md`) | **Re-score now** on the app's Profile screen, or `python -m hiredra.rescore`: matches the skills, puts them in the graph, embeds new ones and re-scores. It stops and asks when a skill may be one the graph already knows; in the app, answer and it goes on. Without the app: `python -m hiredra.graph overlay`, approve the links, `overlay --apply`, `python -m hiredra.graph sync`, `python -m hiredra.scoring run` |
 | New merges to review | `python -m hiredra.graph merges` (a dry run that writes the plan), then the owner reviews it, then `python -m hiredra.graph merges --apply`, then `python -m hiredra.scoring run --force` |
 | Board list changes | `python -m hiredra.sourcing boards ...` (see `--help`) |
 | Re-calibrating weights | `python -m hiredra.scoring calibrate`: deliberate, dry run first; never part of a routine run |

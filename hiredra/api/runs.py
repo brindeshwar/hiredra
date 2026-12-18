@@ -26,6 +26,7 @@ STAGES: dict[str, list[str]] = {
     "sync": ["-m", "hiredra.graph", "sync"],
     "describe": ["-m", "hiredra.graph.describe"],
     "scoring": ["-m", "hiredra.scoring", "run"],
+    "rescore": ["-m", "hiredra.rescore"],
     "audit": ["-m", "hiredra.graph", "audit"],
     "packets": ["-m", "hiredra.resume", "packets", "--top", "{top}"],
     "forms": ["-m", "hiredra.autofill", "scan", "--tailored"],

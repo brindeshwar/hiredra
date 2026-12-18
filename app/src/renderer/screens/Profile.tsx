@@ -6,9 +6,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Api, ProfileCheck, ProfileEdit, ProfileLine, ProfileProblem, ProfileSection, PromptKind } from '../api'
 import { Busy, ErrorLine, fmtWhen, useLoad } from '../ui'
 import type { ScreenProps } from './index'
+import { Rescore } from './Rescore'
 
 type Open = { section: string; name?: string; text: string }
-type Done = (message: string, skillsChanged: boolean, undo?: string | null) => void
+type Done = (message: string, undo?: string | null) => void
 
 /** The sections a new entry can be added to, with the prompt that asks a chat for one. */
 const ADD: Record<string, { label: string; kind?: PromptKind }> = {
@@ -52,7 +53,9 @@ export function changeRequest(checked: ProfileCheck, notes: Record<string, strin
 }
 
 /** What a save did, for the owner who has just pressed the button. */
-export function savedMessage(what: string, r: ProfileCheck): string {
+export function savedMessage(section: string, r: ProfileCheck & { saved: boolean }): string {
+  const what = /^### (.+)/.exec(r.text)?.[1].trim() ?? (section || 'Name and contact') // an entry is called by its own name
+  if (!r.saved) return `Nothing to save: ${what} is unchanged.`
   const n = r.lines.filter((l) => l.printed).length
   return r.lines.length === 0 ? `Saved ${what}.` : `Saved ${what}. ${count(n, 'line')} can now be printed on your résumés.`
 }
@@ -64,15 +67,16 @@ export function ProfileScreen({ api }: ScreenProps) {
   const [open, setOpen] = useState<Open | null>(null)
   const [showHistory, setShowHistory] = useState(false)
   const [said, setSaid] = useState<{ text: string; undo?: string | null } | null>(null)
+  const [exported, setExported] = useState<{ files: string[]; pages: number | null } | null>(null)
   const p = profile.data
   const top = useRef<HTMLElement>(null)
   useEffect(() => {
     if (said) top.current?.scrollIntoView({ block: 'start' }) // the button just pressed was far down another page
   }, [said])
 
-  const done: Done = (message, skillsChanged, undo) => {
-    const more = ' Your skills changed: job scores still use the old ones until the next scoring run.'
-    setSaid({ text: skillsChanged ? message + more : message, undo })
+  const done: Done = (message, undo) => {
+    setSaid({ text: message, undo })
+    setExported(null) // the files are of the profile before this change
     setOpen(null)
     setShowHistory(false)
     profile.reload()
@@ -90,6 +94,7 @@ export function ProfileScreen({ api }: ScreenProps) {
         <h1>Profile</h1>
         <div>
           {p?.updated && <span className="muted small">Updated {p.updated} </span>}
+          <Busy disabled={!p} onClick={async () => setExported(await api.exportProfile())}>Export résumé</Busy>{' '}
           <button onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Close history' : 'History'}</button>
         </div>
       </header>
@@ -100,8 +105,8 @@ export function ProfileScreen({ api }: ScreenProps) {
             <Busy
               disabled={profile.loading} // until then the screen still holds the file from before the save
               onClick={async () => {
-                const r = await api.restoreProfile(said.undo!, p.hash)
-                done('Undone. The profile is as it was before.', r.skills_changed)
+                await api.restoreProfile(said.undo!, p.hash)
+                done('Undone. The profile is as it was before.')
               }}
             >
               Undo
@@ -109,7 +114,19 @@ export function ProfileScreen({ api }: ScreenProps) {
           )}
         </div>
       )}
+      {exported && (
+        <div className="note profile-row">
+          <span>
+            <strong>✓ Exported{exported.pages ? ` on ${count(exported.pages, 'page')}` : ''}.</strong> Your résumé for no particular job: the lines that best show your core skills. A job's own résumé is made on the Pipeline screen.
+            {!exported.files.includes('resume.pdf') && ' No PDF: this computer could not make one from the Word file.'}
+          </span>
+          <span className="buttons">
+            {exported.files.map((f) => <Busy key={f} onClick={() => api.openExport(f)}>{f.endsWith('.pdf') ? 'Open PDF' : 'Open Word file'}</Busy>)}
+          </span>
+        </div>
+      )}
       <ErrorLine error={profile.error} />
+      {p && <Rescore api={api} base={p.hash} />}
       {showHistory && p && <History api={api} base={p.hash} onRestored={done} />}
       {p?.sections.map((s) => <Section key={s.section} api={api} base={p.hash} section={s} show={show} onRemoved={done} />)}
     </section>
@@ -127,7 +144,7 @@ function Section({ api, base, section: s, show, onRemoved }: {
   const remove = async (name: string) => {
     const r = await api.saveProfile({ section: s.section, name, text: '', skills: {}, approve: null, base })
     if (!r.ok) throw new Error(r.problems.map((x) => x.why).join('; '))
-    onRemoved(`Removed ${name}.`, r.skills_changed, r.version)
+    onRemoved(`Removed ${name}.`, r.version)
   }
   const add = ADD[s.section]
   const title = s.section || 'Name and contact'
@@ -180,8 +197,8 @@ function History({ api, base, onRestored }: { api: Api; base: string; onRestored
           <span>Until {fmtWhen(v.replaced_at)}</span>
           <Busy
             onClick={async () => {
-              const r = await api.restoreProfile(v.version, base)
-              onRestored(`Restored the profile as it was until ${fmtWhen(v.replaced_at)}.`, r.skills_changed)
+              await api.restoreProfile(v.version, base)
+              onRestored(`Restored the profile as it was until ${fmtWhen(v.replaced_at)}.`)
             }}
           >
             Restore
@@ -272,8 +289,7 @@ function Editor({ api, base, open, onBack, onSaved }: {
   const save = async (choice: Partial<ProfileEdit>) => {
     const r = await api.saveProfile({ ...edit(levels, approve), ...choice })
     if (!r.ok) return setChecked(r)
-    const what = open.name ?? (open.section || 'Name and contact')
-    onSaved(r.saved ? savedMessage(what, r) : `Nothing to save: ${what} is unchanged.`, r.skills_changed, r.version)
+    onSaved(savedMessage(open.section, r), r.version)
   }
   const back = () => {
     const untouched = text === open.text && approve === null && !noted

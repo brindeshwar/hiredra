@@ -183,7 +183,7 @@ UPDATING MY ENTRY (where these rules differ from the ones above, follow these)
   2. For each group write one line on its main point that tells the group's work, and name the group's other points in "covers".
   3. Give no other point a "line". Leave a point out of every group only if it is too small to matter beside the rest.
   Reuse the words of today's lines where they still fit, but don't only repeat them while important work is untold.
-- Keep every other key, also the ones the example does not have. Leave "max-lines", "pin", "order", "tier" and "note" as they are.
+- Keep every other key, also the ones the example does not have. Leave "max-lines", "pin", "order", "tier", "achievement" and "note" as they are.
 
 {today}
 

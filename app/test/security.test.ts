@@ -6,6 +6,7 @@ import {
   isAllowedCall,
   isAllowedPermission,
   isSafeExternal,
+  exportFilePath,
   packetFilePath,
   packetFolder,
   windowOptions
@@ -59,8 +60,8 @@ describe('what the page may do', () => {
     expect(isAllowedCall('POST', '/jobs/greenhouse:1/release')).toBe(true)
     expect(isAllowedCall('POST', '/runs/packets')).toBe(true)
     expect(isAllowedCall('POST', '/apply/greenhouse:1/decision')).toBe(true)
-    for (const path of ['/profile', '/profile/history', '/profile/prompt/job', '/profile/prompt/job?name=Example%20Labs']) expect(isAllowedCall('GET', path)).toBe(true)
-    for (const path of ['check', 'save', 'restore']) expect(isAllowedCall('POST', `/profile/${path}`)).toBe(true)
+    for (const path of ['/profile', '/profile/history', '/profile/rescore', '/profile/prompt/job', '/profile/prompt/job?name=Example%20Labs']) expect(isAllowedCall('GET', path)).toBe(true)
+    for (const path of ['check', 'save', 'restore', 'export', 'links']) expect(isAllowedCall('POST', `/profile/${path}`)).toBe(true)
     expect(isAllowedCall('POST', '/profile')).toBe(false)
     expect(isAllowedCall('GET', '/profile/prompt/../../status')).toBe(false)
     expect(isAllowedCall('GET', '/profile/prompt/job?other=1')).toBe(false)
@@ -82,6 +83,8 @@ describe('packet files', () => {
     expect(packetFilePath(root, 'greenhouse:1', 'cv.pdf')).toBe(join(root, 'greenhouse_1', 'cv.pdf'))
     expect(packetFilePath(root, 'greenhouse:1', '../../.env')).toBeNull()
     expect(packetFilePath(root, 'greenhouse:1', 'notes.txt')).toBeNull()
+    expect(exportFilePath(root, 'resume.pdf')).toBe(join(root, 'resume.pdf'))
+    for (const name of ['../resume.pdf', 'resume.md', '']) expect(exportFilePath(root, name)).toBeNull()
     expect(packetFilePath(root, '../..', 'cv.pdf')).toBe(join(root, '.._..', 'cv.pdf'))
   })
 })

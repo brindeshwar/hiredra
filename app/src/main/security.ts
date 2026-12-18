@@ -1,7 +1,7 @@
 // The app's security rules, kept free of Electron imports so they can be tested on their own.
 // Electron's own checklist, all on from day one: isolated, sandboxed renderers with no Node access, a strict
 // content policy, no permissions, no navigation away from the app, links out only through a checked handler,
-// files opened only from inside the packet folder, and requests to the sidecar only on a short list of routes.
+// files opened only from inside the packet and export folders, and requests to the sidecar only on a short list of routes.
 
 import { resolve, sep } from 'node:path'
 
@@ -91,10 +91,18 @@ export function packetFilePath(packetsRoot: string, jobKey: string, name: string
   return full.startsWith(root + sep) ? full : null
 }
 
+/** The résumé for no particular job (the Profile screen's Export). */
+export const EXPORT_FILES = new Set(['resume.docx', 'resume.pdf'])
+
+/** The absolute path of an exported file, or null when it is not one. */
+export function exportFilePath(exportsRoot: string, name: string): string | null {
+  return EXPORT_FILES.has(name) ? resolve(exportsRoot, name) : null
+}
+
 /** The sidecar routes the renderer may call, by method. Anything else is refused in the main process. */
 const ROUTES: Record<string, RegExp[]> = {
-  GET: [/^\/status$/, /^\/jobs(\?.*)?$/, /^\/jobs\/.+$/, /^\/runs(\/[a-f0-9]+)?$/, /^\/packets\/.+$/, /^\/batches(\/.+)?$/, /^\/apply\/.+$/, /^\/profile(\/history|\/prompt\/[a-z]+(\?name=[^&#]+)?)?$/],
-  POST: [/^\/jobs\/.+\/(release|reject)$/, /^\/runs\/[a-z]+$/, /^\/batches$/, /^\/apply\/.+\/(scan|decision)$/, /^\/profile\/(check|save|restore)$/]
+  GET: [/^\/status$/, /^\/jobs(\?.*)?$/, /^\/jobs\/.+$/, /^\/runs(\/[a-f0-9]+)?$/, /^\/packets\/.+$/, /^\/batches(\/.+)?$/, /^\/apply\/.+$/, /^\/profile(\/history|\/rescore|\/prompt\/[a-z]+(\?name=[^&#]+)?)?$/],
+  POST: [/^\/jobs\/.+\/(release|reject)$/, /^\/runs\/[a-z]+$/, /^\/batches$/, /^\/apply\/.+\/(scan|decision)$/, /^\/profile\/(check|save|restore|export|links)$/]
 }
 
 export function isAllowedCall(method: string, path: string): boolean {

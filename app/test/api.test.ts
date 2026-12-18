@@ -10,6 +10,7 @@ function fakeBridge() {
     },
     sidecarStatus: async () => ({ state: 'ready', detail: '' }),
     onSidecarStatus: () => () => {},
+    openExport: async () => {},
     openPacketFile: async () => {},
     openExternal: async () => {}
   }

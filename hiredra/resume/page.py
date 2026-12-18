@@ -2,7 +2,8 @@
 
 The layout is the owner's approved résumé (2026-12-12): US Letter, 0.5 in side and 0.45 in top and bottom margins,
 Arial; a centred 18 pt name and one 9.5 pt contact line with clickable profile links; EXPERIENCE, PROJECTS, SKILLS,
-EDUCATION and CERTIFICATIONS under ruled headings, in that order, with no summary; "Company | Title" with bold dates
+EDUCATION and CERTIFICATIONS (ACHIEVEMENTS when a project is printed there as one line, above the certificates) under
+ruled headings, in that order, with no summary; "Company | Title" with bold dates
 at the right edge and an italic headline; a project as a clickable bold heading and "| stack"; justified bullets;
 a skills row as a bold label with a hanging indent. One column, no tables, text boxes or images (ATS-safe).
 ``**term**`` in any text is bold type. Every printed word comes from the profile, so there is no personal data here.
@@ -27,9 +28,18 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor, Twips
 from docx.styles.style import ParagraphStyle
 
-from hiredra.resume.choose import _BOLD, MIN_PROJECT_LINES, Choice, ChosenEntry, ChosenLine
+from hiredra.resume.choose import (
+    _BOLD,
+    MIN_PROJECT_LINES,
+    TOP_PROJECT_LINES,
+    Choice,
+    ChosenEntry,
+    ChosenLine,
+    choose_general,
+)
 from hiredra.resume.library import Entry, Library
 from hiredra.resume.pdf import PdfUnavailable, page_count, to_pdf
+from hiredra.resume.settings import SkillDisplay
 from hiredra.resume.word import clean
 
 SIZES = (10.0, 9.5)  # body type, largest first (rule C2)
@@ -64,6 +74,13 @@ class _Page:
         for setting in self.doc.settings.element.iter(qn("w:compatSetting")):  # Word 2013+ layout, as the owner's file
             if setting.get(qn("w:name")) == "compatibilityMode":
                 setting.set(qn("w:val"), "15")
+        for level in self.doc.part.numbering_part.element.iter(qn("w:lvl")):  # the body font's own bullet, as there
+            mark = level.find(qn("w:lvlText"))
+            if mark is not None and mark.get(qn("w:val")) == "\uf0b7":  # the Symbol font's, which prints heavier
+                mark.set(qn("w:val"), "•")
+                for fonts in level.iter(qn("w:rFonts")):
+                    fonts.set(qn("w:ascii"), FONT)
+                    fonts.set(qn("w:hAnsi"), FONT)
 
     def para(self, align=WD_ALIGN_PARAGRAPH.JUSTIFY, *, before: float = 0, after: float = 0, style: str | None = None):
         p = self.doc.add_paragraph(style=style)
@@ -155,6 +172,10 @@ def project_heading(e: Entry) -> str:
     return e.fields.get("heading") or f"{e.name}: {e.fields.get('tagline', '')}".rstrip(": ")
 
 
+def _links(e: Entry) -> list[str]:
+    return [x.strip() for x in e.fields.get("links", "").split(",") if x.strip()]
+
+
 def render_choice(choice: Choice, lib: Library, path: Path | str, size: float = SIZES[0]) -> Path:
     """Write the chosen résumé as a .docx at body size ``size``."""
     w = _Page(size)
@@ -175,8 +196,7 @@ def render_choice(choice: Choice, lib: Library, path: Path | str, size: float = 
         w.heading("PROJECTS")
         for c in choice.projects:
             p = w.para(WD_ALIGN_PARAGRAPH.LEFT, before=3, after=GAP)
-            links = [x.strip() for x in c.entry.fields.get("links", "").split(",") if x.strip()]
-            if links:
+            if links := _links(c.entry):
                 w.link(p, project_heading(c.entry), links[0], bold=True)
             else:
                 w.run(p, clean(project_heading(c.entry)), bold=True)
@@ -200,8 +220,17 @@ def render_choice(choice: Choice, lib: Library, path: Path | str, size: float = 
             if detail := e.fields.get("detail"):
                 w.run(w.para(), clean(detail))
     certs = lib.of_type("certification")
-    if certs:
-        w.heading("CERTIFICATIONS")
+    if certs or choice.achievements:
+        w.heading("ACHIEVEMENTS" if choice.achievements else "CERTIFICATIONS")
+        for e in choice.achievements:
+            title, detail, date = e.achievement or (e.name, "", "")
+            p = w.dated()
+            if links := _links(e):
+                w.link(p, title, links[0], bold=True)
+            else:
+                w.run(p, title, bold=True)
+            w.run(p, f" | {detail}")
+            w.end(p, date)
         groups: dict[tuple[str, str], list[Entry]] = {}
         for e in certs:  # certifications from one issuer on one date share a line
             groups.setdefault((e.fields["issuer"], e.fields["date"]), []).append(e)
@@ -223,10 +252,6 @@ def render_choice(choice: Choice, lib: Library, path: Path | str, size: float = 
     return path
 
 
-def _ordered(c: ChosenEntry) -> bool:
-    return bool(c.entry.fields.get("order"))
-
-
 def _unique(choice: Choice, line: ChosenLine) -> int:
     """How many of the line's job skills no other printed line shows: what the page loses without it."""
     others = {k for c in [*choice.jobs, *choice.projects] for x in c.lines if x is not line for k in x.matched}
@@ -244,16 +269,13 @@ def _prune_skills(choice: Choice) -> None:
 
 def trim_step(choice: Choice) -> str | None:
     """Take out the one piece that costs the job least; what went (``"Entry"`` or ``"Entry / point"``), or None
-    when nothing more can go. In this order:
-    1. a fourth project or more shrinks to two lines and then goes, from the bottom;
-    2. a project without an order that adds no job skill to the page goes, lowest first (two projects stay);
-    3. one line: from a project without an order that keeps two, or one with an order that keeps three; a line
-       whose job skills other lines also show before the only proof of a skill, then the lower score, then the
-       lower project;
-    4. the lowest project without an order goes (two projects stay);
-    5. a project with an order loses lines down to two."""
+    when nothing more can go. Lines go before projects (#74). In this order:
+    1. one line, from a project that keeps two (the first one: three); a line whose job skills other lines also show
+       before the only proof of a skill, then the lower score, then the lower project;
+    2. the first project loses lines down to two;
+    3. the lowest project goes (two stay), never one every résumé prints (``Entry.always``); one with an
+       ``achievement`` becomes that line."""
     projects = choice.projects
-    free = [c for c in reversed(projects) if not _ordered(c)]
 
     def cut(pool: list[tuple[int, ChosenEntry, int]]) -> str | None:
         lines = [((_unique(choice, x) > 0, x.score, rank), x, c)
@@ -267,20 +289,18 @@ def trim_step(choice: Choice) -> str | None:
 
     def drop(c: ChosenEntry) -> str:
         projects.remove(c)
-        choice.left_out.insert(0, c.entry.name)
+        if c.entry.achievement:
+            choice.achievements.append(c.entry)
+        else:
+            choice.left_out.insert(0, c.entry.name)
         return c.entry.name
 
-    if len(projects) > 3 and free:
-        gone = cut([(0, free[0], MIN_PROJECT_LINES)]) or drop(free[0])
-    elif (idle := [c for c in free if c.score <= 0]) and len(projects) > 2:
-        gone = drop(idle[0])
-    else:
-        bottom_up = list(enumerate(reversed(projects)))  # rank 0: the lowest project
-        gone = (
-            cut([(r, c, 3 if _ordered(c) else MIN_PROJECT_LINES) for r, c in bottom_up])
-            or (drop(free[0]) if free and len(projects) > 2 else None)
-            or cut([(r, c, MIN_PROJECT_LINES) for r, c in bottom_up if _ordered(c)])
-        )
+    bottom_up = list(enumerate(reversed(projects)))  # rank 0: the lowest project
+    gone = cut([(r, c, TOP_PROJECT_LINES if c is projects[0] else MIN_PROJECT_LINES) for r, c in bottom_up])
+    gone = gone or cut([(r, c, MIN_PROJECT_LINES) for r, c in bottom_up])
+    lowest = next((c for c in reversed(projects) if not c.entry.always), None)
+    if not gone and len(projects) > 2 and lowest:
+        gone = drop(lowest)
     if gone:
         _prune_skills(choice)
     return gone
@@ -326,11 +346,12 @@ def fit_choice(
         while pages > 1 and (gone := trim_step(choice)):
             dropped.append(gone)
             pdf, pages = render(size)
-        # After trimming, a project showing more lines prints higher; projects with an order stay first.
-        order = sorted(choice.projects, key=lambda c: (not _ordered(c), 0 if _ordered(c) else -len(c.lines)))
-        if order != choice.projects:
-            choice.projects = order
-            pdf, pages = render(size)
     except PdfUnavailable:
         return PageFit(choice, docx, None, None, size, dropped)
     return PageFit(choice, docx, pdf, pages, size, dropped)
+
+
+def write_general(lib: Library, display: SkillDisplay, out_dir: Path | str, *, name: str = "resume") -> PageFit:
+    """The résumé for no particular job (``choose_general``), fitted to one page."""
+    (Path(out_dir) / f"{name}.pdf").unlink(missing_ok=True)  # an older one must not stay if no new PDF can be made
+    return fit_choice(choose_general(lib, display), lib, out_dir, name=name)

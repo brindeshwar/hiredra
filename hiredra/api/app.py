@@ -22,11 +22,14 @@ from pydantic import BaseModel
 
 from hiredra.api.runs import Runs
 from hiredra.autofill import batch
+from hiredra.graph import overlay
 from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, parse_skills
 from hiredra.resume import edit
+from hiredra.resume.library import read_library
 from hiredra.resume.packet import PACKETS_DIR, folder_name
+from hiredra.resume.page import write_general
 from hiredra.resume.prompts import KINDS, prompt
-from hiredra.resume.settings import load_resume_config
+from hiredra.resume.settings import load_resume_config, load_skill_display
 from hiredra.storage import artifacts_for, connect, get_job, release_job, set_status, status_counts
 
 VIEWS = {
@@ -37,6 +40,7 @@ VIEWS = {
     "applied": "j.status IN ('applied', 'outcome')",
     "all": "j.status IN ('scored', 'tailored', 'queued', 'applied', 'outcome')",
 }
+EXPORTS_DIR = Path(__file__).resolve().parents[2] / "data" / "exports"
 PACKET_FILES = {"cv.docx", "cv.pdf", "cover.docx", "cover.pdf", "choice.json", "payload.json", "claims.json",
                 "form_scan.json", "answers.json"}  # fmt: skip
 
@@ -72,13 +76,19 @@ class ProfileEdit(BaseModel):
         return edit.Edit(self.section, self.text, self.name, self.skills, approve, self.keep_old)
 
 
+class AnswerLinks(BaseModel):
+    same: dict[str, bool]  # the profile's skill -> whether it is the graph skill it was compared with
+
+
 class RestoreProfile(BaseModel):
     version: str
     base: str
 
 
 def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = None,
-               packets_dir: Path = PACKETS_DIR, profile_path: Path = DEFAULT_PROFILE_PATH) -> FastAPI:  # fmt: skip
+               packets_dir: Path = PACKETS_DIR, profile_path: Path = DEFAULT_PROFILE_PATH,
+               exports_dir: Path = EXPORTS_DIR, links_path: Path = overlay.DEFAULT_LINKS_PATH,
+               overlay_path: Path = overlay.DEFAULT_OVERLAY_PATH) -> FastAPI:  # fmt: skip
     if not token:
         raise ValueError("the API needs a token")
     run_table = runs or Runs()
@@ -219,6 +229,38 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
     def restore_profile(body: RestoreProfile):
         with profile_errors():
             return {"ok": True, "skills_changed": edit.restore(body.version, base=body.base, path=profile_path)}
+
+    @app.post("/profile/export", dependencies=[Depends(auth)])
+    def export_resume():
+        """The résumé for no particular job, as a Word file and a PDF, in ``data/exports``."""
+        with profile_errors():
+            library = read_library(profile_path)
+        try:
+            made = write_general(library, load_skill_display(), exports_dir)
+        except PermissionError as exc:
+            detail = "the last export is open in another program: close it, then export again"
+            raise HTTPException(status_code=409, detail=detail) from exc
+        return {"files": [p.name for p in (made.docx, made.pdf) if p], "pages": made.pages}
+
+    @app.get("/profile/rescore", dependencies=[Depends(auth)])
+    def rescore_needed(conn=Depends(db)):
+        """Whether the job scores still use other skills than the profile's, and the questions a re-score waits for."""
+        with profile_errors():
+            skills = parse_skills(profile_path)
+        jobs = conn.execute(
+            "SELECT count(*) FROM jobs WHERE status = 'scored' AND score_skills_hash IS DISTINCT FROM %s",
+            (skills.skills_hash,),
+        ).fetchone()[0]
+        applied = overlay_path.exists() and json.loads(overlay_path.read_text(encoding="utf-8")).get("skills_hash")
+        links = [{"token": k["token"], "node": k["node"]} for k in overlay.waiting_links(skills, links_path)]
+        return {"needed": jobs > 0 or applied != skills.skills_hash, "jobs": jobs, "links": links}
+
+    @app.post("/profile/links", dependencies=[Depends(auth)])
+    def answer_links(body: AnswerLinks):
+        """The owner's answers; the next re-score uses them."""
+        with profile_errors():
+            overlay.answer_links(body.same, links_path)
+        return {"ok": True}
 
     @app.post("/runs/{stage}", dependencies=[Depends(auth)])
     def start_run(stage: str, body: StartRun | None = None):
