@@ -2,7 +2,8 @@
 
 ``##`` is a section, ``###`` an entry, ``####`` a point, and every field is ``- key: value``. A point's ``line`` is a
 résumé sentence the owner approved; a project's lines form a bank, where ``slot`` is the part of the story a line tells
-and ``angle`` what it stresses. The Skills section keeps its own grammar (``hiredra.profile``).
+and ``angle`` what it stresses. An entry has at most ``max-lines`` printed lines, which together tell all its work
+(#73): ``covers`` on a point names the other points its line also tells. The Skills section keeps its own grammar (``hiredra.profile``).
 
 Nothing partial is returned: ``read_library`` raises ``ProfileError`` listing every problem with its line number. A
 printed line may not name a Familiar skill, because only Strong and Working skills may be claimed.
@@ -22,25 +23,26 @@ from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, ProfileSkills, s
 SLOTS = ("scope", "core", "proof", "engineering")  # in story order
 TIERS = ("main", "side")  # a project's weight on a résumé; no tier = main
 STATUSES = ("done", "in progress", "planned")
+JOB_LINES, PROJECT_LINES = 4, 5  # an entry's limit of printed lines when it has no ``max-lines``
 
 _SECTIONS = ("Guidance", "Never claim", "Skills", "Education", "Certifications", "Experience", "Projects", "Evidence")
 _FLAT = {  # sections without entries: their allowed keys, None = any key
     "": {"name", "city", "email", "phone", "linkedin", "github", "portfolio", "updated"},
     "Guidance": None,
 }
-_PROJECT_KEYS = {"dates", "status", "order", "tier", "heading", "links", "about", "stack", "note"}
+_PROJECT_KEYS = {"max-lines", "dates", "status", "order", "tier", "heading", "links", "about", "stack", "note"}
 #: entry type -> (its section, required keys, optional keys). Printed on the résumé as written: a job's
 #: ``headline`` (the italic line under it; else the first sentence of ``about``), a project's or a degree's
 #: ``heading`` (else "Name: tagline", or the degree's name) and a degree's ``detail`` line.
 _TYPES = {
     "education": ("Education", {"school", "dates"}, {"grade", "minor", "courses", "heading", "detail", "note"}),
     "certification": ("Certifications", {"issuer", "date"}, {"link", "note"}),
-    "job": ("Experience", {"titles", "dates"}, {"place", "team", "about", "headline", "stack", "note"}),
+    "job": ("Experience", {"titles", "dates"}, {"place", "team", "about", "headline", "stack", "note", "max-lines"}),
     "project": ("Projects", {"tagline"}, _PROJECT_KEYS),
     "research": ("Projects", {"tagline"}, _PROJECT_KEYS),
     "evidence": ("Evidence", set(), {"note"}),
 }
-_POINT_KEYS = {"what", "proof", "how", "skills", "status", "line", "pin", "print", "slot", "angle"}
+_POINT_KEYS = {"what", "proof", "how", "skills", "status", "line", "covers", "pin", "print", "slot", "angle"}
 _FIELD = re.compile(r"^- ([a-z][a-z0-9-]*):\s*(.*)$")
 _GROUP_KEY = re.compile(r"^skill-group-(\d+)$")
 _DATES = re.compile(r"^[A-Z][a-z]{2} \d{4} - ([A-Z][a-z]{2} \d{4}|present)$")
@@ -60,6 +62,11 @@ class Point:
     def line(self) -> str:
         """The approved sentence, or "" when the point has none or is marked ``print: no``."""
         return "" if self.fields.get("print") == "no" else self.fields.get("line", "")
+
+    @property
+    def covers(self) -> tuple[str, ...]:
+        """The other points of the entry that the line also tells."""
+        return tuple(s.strip() for s in self.fields.get("covers", "").split(",") if s.strip())
 
     @property
     def slot(self) -> str:
@@ -90,6 +97,10 @@ class Entry:
     def lines(self) -> list[Point]:
         """The points a résumé may print."""
         return [p for p in self.points if p.line]
+
+    @property
+    def max_lines(self) -> int:
+        return int(self.fields.get("max-lines", JOB_LINES if self.type == "job" else PROJECT_LINES))
 
 
 @dataclass
@@ -141,6 +152,9 @@ def _check_point(p: Point, e: Entry, skills: ProfileSkills | None) -> list[tuple
     allowed = {"status": STATUSES, "slot": SLOTS, "print": ("yes", "no"), "pin": ("yes", "no")}
     out += [(p.lineno, f"{where}: {k} {f[k]!r} is not one of {', '.join(ok)}")
             for k, ok in allowed.items() if f.get(k) and f[k] not in ok]  # fmt: skip
+    others = {q.id for q in e.points} - {p.id}
+    out += [(p.lineno, f"{where}: covers {c!r}, which is not another point of this entry")
+            for c in p.covers if c not in others]  # fmt: skip
     if p.line and f.get("status") == "planned":
         out.append((p.lineno, f"{where}: a planned point can't have a printed line"))
     if skills:
@@ -164,6 +178,8 @@ def _check_entry(e: Entry, skills: ProfileSkills | None) -> list[tuple[int, str]
         out.append((e.lineno, f"{e.name}: dates {dates!r} must look like 'Aug 2026 - present'"))
     if not e.fields.get("order", "1").isdigit():
         out.append((e.lineno, f"{e.name}: order {e.fields['order']!r} is not a number"))
+    if not re.fullmatch(r"[1-9]\d?", e.fields.get("max-lines", "1")):
+        out.append((e.lineno, f"{e.name}: max-lines {e.fields['max-lines']!r} is not a number from 1 to 99"))
     if e.fields.get("tier", "main") not in TIERS:
         out.append((e.lineno, f"{e.name}: tier {e.fields['tier']!r} must be one of {', '.join(TIERS)}"))
     for p in e.points:

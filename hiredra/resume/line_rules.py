@@ -1,13 +1,14 @@
 """The rules a new résumé line is checked against before the owner approves it (docs/resume.md; decisions #66-#72).
 
-``problems`` are about truth and block approval: a number the point's own facts do not contain, or a phrase the profile
-may never claim. (A Familiar skill in a line is refused by the profile reader.) ``warnings`` are about style: the owner
+``problems`` are about truth and block approval: a number that neither the point's own facts nor those of the points the
+line covers contain, or a phrase the profile may never claim. (A Familiar skill in a line is refused by the profile reader.) ``warnings`` are about style: the owner
 sees them and decides. Pure code, no model.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 from hiredra.resume.claims import numbers
 from hiredra.resume.library import Point
@@ -29,8 +30,8 @@ _PRONOUN = re.compile(r"\b(i|my|me|we|our|us)\b", re.IGNORECASE)
 _OXFORD = re.compile(r",\s[^,;:()]{1,60},\s(?:and|or)\s", re.IGNORECASE)
 
 
-def facts(point: Point) -> str:
-    return " ".join(point.fields.get(k, "") for k in ("what", "proof", "how"))
+def facts(*points: Point) -> str:
+    return " ".join(p.fields.get(k, "") for p in points for k in ("what", "proof", "how"))
 
 
 def _unsupported_numbers(line: str, source: str) -> list[str]:
@@ -48,11 +49,14 @@ def _unsupported_numbers(line: str, source: str) -> list[str]:
     return out
 
 
-def check_line(point: Point, banned: tuple[str, ...] = ()) -> tuple[list[str], list[str]]:
-    """``(problems, warnings)`` for the point's line."""
+def check_line(
+    point: Point, banned: tuple[str, ...] = (), covered: Iterable[Point] = ()
+) -> tuple[list[str], list[str]]:
+    """``(problems, warnings)`` for the point's line; ``covered`` are the other points it tells."""
     line = point.fields.get("line", "").replace("**", "")
     problems = [
-        f"the number {n} is not in this point's what, proof or how" for n in _unsupported_numbers(line, facts(point))
+        f"the number {n} is not in this point's what, proof or how, or in a point it covers"
+        for n in _unsupported_numbers(line, facts(point, *covered))
     ]
     problems += [f"{b!r} may never be claimed" for b in banned if b.casefold() in line.casefold()]
     warnings = []

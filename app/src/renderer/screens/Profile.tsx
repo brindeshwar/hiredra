@@ -1,9 +1,9 @@
 // Profile: what every résumé and score is built from. One entry or section at a time: copy a prompt, paste the chat's
-// answer, read what would change, approve each new line, save. The Python side checks everything and keeps the old
-// file; this screen only shows its answer.
+// answer, read what is new, compare the lines printed today with the rewritten ones, choose a set, save. The Python
+// side checks everything and keeps the old file; this screen only shows its answer.
 
-import { useEffect, useRef, useState } from 'react'
-import type { Api, ProfileCheck, ProfileEdit, ProfileProblem, ProfileSection, PromptKind } from '../api'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { Api, ProfileCheck, ProfileEdit, ProfileLine, ProfileProblem, ProfileSection, PromptKind } from '../api'
 import { Busy, ErrorLine, fmtWhen, useLoad } from '../ui'
 import type { ScreenProps } from './index'
 
@@ -26,6 +26,37 @@ export function problemReport(text: string, problems: ProfileProblem[]): string 
   return `The program that reads your answer found these problems:\n${listed.join('\n')}\nFix only these and send the whole entry again in one code block.`
 }
 
+/** The owner's notes on the lines, as a message for the chat that wrote them. */
+export function changeRequest(checked: ProfileCheck, notes: Record<string, string>, general: string): string {
+  const asked = checked.lines.filter((l) => notes[l.point]?.trim()).map((l) => `- ${l.point} ("${l.line}"): ${notes[l.point].trim()}`)
+  const over = checked.lines.filter((l) => l.printed).length > checked.max_lines
+  const steps = [
+    `Write the lines again as one set of at most ${checked.max_lines}:`,
+    `1. Put all the work, old and new, into at most ${checked.max_lines} groups that belong together.`,
+    '2. For each group write one line on its main point that really speaks of all the group\'s work, and name the group\'s other points under it in "- covers: name, name".',
+    '3. Give no other point a "line".',
+    'Every number in a line must be in the facts of its point or of a point it covers. Never write unfinished work as finished.'
+  ]
+  const parts = [
+    'Please change the résumé lines of this entry.',
+    ...asked,
+    ...(general.trim() ? [`- ${general.trim()}`] : []),
+    ...checked.blocked.map((b) => `- The program that reads your answer refuses this: ${b}`),
+    ...(checked.uncovered.length > 0 ? [`- No line tells these points: ${checked.uncovered.join(', ')}. Work the important ones into a line.`] : []),
+    ...(over
+      ? steps
+      : [`Keep at most ${checked.max_lines} lines that together still tell all the important work, and only true facts. If a line tells other points too, name them under it in "- covers: name, name". Copy every line I did not mention word for word, unless it must change to fit.`]),
+    'Send the whole entry again in one code block: every point, also those without a line, with its what, proof, how, skills and status word for word.'
+  ]
+  return parts.join('\n')
+}
+
+/** What a save did, for the owner who has just pressed the button. */
+export function savedMessage(what: string, r: ProfileCheck): string {
+  const n = r.lines.filter((l) => l.printed).length
+  return r.lines.length === 0 ? `Saved ${what}.` : `Saved ${what}. ${count(n, 'line')} can now be printed on your résumés.`
+}
+
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export function ProfileScreen({ api }: ScreenProps) {
@@ -34,6 +65,10 @@ export function ProfileScreen({ api }: ScreenProps) {
   const [showHistory, setShowHistory] = useState(false)
   const [said, setSaid] = useState<{ text: string; undo?: string | null } | null>(null)
   const p = profile.data
+  const top = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (said) top.current?.scrollIntoView({ block: 'start' }) // the button just pressed was far down another page
+  }, [said])
 
   const done: Done = (message, skillsChanged, undo) => {
     const more = ' Your skills changed: job scores still use the old ones until the next scoring run.'
@@ -50,7 +85,7 @@ export function ProfileScreen({ api }: ScreenProps) {
     setOpen(o)
   }
   return (
-    <section>
+    <section ref={top}>
       <header className="screen-head">
         <h1>Profile</h1>
         <div>
@@ -59,8 +94,8 @@ export function ProfileScreen({ api }: ScreenProps) {
         </div>
       </header>
       {said && (
-        <div className="note said profile-row">
-          <span>{said.text}</span>
+        <div className="note said profile-row" role="status">
+          <strong>✓ {said.text}</strong>
           {said.undo && p && (
             <Busy
               disabled={profile.loading} // until then the screen still holds the file from before the save
@@ -90,7 +125,7 @@ function Section({ api, base, section: s, show, onRemoved }: {
 }) {
   const [asking, setAsking] = useState<string | null>(null)
   const remove = async (name: string) => {
-    const r = await api.saveProfile({ section: s.section, name, text: '', skills: {}, approve: [], base })
+    const r = await api.saveProfile({ section: s.section, name, text: '', skills: {}, approve: null, base })
     if (!r.ok) throw new Error(r.problems.map((x) => x.why).join('; '))
     onRemoved(`Removed ${name}.`, r.skills_changed, r.version)
   }
@@ -166,7 +201,9 @@ function Editor({ api, base, open, onBack, onSaved }: {
 }) {
   const [text, setText] = useState(open.text)
   const [levels, setLevels] = useState<Record<string, string>>({})
-  const [approve, setApprove] = useState<string[]>([])
+  const [approve, setApprove] = useState<string[] | null>(null) // the chosen set; null until the owner changes it
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const [general, setGeneral] = useState('')
   const [asked, setAsked] = useState<string[]>([]) // skills the profile does not have, once the check named them
   const [checked, setChecked] = useState<ProfileCheck | null>(null)
   const [waiting, setWaiting] = useState(false)
@@ -183,9 +220,13 @@ function Editor({ api, base, open, onBack, onSaved }: {
   const adding = open.name === undefined && open.section in ADD
   const kind = ADD[open.section]?.kind
   const title = adding ? ADD[open.section].label : `Edit ${open.name ?? (open.section || 'name and contact')}`
-  const edit = (skills: Record<string, string>, approved: string[]): ProfileEdit => ({
+  const edit = (skills: Record<string, string>, approved: string[] | null): ProfileEdit => ({
     section: open.section, name: open.name ?? null, text, skills, approve: approved, base
   })
+  const noted = general.trim() !== '' || Object.values(notes).some((n) => n.trim())
+  const set = checked?.lines.filter((l) => l.printed) ?? []
+  const oldLines = checked?.old_lines ?? []
+  const differs = set.length !== oldLines.length || set.some((l) => !oldLines.some((o) => o.line === l.line))
 
   /** Ask the Python side what these choices would do. Only the newest answer is shown. */
   const check = async (skills = levels, approved = approve) => {
@@ -210,20 +251,33 @@ function Editor({ api, base, open, onBack, onSaved }: {
     setWaiting(false)
     setAsked([])
     setLevels({})
-    setApprove([])
+    setApprove(null)
+    setNotes({})
+    setGeneral('')
+    setCopied('')
   }
   const copy = async (what: string, value: string) => {
     await navigator.clipboard.writeText(value)
     setCopied(what)
   }
-  const save = async () => {
-    const r = await api.saveProfile(edit(levels, approve))
+  const choose = (points: string[]) => {
+    setApprove(points)
+    void check(levels, points)
+  }
+  const askChat = async () => {
+    // Nothing pasted yet: the chat may not have seen this entry, so the message starts with the whole prompt.
+    const start = kind && open.name && text === open.text ? `${(await api.profilePrompt(kind, open.name)).text}\n` : ''
+    await copy('notes', start + changeRequest(checked!, notes, general))
+  }
+  const save = async (choice: Partial<ProfileEdit>) => {
+    const r = await api.saveProfile({ ...edit(levels, approve), ...choice })
     if (!r.ok) return setChecked(r)
     const what = open.name ?? (open.section || 'Name and contact')
-    onSaved(r.saved ? `Saved ${what}.` : `Nothing to save: ${what} is unchanged.`, r.skills_changed, r.version)
+    onSaved(r.saved ? savedMessage(what, r) : `Nothing to save: ${what} is unchanged.`, r.skills_changed, r.version)
   }
   const back = () => {
-    if (text === open.text || window.confirm('Leave without saving? Your text here will be lost.')) onBack()
+    const untouched = text === open.text && approve === null && !noted
+    if (untouched || window.confirm('Leave without saving? Your changes here will be lost.')) onBack()
   }
 
   return (
@@ -237,7 +291,7 @@ function Editor({ api, base, open, onBack, onSaved }: {
           <p>
             {!adding && 'To update this from a chat: '}
             {adding ? 'Copy' : 'copy'} the prompt into the chat that knows the {kind === 'certification' ? 'certificate' : kind}, then paste its answer {adding ? 'below' : 'over the text below'}.
-            {!adding && ' The prompt includes this entry as it is saved. You can also edit the text by hand.'}
+            {!adding && ' The prompt includes this entry as it is saved. You can also edit the text by hand, or press Check to see its lines.'}
           </p>
           <Busy
             onClick={async () => {
@@ -314,37 +368,11 @@ function Editor({ api, base, open, onBack, onSaved }: {
               ))}
             </div>
           )}
-          {checked.new_lines.length > 0 && (
-            <div className="batch">
-              <h2>{count(checked.new_lines.length, 'résumé line')} not approved yet</h2>
-              <p className="muted small">Approve a line only if it is true and you can explain it in an interview. A line you don't approve is kept but never printed.</p>
-              {checked.new_lines.map((n) => (
-                <label key={n.point} className="new-line">
-                  <input
-                    type="checkbox"
-                    checked={approve.includes(n.point)}
-                    disabled={n.problems.length > 0 && !approve.includes(n.point)}
-                    onChange={(e) => {
-                      const next = e.target.checked ? [...approve, n.point] : approve.filter((x) => x !== n.point)
-                      setApprove(next)
-                      void check(levels, next)
-                    }}
-                  />
-                  <span>
-                    {n.fresh && open.name !== undefined && <strong>New: </strong>}
-                    {n.line}
-                    {n.problems.map((x) => <span key={x} className="error small">Can't be approved: {x}</span>)}
-                    {n.warnings.map((x) => <span key={x} className="warn small">Style: {x}</span>)}
-                  </span>
-                </label>
-              ))}
-            </div>
-          )}
           {checked.notes.map((n) => <p key={n} className="note">{n}</p>)}
-          {checked.ok && (
+          {checked.changed && checked.problems.length === 0 && (
             <div className="batch">
-              <h2>What changes</h2>
-              {checked.changes.length === 0 && <p className="muted">Nothing.</p>}
+              <h2>{adding ? 'What you are adding' : 'What is new'}</h2>
+              {checked.changes.length === 0 && <p className="muted">No new facts. Only the lines change.</p>}
               {checked.changes.map((c, i) => (
                 <div key={i} className="change">
                   {c.where && <strong>{c.where}</strong>}
@@ -354,13 +382,122 @@ function Editor({ api, base, open, onBack, onSaved }: {
               ))}
             </div>
           )}
-          {checked.ok && checked.changes.length > 0 && (
+          {differs && oldLines.length > 0 && checked.lines.length > 0 && (
+            <div className="batch">
+              <h2>Your lines today ({oldLines.length})</h2>
+              {oldLines.map((o) => <div key={o.point} className="set-line">{o.line.replaceAll('**', '')}</div>)}
+            </div>
+          )}
+          {checked.lines.length > 0 && (
+            <LineSet
+              checked={checked}
+              title={set.some((l) => l.fresh) && !adding ? 'Rewritten lines' : 'Résumé lines'}
+              job={open.section === 'Experience'}
+              waiting={waiting}
+              choose={choose}
+              notes={notes}
+              setNotes={setNotes}
+            >
+              <label className="notes">
+                <span className="muted small">Anything else to change in these lines?</span>
+                <textarea rows={2} value={general} onChange={(e) => setGeneral(e.target.value)} />
+              </label>
+              <Busy disabled={!noted && checked.blocked.length === 0} onClick={askChat}>
+                {noted || checked.blocked.length === 0 ? 'Copy my notes for the chat' : 'Copy a request to fix this'}
+              </Busy>
+              {copied === 'notes' && <span className="muted small"> Copied. Paste it into the same chat, then paste its new answer into the box at the top.</span>}
+            </LineSet>
+          )}
+          {checked.problems.length === 0 && asked.every((s) => levels[s]) && (
             <div className="actions">
-              <Busy kind="primary" disabled={waiting} onClick={save}>Save</Busy>
+              {checked.lines.length > 0 && differs ? (
+                <>
+                  <Busy kind="primary" disabled={waiting || checked.blocked.length > 0} onClick={() => save({ approve: set.map((l) => l.point) })}>
+                    {set.length > 0 ? 'Save with these lines' : 'Save with no lines'}
+                  </Busy>
+                  {oldLines.length > 0 && text !== open.text && (
+                    <Busy disabled={waiting} onClick={() => save({ approve: null, keep_old: true })}>Save the facts, keep my old lines</Busy>
+                  )}
+                  {oldLines.length === 0 && set.length > 0 && (
+                    <Busy disabled={waiting} onClick={() => save({ approve: [] })}>Save the facts, print no lines yet</Busy>
+                  )}
+                </>
+              ) : (
+                checked.ok && checked.changed && (
+                  <Busy kind="primary" disabled={waiting} onClick={() => save(checked.lines.length > 0 ? { approve: set.map((l) => l.point) } : {})}>Save</Busy>
+                )
+              )}
             </div>
           )}
         </div>
       )}
     </section>
+  )
+}
+
+/** The lines of the text: the set that will be printed, what it leaves untold, and the lines kept but not printed. */
+function LineSet({ checked, title, job, waiting, choose, notes, setNotes, children }: {
+  checked: ProfileCheck
+  title: string
+  job: boolean
+  waiting: boolean
+  choose: (points: string[]) => void
+  notes: Record<string, string>
+  setNotes: (notes: Record<string, string>) => void
+  children: ReactNode
+}) {
+  const set = checked.lines.filter((l) => l.printed)
+  const rest = checked.lines.filter((l) => !l.printed)
+  const points = set.map((l) => l.point)
+  const words = (l: ProfileLine) => (
+    <div>
+      {l.fresh && <strong>New: </strong>}
+      {l.line.replaceAll('**', '')}
+      <span className="muted small">Tells: {[l.point, ...l.covers].join(', ')}</span>
+      {l.problems.map((x) => <span key={x} className="error small">Can't be used: {x}</span>)}
+      {l.warnings.map((x) => <span key={x} className="warn small">Check: {x}</span>)}
+    </div>
+  )
+  return (
+    <div className="batch">
+      <h2>{title} ({set.length} of {checked.max_lines})</h2>
+      <p className="muted small">
+        {job ? 'All of these print on every résumé.' : 'A résumé prints 2 to 4 of these, chosen for the job.'} Save a line only if it is true and you can explain it in an interview.
+      </p>
+      {set.map((l) => (
+        <div key={l.point} className="set-line">
+          {words(l)}
+          <div className="buttons">
+            {notes[l.point] === undefined && <button onClick={() => setNotes({ ...notes, [l.point]: '' })}>Suggest a change</button>}
+            <button disabled={waiting} onClick={() => choose(points.filter((p) => p !== l.point))}>Leave out</button>
+          </div>
+          {notes[l.point] !== undefined && (
+            <input
+              autoFocus
+              aria-label={`Change to ${l.point}`}
+              placeholder="What should change? For example: too technical, mention Rust"
+              value={notes[l.point]}
+              onChange={(e) => setNotes({ ...notes, [l.point]: e.target.value })}
+            />
+          )}
+        </div>
+      ))}
+      {checked.uncovered.length > 0 && <p className="set-line"><span><strong>Not in any line:</strong> {checked.uncovered.join(', ')}</span></p>}
+      {checked.blocked.filter((b) => !set.some((l) => b.startsWith(`${l.point}: `))).map((b) => <p key={b} className="error">{b}</p>)}
+      {rest.length > 0 && (
+        <details>
+          <summary>{count(rest.length, 'line')} kept but not printed</summary>
+          {rest.map((l) => (
+            <div key={l.point} className="set-line">
+              {words(l)}
+              <div className="buttons">
+                <button disabled={waiting || l.problems.length > 0} onClick={() => choose([...points, l.point])}>Put in</button>
+              </div>
+            </div>
+          ))}
+        </details>
+      )}
+      {children}
+    </div>
   )
 }

@@ -54,18 +54,36 @@ export type ProfileEdit = {
   name: string | null
   text: string
   skills: Record<string, string>
-  approve: string[]
+  /** The points whose lines are printed; null: the owner has not chosen yet. */
+  approve: string[] | null
+  /** Save the new facts and leave the lines as they are in the profile. */
+  keep_old?: boolean
   base: string
 }
 export type ProfileProblem = { line: number | null; why: string }
+/** A résumé line of the text: `printed` when it is in the set, `fresh` when the profile does not have these words. */
+export type ProfileLine = {
+  point: string
+  line: string
+  covers: string[]
+  printed: boolean
+  fresh: boolean
+  problems: string[]
+  warnings: string[]
+}
 export type ProfileCheck = {
   ok: boolean
   text: string
   problems: ProfileProblem[]
   new_skills: string[]
-  new_lines: { point: string; line: string; approved: boolean; problems: string[]; warnings: string[]; fresh: boolean }[]
+  old_lines: { point: string; line: string }[]
+  lines: ProfileLine[]
+  max_lines: number
+  uncovered: string[]
+  blocked: string[]
   notes: string[]
   changes: { where: string; before: string; after: string }[]
+  changed: boolean
   skills_changed: boolean
 }
 export type PromptKind = 'project' | 'job' | 'certification'
