@@ -40,7 +40,12 @@ _UPDATED_RE = re.compile(r"^- updated:\s*(.+)$")
 
 
 class ProfileError(ValueError):
-    """The Skills section breaks the grammar. The message lists every problem with its line."""
+    """The profile breaks its format. The message lists every problem with its line; ``problems`` holds the same as
+    ``(line, why)`` pairs."""
+
+    def __init__(self, message: str, problems: list[tuple[int, str]] | None = None):
+        super().__init__(message)
+        self.problems = problems or []
 
 
 @dataclass(frozen=True)
@@ -64,17 +69,22 @@ def skills_hash(tiers: dict[str, tuple[str, ...]]) -> str:
 
 
 def parse_skills(path: Path | str = DEFAULT_PROFILE_PATH) -> ProfileSkills:
-    raw = Path(path).read_bytes()
+    return skills_from(Path(path).read_bytes(), path)
+
+
+def skills_from(raw: bytes, path: Path | str) -> ProfileSkills:
+    """``parse_skills`` on a file's bytes; ``path`` is only named in errors."""
     lines = raw.decode("utf-8").splitlines()
-    errors: list[str] = []
+    errors: list[tuple[int, str]] = []
 
     def reject(lineno: int, rule: int, why: str) -> None:
-        errors.append(f"line {lineno}: rule {rule}: {why}")
+        errors.append((lineno, f"rule {rule}: {why}"))
 
     headers = [i for i, line in enumerate(lines, start=1) if _HEADER_RE.match(line)]
     if len(headers) != 1:
         where = ", ".join(f"line {i}" for i in headers) if headers else "none found"
-        raise ProfileError(f"{path}: rule 1: need exactly one line starting '## Skills' ({where})")
+        why = f"rule 1: need exactly one line starting '## Skills' ({where})"
+        raise ProfileError(f"{path}: {why}", [(headers[1] if headers else 1, why)])
     header = headers[0]
 
     tiers: dict[str, list[str]] = {}
@@ -142,7 +152,8 @@ def parse_skills(path: Path | str = DEFAULT_PROFILE_PATH) -> ProfileSkills:
         if tier not in tier_line:
             reject(header, 2, f"the {tier.title()} tier is missing (all three are required)")
     if errors:
-        raise ProfileError(f"{path}: {len(errors)} problem(s) in the Skills section\n  " + "\n  ".join(errors))
+        listed = "\n  ".join(f"line {n}: {why}" for n, why in errors)
+        raise ProfileError(f"{path}: {len(errors)} problem(s) in the Skills section\n  {listed}", errors)
 
     last_updated = None
     for line in lines:

@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, ProfileSkills, parse_skills
+from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, ProfileSkills, skills_from
 
 SLOTS = ("scope", "core", "proof", "engineering")  # in story order
 TIERS = ("main", "side")  # a project's weight on a résumé; no tier = main
@@ -172,20 +172,25 @@ def _check_entry(e: Entry, skills: ProfileSkills | None) -> list[tuple[int, str]
 
 
 def read_library(path: Path | str = DEFAULT_PROFILE_PATH) -> Library:
+    return library_from(Path(path).read_bytes(), path)
+
+
+def library_from(raw_file: bytes, path: Path | str) -> Library:
+    """``read_library`` on a file's bytes; ``path`` is only named in errors."""
     problems: list[tuple[int, str]] = []
     skills: ProfileSkills | None = None
-    skills_error = ""
+    skills_error, skills_problems = "", []
     try:
-        skills = parse_skills(path)
+        skills = skills_from(raw_file, path)
     except ProfileError as exc:
-        skills_error = str(exc)
+        skills_error, skills_problems = str(exc), exc.problems
 
     flat: dict[str, dict[str, str]] = {"": {}, "Guidance": {}}
     never_claim: list[str] = []
     entries: list[Entry] = []
     section, seen = "", set()
     target: dict[str, str] | None = flat[""]  # where the next field goes; None = nowhere
-    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    lines = raw_file.decode("utf-8").splitlines()
     if not lines or lines[0].strip() != "# Profile":
         problems.append((1, "the file must start with '# Profile'"))
     for n, raw in enumerate(lines[1:], start=2):
@@ -236,5 +241,6 @@ def read_library(path: Path | str = DEFAULT_PROFILE_PATH) -> Library:
         problems += _check_entry(e, skills)
     if problems or skills is None:
         listed = [f"line {n}: {why}" for n, why in sorted(problems)]
-        raise ProfileError("\n  ".join([f"{path}: {len(listed)} problem(s)", *listed]) + f"\n{skills_error}".rstrip())
+        message = "\n  ".join([f"{path}: {len(listed)} problem(s)", *listed]) + f"\n{skills_error}".rstrip()
+        raise ProfileError(message, sorted([*problems, *skills_problems]))
     return Library(flat[""], flat["Guidance"], never_claim, entries, skills)

@@ -2,7 +2,7 @@
 
 Local only: the server binds 127.0.0.1, and every request but ``/health`` needs ``Authorization: Bearer <token>``
 with the token the app generated for this launch. Read-mostly: it lists and shows jobs, packets and runs, starts
-pipeline stages (``runs.py``), and records the owner's own triage. It never submits or sends anything, and it never
+pipeline stages (``runs.py``), records the owner's own triage, and saves the owner's changes to the profile. It never submits or sends anything, and it never
 returns a secret or the database address.
 """
 
@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import secrets
 from collections.abc import Iterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
@@ -21,7 +21,10 @@ from pydantic import BaseModel
 
 from hiredra.api.runs import Runs
 from hiredra.autofill import batch
+from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError
+from hiredra.resume import edit
 from hiredra.resume.packet import PACKETS_DIR, folder_name
+from hiredra.resume.settings import load_resume_config
 from hiredra.storage import artifacts_for, connect, get_job, release_job, set_status, status_counts
 
 VIEWS = {
@@ -53,8 +56,25 @@ class Decision(BaseModel):
     confirmation: str = ""
 
 
+class ProfileEdit(BaseModel):
+    section: str
+    name: str | None = None
+    text: str
+    skills: dict[str, str] = {}
+    approve: list[str] = []
+    base: str = ""  # the hash of the profile the owner was looking at (needed to save)
+
+    def edit(self) -> edit.Edit:
+        return edit.Edit(self.section, self.text, self.name, self.skills, frozenset(self.approve))
+
+
+class RestoreProfile(BaseModel):
+    version: str
+    base: str
+
+
 def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = None,
-               packets_dir: Path = PACKETS_DIR) -> FastAPI:  # fmt: skip
+               packets_dir: Path = PACKETS_DIR, profile_path: Path = DEFAULT_PROFILE_PATH) -> FastAPI:  # fmt: skip
     if not token:
         raise ValueError("the API needs a token")
     run_table = runs or Runs()
@@ -147,6 +167,47 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
     @app.get("/jobs/{job_key:path}", dependencies=[Depends(auth)])
     def job(job_key: str, conn=Depends(db)):
         return jsonable_encoder(job_or_404(conn, job_key))
+
+    @contextmanager
+    def profile_errors() -> Iterator[None]:
+        try:
+            yield
+        except edit.StaleProfile as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except (KeyError, FileNotFoundError) as exc:
+            why = "there is no profile yet" if isinstance(exc, FileNotFoundError) else exc.args[0]
+            raise HTTPException(status_code=404, detail=why) from exc
+        except ProfileError as exc:
+            raise HTTPException(status_code=422, detail=f"the profile file is broken: {exc}") from exc
+
+    def banned() -> tuple[str, ...]:
+        return tuple(load_resume_config().banned_phrases)
+
+    @app.get("/profile", dependencies=[Depends(auth)])
+    def profile():
+        with profile_errors():
+            return edit.view(profile_path)
+
+    @app.post("/profile/check", dependencies=[Depends(auth)])
+    def check_profile(body: ProfileEdit):
+        """What saving this text would do. Writes nothing."""
+        with profile_errors():
+            return edit.check(profile_path.read_bytes(), body.edit(), banned=banned()).view()
+
+    @app.post("/profile/save", dependencies=[Depends(auth)])
+    def save_profile(body: ProfileEdit):
+        with profile_errors():
+            checked, version = edit.save(body.edit(), base=body.base, path=profile_path, banned=banned())
+        return checked.view() | {"saved": version is not None, "version": version}
+
+    @app.get("/profile/history", dependencies=[Depends(auth)])
+    def profile_history():
+        return edit.history(profile_path)
+
+    @app.post("/profile/restore", dependencies=[Depends(auth)])
+    def restore_profile(body: RestoreProfile):
+        with profile_errors():
+            return {"ok": True, "skills_changed": edit.restore(body.version, base=body.base, path=profile_path)}
 
     @app.post("/runs/{stage}", dependencies=[Depends(auth)])
     def start_run(stage: str, body: StartRun | None = None):
