@@ -133,9 +133,39 @@ def plan_overlay(
     return plan
 
 
-def write_links(plan: OverlayPlan, path: Path | str = DEFAULT_LINKS_PATH) -> Path:
-    """The review file: every vector proposal, starting ``"approve": false``."""
+def _links(path: Path | str) -> dict:
     p = Path(path)
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def waiting_links(profile: ProfileSkills, path: Path | str = DEFAULT_LINKS_PATH) -> list[dict]:
+    """The proposals for this profile that the owner has not answered in the app yet."""
+    data = _links(path)
+    if data.get("skills_hash") != profile.skills_hash:
+        return []
+    return [link for link in data.get("links") or [] if not link.get("decided")]
+
+
+def answer_links(same: dict[str, bool], path: Path | str = DEFAULT_LINKS_PATH) -> None:
+    """Record the owner's answer per token: the same skill as the proposed node, or a different one."""
+    data = _links(path)
+    links = {link["token"]: link for link in data.get("links") or []}
+    if unknown := same.keys() - links.keys():
+        raise KeyError(f"no question about: {', '.join(sorted(unknown))}")
+    for token, yes in same.items():
+        links[token] |= {"approve": yes, "decided": True}
+    Path(path).write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+def write_links(plan: OverlayPlan, path: Path | str = DEFAULT_LINKS_PATH) -> Path:
+    """The review file: every vector proposal, starting ``"approve": false``. An answer already given to the same
+    question (``answer_links``) is kept."""
+    p = Path(path)
+    answered = {
+        (k["token"], k["node"]): {"approve": k["approve"], "decided": True}
+        for k in _links(p).get("links") or []
+        if k.get("decided")
+    }
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(
         json.dumps(
@@ -148,6 +178,7 @@ def write_links(plan: OverlayPlan, path: Path | str = DEFAULT_LINKS_PATH) -> Pat
                 ),
                 "links": [
                     {"token": m.token, "tier": m.tier, "node": m.node, "cosine": m.cosine, "approve": False}
+                    | answered.get((m.token, m.node), {})
                     for m in plan.by_step("vector")
                 ],
             },

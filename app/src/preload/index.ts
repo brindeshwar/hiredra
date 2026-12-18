@@ -1,4 +1,4 @@
-// The only bridge from the page to the main process: four calls, nothing else. No raw ipcRenderer is exposed.
+// The only bridge from the page to the main process: five calls, nothing else. No raw ipcRenderer is exposed.
 
 import { contextBridge, ipcRenderer } from 'electron'
 
@@ -13,6 +13,7 @@ const bridge = {
   },
   openPacketFile: (jobKey: string, name: string): Promise<void> =>
     ipcRenderer.invoke('hiredra:open-packet-file', jobKey, name),
+  openExport: (name: string): Promise<void> => ipcRenderer.invoke('hiredra:open-export', name),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hiredra:open-external', url)
 }
 

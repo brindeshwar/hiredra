@@ -6,6 +6,7 @@ import { Sidecar } from './sidecar'
 import {
   CONTENT_SECURITY_POLICY,
   DEV_CONTENT_SECURITY_POLICY,
+  exportFilePath,
   isAllowedCall,
   isAllowedPermission,
   isSafeExternal,
@@ -16,6 +17,7 @@ import {
 // The app lives in <repo>/app; the pipeline and its data are one level up.
 const repoRoot = resolve(app.getAppPath(), '..')
 const packetsRoot = join(repoRoot, 'data', 'packets')
+const exportsRoot = join(repoRoot, 'data', 'exports')
 let win: BrowserWindow | null = null
 
 const sidecar = new Sidecar(repoRoot, (s) => win?.webContents.send('hiredra:sidecar', s))
@@ -64,6 +66,13 @@ app.whenReady().then(() => {
     if (!fromApp(event)) throw new Error('refused: not the app')
     const file = packetFilePath(packetsRoot, jobKey, name)
     if (!file) throw new Error('refused: not a packet file')
+    const error = await shell.openPath(file)
+    if (error) throw new Error(error)
+  })
+  ipcMain.handle('hiredra:open-export', async (event, name: string) => {
+    if (!fromApp(event)) throw new Error('refused: not the app')
+    const file = exportFilePath(exportsRoot, name)
+    if (!file) throw new Error('refused: not an exported file')
     const error = await shell.openPath(file)
     if (error) throw new Error(error)
   })

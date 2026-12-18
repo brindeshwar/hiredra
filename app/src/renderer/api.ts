@@ -86,6 +86,8 @@ export type ProfileCheck = {
   changed: boolean
   skills_changed: boolean
 }
+/** Whether job scores still use other skills than the profile's, and the skills the owner must be asked about first. */
+export type RescoreNeeded = { needed: boolean; jobs: number; links: { token: string; node: string }[] }
 export type PromptKind = 'project' | 'job' | 'certification'
 
 export type Bridge = {
@@ -93,6 +95,7 @@ export type Bridge = {
   sidecarStatus: () => Promise<{ state: string; detail: string }>
   onSidecarStatus: (listener: (s: { state: string; detail: string }) => void) => () => void
   openPacketFile: (jobKey: string, name: string) => Promise<void>
+  openExport: (name: string) => Promise<void>
   openExternal: (url: string) => Promise<void>
 }
 
@@ -129,6 +132,11 @@ export function makeApi(bridge: Bridge) {
     profileHistory: () => get<{ version: string; replaced_at: string }[]>('/profile/history'),
     restoreProfile: (version: string, base: string) =>
       post<{ ok: boolean; skills_changed: boolean }>('/profile/restore', { version, base }),
+    rescoreNeeded: () => get<RescoreNeeded>('/profile/rescore'),
+    startRescore: () => post<Run>('/runs/rescore'),
+    answerLinks: (same: Record<string, boolean>) => post<{ ok: boolean }>('/profile/links', { same }),
+    exportProfile: () => post<{ files: string[]; pages: number | null }>('/profile/export'),
+    openExport: (name: string) => bridge.openExport(name),
     openPacketFile: (key: string, name: string) => bridge.openPacketFile(key, name),
     openExternal: (url: string) => bridge.openExternal(url),
     raw: { get, post }

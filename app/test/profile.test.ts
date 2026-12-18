@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { changeRequest, problemReport, savedMessage } from '../src/renderer/screens/Profile'
+import { stepOf } from '../src/renderer/screens/Rescore'
 
 describe('the Profile screen', () => {
   it('writes the problems as a message the chat can act on', () => {
@@ -28,14 +29,20 @@ describe('the Profile screen', () => {
     expect(message).toContain('at most 4 lines')
   })
 
+  it('shows the step a re-score is at', () => {
+    expect(stepOf([])).toBe('Starting')
+    expect(stepOf(['STEP 1 of 4: matching', 'x', 'STEP 2 of 4: updating your skills', 'log'])).toBe('Step 2 of 4: updating your skills')
+  })
+
   it('says what a save did', () => {
     const line = (printed: boolean) => ({ point: 'a', line: 'A line.', covers: [], printed, fresh: true, problems: [], warnings: [] })
     const saved = {
-      ok: true, text: '', problems: [], new_skills: [], old_lines: [], lines: [line(true), line(false)], max_lines: 4,
+      saved: true, ok: true, text: '### Exporter\n- type: project', problems: [], new_skills: [], old_lines: [], lines: [line(true), line(false)], max_lines: 4,
       uncovered: [], blocked: [], notes: [], changes: [], changed: true, skills_changed: false
     }
-    expect(savedMessage('Exporter', saved)).toBe('Saved Exporter. 1 line can now be printed on your résumés.')
-    expect(savedMessage('Skills', { ...saved, lines: [] })).toBe('Saved Skills.')
+    expect(savedMessage('Projects', saved)).toBe('Saved Exporter. 1 line can now be printed on your résumés.')
+    expect(savedMessage('Skills', { ...saved, text: '- python', lines: [] })).toBe('Saved Skills.')
+    expect(savedMessage('Projects', { ...saved, saved: false })).toBe('Nothing to save: Exporter is unchanged.')
   })
 
   it('asks the chat to merge when there are more lines than the limit, and names the untold work', () => {

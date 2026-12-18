@@ -43,7 +43,7 @@ class ProfileText:
         return [e for e in self.entries if e.section == name]
 
 
-def _titles(value: str) -> str:
+def all_titles(value: str) -> str:
     """``agent_llm=AI Engineer; backend=Software Engineer`` -> "AI Engineer / Software Engineer"."""
     titles = [part.partition("=")[2].strip() or part.strip() for part in value.split(";") if part.strip()]
     return " / ".join(dict.fromkeys(titles))
@@ -52,7 +52,7 @@ def _titles(value: str) -> str:
 def _entry(e: lib.Entry) -> Entry:
     f = e.fields
     job = e.type == "job"
-    role = _titles(f["titles"]) if job else f["tagline"]
+    role = all_titles(f["titles"]) if job else f["tagline"]
     return Entry(
         section="experience" if job else "projects",
         heading=f"{e.name} — {role}, {f['dates']}" if job else f"{e.name} — {role}",
