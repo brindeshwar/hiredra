@@ -155,7 +155,8 @@ def test_history_and_an_exact_restore(profile):
     assert profile.read_bytes() == original  # byte for byte
     newest = edit.history(profile)[0]["version"]
     assert (profile.parent / "history" / f"{newest}.md").read_bytes() == changed  # and the restore can be undone
-    for bad in ("nope", "../profile", "20260101T000000-000000"):
+    (profile.parent / "history" / "notes.md").write_bytes(original)  # a file the app did not make
+    for bad in ("nope", "notes", "../profile", "20260101T000000-000000", f"{version}\n", f"../history/{version}"):
         with pytest.raises(KeyError):
             edit.restore(bad, base=digest(original), path=profile)
     (profile.parent / "history" / f"{version}.md").write_text("# Profile\nbroken", encoding="utf-8")

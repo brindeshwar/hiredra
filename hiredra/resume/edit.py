@@ -30,7 +30,7 @@ FLAT = ("", "Guidance", "Never claim", "Skills")  # sections without entries; ""
 NEWEST_FIRST = ("Education", "Certifications", "Experience")  # a new entry goes on top; elsewhere, at the end
 DROP = "drop"
 _TOKEN = re.compile(r"^[a-z0-9][a-z0-9+#./-]*$")
-_VERSION = re.compile(r"^\d{8}T\d{6}-\d{6}$")
+_VERSION = re.compile(r"\d{8}T\d{6}-\d{6}")
 _WRITE = threading.Lock()
 
 
@@ -302,22 +302,27 @@ def save(
         return checked, _replace(path, raw, _stamp_updated(checked.result, today or date.today()))
 
 
+def _versions(path: Path) -> dict[str, Path]:
+    """The files in the history folder, by version. A version asked for is only ever looked up here: no path is built
+    from what the caller sent."""
+    return {p.stem: p for p in (path.parent / "history").glob("*.md") if _VERSION.fullmatch(p.stem)}
+
+
 def history(path: Path | str = DEFAULT_PROFILE_PATH) -> list[dict]:
     """The kept versions, newest first. ``replaced_at`` is when the version stopped being the current one."""
-    found = [p.stem for p in (Path(path).parent / "history").glob("*.md") if _VERSION.match(p.stem)]
     when = lambda v: datetime.strptime(v, "%Y%m%dT%H%M%S-%f").replace(tzinfo=UTC).isoformat(timespec="seconds")  # noqa: E731
-    return [{"version": v, "replaced_at": when(v)} for v in sorted(found, reverse=True)]
+    return [{"version": v, "replaced_at": when(v)} for v in sorted(_versions(Path(path)), reverse=True)]
 
 
 def restore(version: str, *, base: str, path: Path | str = DEFAULT_PROFILE_PATH) -> bool:
     """Put an old version back, byte for byte; the current one goes into the history. True if the skills changed."""
     path = Path(path)
-    old = path.parent / "history" / f"{version}.md"
-    if not _VERSION.match(version) or not old.exists():
+    old = _versions(path).get(version)
+    if old is None:
         raise KeyError(f"no saved version {version!r}")
     with _WRITE:
         raw, wanted = _current(path, base), old.read_bytes()
-        library_from(wanted, f"the version {version}")  # never put a broken file in place
+        library_from(wanted, f"the version {old.stem}")  # never put a broken file in place
         _replace(path, raw, wanted)
     return skills_from(raw, path).skills_hash != skills_from(wanted, path).skills_hash
 
