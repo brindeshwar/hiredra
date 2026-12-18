@@ -241,7 +241,7 @@ def _notes(entry: Entry, n: int) -> list[str]:
     """Why a résumé would leave the entry off with ``n`` lines in its set (``hiredra.resume.choose``)."""
     if entry.type == "job" and n == 0:
         return ["With no approved line, this job is left off every résumé."]
-    if entry.type in ("project", "research") and n < MIN_PROJECT_LINES and not entry.always:
+    if entry.type in ("project", "research") and n < MIN_PROJECT_LINES and not (entry.always or entry.achievement):
         return [f"A résumé prints a project only with {MIN_PROJECT_LINES} or more approved lines. This one has {n}, "
                 "so it is left off every résumé."]  # fmt: skip
     return []

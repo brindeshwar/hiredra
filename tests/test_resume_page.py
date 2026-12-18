@@ -99,21 +99,40 @@ def test_trimming_cuts_a_repeated_skill_before_the_only_proof_of_one(tmp_path):
     assert trim_step(c) is None  # the scope line is never cut
 
 
-def test_a_project_goes_only_when_every_line_that_can_go_is_gone_and_never_an_always_one(tmp_path):
+def test_a_project_goes_only_when_every_line_that_can_go_is_gone_and_never_one_with_an_order(tmp_path):
     lib = _lib(tmp_path)
     c = _choice(lib)
     pipeline = _project(lib, "Pipeline", [_line("p1", "scope", 1, ["python"]), _line("p2", "core", 1, ["x"]),
                                           _line("p3", "proof", 2, ["y"]), _line("p4", "core", 3, ["z"])], 3, "1")  # fmt: skip
     two = lambda n: [_line(f"{n}1", "scope", 1, [n]), _line(f"{n}2", "core", 1, [f"{n}x"])]  # noqa: E731
     paper = ChosenEntry(lib.entries[0], "", two("a"), 0.0)
-    paper.entry.fields["tier"] = "always"
+    paper.entry.fields["achievement"] = "A Paper on Queues | Preprint | Oct 2026"
     weak, busy = ChosenEntry(lib.entries[1], "", two("w"), 0.5), ChosenEntry(lib.entries[2], "", two("b"), 2.0)
-    c.projects = [pipeline, weak, busy, paper]
+    c.projects = [pipeline, paper, busy, weak]
     c.skills = [("Backend", [SkillItem("docker", "Docker", "job-nice", (f"{weak.entry.name} / w2",))])]
     assert [trim_step(c) for _ in range(3)] == ["Pipeline / p2", "Pipeline / p3", weak.entry.name]
     assert c.skills == []  # its evidence went with it
-    assert trim_step(c) == busy.entry.name and trim_step(c) is None
+    assert trim_step(c) == busy.entry.name and trim_step(c) is None  # two stay
     assert c.projects == [pipeline, paper]
+    c.projects = [busy, pipeline, paper]
+    assert trim_step(c) == paper.entry.name and c.achievements == [paper.entry]  # it becomes the line, never nothing
+    assert c.projects == [busy, pipeline]
+
+
+def test_a_paper_that_is_not_a_project_is_one_line_above_the_certificates(tmp_path):
+    lib = _lib(tmp_path)
+    c = _choice(lib)
+    paper = next(e for e in lib.entries if e.name == "Pipeline")
+    paper.fields |= {"achievement": "A Paper on Queues | Preprint | Oct 2026", "links": "example.org/paper"}
+    c.achievements = [paper]
+    path = render_choice(c, lib, tmp_path / "r.docx")
+    texts = _texts(path)
+    at = texts.index("ACHIEVEMENTS")
+    assert texts[at + 1 :] == ["A Paper on Queues | Preprint\tOct 2026", "Example Certificate | Example Org\tNov 2026"]
+    assert "CERTIFICATIONS" not in texts
+    assert "https://example.org/paper" in {
+        r.target_ref for r in Document(str(path)).part.rels.values() if r.is_external
+    }
 
 
 def test_fit_tries_ten_then_nine_and_a_half_then_trims(tmp_path):

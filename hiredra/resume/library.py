@@ -21,7 +21,7 @@ from pathlib import Path
 from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, ProfileSkills, skills_from
 
 SLOTS = ("scope", "core", "proof", "engineering")  # in story order
-TIERS = ("always", "main", "side")  # a project's weight on a résumé; no tier = main
+TIERS = ("main", "side")  # a project's weight on a résumé; no tier = main
 STATUSES = ("done", "in progress", "planned")
 JOB_LINES, PROJECT_LINES = 4, 5  # an entry's limit of printed lines when it has no ``max-lines``
 
@@ -30,7 +30,8 @@ _FLAT = {  # sections without entries: their allowed keys, None = any key
     "": {"name", "city", "email", "phone", "linkedin", "github", "portfolio", "updated"},
     "Guidance": None,
 }
-_PROJECT_KEYS = {"max-lines", "dates", "status", "order", "tier", "heading", "links", "about", "stack", "note"}
+_PROJECT_KEYS = {"max-lines", "dates", "status", "order", "tier", "achievement", "heading", "links", "about",
+                 "stack", "note"}  # fmt: skip
 #: entry type -> (its section, required keys, optional keys). Printed on the résumé as written: a job's
 #: ``headline`` (the italic line under it; else the first sentence of ``about``), a project's or a degree's
 #: ``heading`` (else "Name: tagline", or the degree's name) and a degree's ``detail`` line.
@@ -46,6 +47,8 @@ _POINT_KEYS = {"what", "proof", "how", "skills", "status", "line", "covers", "pi
 _FIELD = re.compile(r"^- ([a-z][a-z0-9-]*):\s*(.*)$")
 _GROUP_KEY = re.compile(r"^skill-group-(\d+)$")
 _DATES = re.compile(r"^[A-Z][a-z]{2} \d{4} - ([A-Z][a-z]{2} \d{4}|present)$")
+
+_ACHIEVEMENT = re.compile(r"^([^|]+) \| ([^|]+) \| ([A-Z][a-z]{2} \d{4})$")
 
 
 @dataclass
@@ -104,8 +107,14 @@ class Entry:
 
     @property
     def always(self) -> bool:
-        """A project every résumé prints: at the top (``order``) or where its match puts it (``tier: always``)."""
-        return bool(self.fields.get("order")) or self.tier == "always"
+        """A project every résumé prints (``order``): where its match puts it, and first when there is no job."""
+        return bool(self.fields.get("order"))
+
+    @property
+    def achievement(self) -> tuple[str, str, str] | None:
+        """``title | detail | date``: the line under ACHIEVEMENTS on a résumé that does not print the project."""
+        m = _ACHIEVEMENT.match(self.fields.get("achievement", ""))
+        return (m[1], m[2], m[3]) if m else None
 
     @property
     def max_lines(self) -> int:
@@ -191,6 +200,8 @@ def _check_entry(e: Entry, skills: ProfileSkills | None) -> list[tuple[int, str]
         out.append((e.lineno, f"{e.name}: max-lines {e.fields['max-lines']!r} is not a number from 1 to 99"))
     if e.fields.get("tier", "main") not in TIERS:
         out.append((e.lineno, f"{e.name}: tier {e.fields['tier']!r} must be one of {', '.join(TIERS)}"))
+    if "achievement" in e.fields and not e.achievement:
+        out.append((e.lineno, f"{e.name}: achievement must look like 'Title | what it is | Oct 2026'"))
     for p in e.points:
         out += _check_point(p, e, skills)
     return out
