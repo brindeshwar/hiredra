@@ -7,7 +7,7 @@
 embedding:
   # Qwen3 on the CPU inside Hiredra (needs `uv sync --group embed`; no network, no quota). Switched from
   # Google's gemini-embedding-2 on 2026-10-29 (plan unit DB4, decision D1.15; the model comparison is
-  # docs/model-selection-embedding.md). The Gemini embedding code was removed afterwards.
+  # docs/models.md). The Gemini embedding code was removed afterwards.
   model: Qwen/Qwen3-Embedding-0.6B
   dimensions: 1024
 

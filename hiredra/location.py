@@ -21,7 +21,7 @@ Adapted for Hiredra:
 
 Recognition rules added 2026-10-27 from freehire's ``internal/dict/location``
 (MIT), each measured over every job in the database before adoption
-(docs/freehire-merge/04-verification.md sec 7): 2-letter country codes and the
+(the freehire location check): 2-letter country codes and the
 US-state clash rule ("KA, IN" and "Bangalore, IN" were read as Indiana), the
 GeoNames city table as a last resort (``geonames_cities.tsv``), a spaced dash
 as a separator, UK postcodes, region and subdivision names, Cyrillic city
@@ -1295,7 +1295,7 @@ def _load_geonames() -> dict[str, tuple[str, bool]]:
     return out
 
 
-# Hiredra addition (2026-10-27, docs/freehire-merge/04-verification.md sec 7), from freehire's
+# Hiredra addition (2026-10-27, the freehire location check), from freehire's
 # internal/dict/location (MIT). ~34k GeoNames places: the evidence that a city is North American (to read a
 # clashing 2-letter code) and the last-resort country of a line that states none.
 _GEONAMES = _load_geonames()

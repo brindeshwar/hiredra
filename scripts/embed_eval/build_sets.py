@@ -1,4 +1,4 @@
-"""Build the evaluation sets for the local-embedding comparison (docs/model-selection-embedding.md).
+"""Build the evaluation sets for the local-embedding comparison (docs/models.md).
 
 Gold: the owner-accepted 174 pairs (calibration/skill_pairs.csv), used exactly as Step 5 uses them.
 Silver: a larger set built from labels that already exist, at no labelling cost:

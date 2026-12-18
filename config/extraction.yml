@@ -99,7 +99,7 @@ skill_synonyms:
   a/b testing: [a/b test, ab test]
   ci/cd: [ci cd, continuous integration, continuous delivery]
 
-# --- Fallback provider (docs/model-selection-extraction.md) ---------------------------------
+# --- Fallback provider (docs/models.md) ---------------------------------
 # When Gemini's daily budget is spent, the same run continues on this model for the remaining jobs.
 # `python -m hiredra.extraction --provider nvidia` forces it (big re-runs). The owner accepted
 # NVIDIA's API trial terms for this use (docs/decisions.md). Key: NVIDIA_API_KEY in .env.

@@ -1,6 +1,6 @@
 # Hiredra end-to-end build: report for the owner's review
 
-The brief is `BUILD_E2E.md`. This build adds the parts after scoring, so the whole system now runs end to end:
+This build adds the parts after scoring, so the whole system now runs end to end:
 tailored packets (a résumé and cover letter per job), a local API, a desktop app, and an application filler that
 prepares every form and never submits. "Functional, not perfect": it works on real jobs; refinement and edge cases
 come later.

@@ -14,7 +14,7 @@
 #   member of technical staff                — common AI-lab generic IC title
 # "data architect" was considered and dropped: "architect" is already a
 # senior term below, so the addition would be dead (seniority runs first).
-# 2026-10-29, freehire step-7 comparison on 20,772 jobs (docs/freehire-merge/07-step7-filter.md), owner ticked:
+# 2026-10-29, freehire step-7 comparison on 20,772 jobs (docs/decisions.md Part 3), owner ticked:
 #   F3: the bare "agent" kept call-centre, front-desk, collections and insurance agents -> "ai agent" and
 #       "agent engineer" instead.
 #   F5: titles freehire files as software/data/AI that this list missed -> the additions at the end.

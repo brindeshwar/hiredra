@@ -315,7 +315,7 @@ def test_the_flag_is_removed_from_the_city_name():
     assert parse("\U0001f1ec\U0001f1e7")["cities"] == []
 
 
-# --- recognition fixes (2026-10-27, docs/freehire-merge/04-verification.md sec 7) -------------------
+# --- recognition fixes (2026-10-27, the freehire location check) -------------------
 # Every location below is a real string from our database. The first group were Indian jobs dropped as
 # "restricted to US": a 2-letter "IN" was always read as Indiana.
 @pytest.mark.parametrize(

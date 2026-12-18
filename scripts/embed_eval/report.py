@@ -1,4 +1,4 @@
-"""Score every embedded (model, variant) and write the comparison table (docs/model-selection-embedding.md).
+"""Score every embedded (model, variant) and write the comparison table (docs/models.md).
 
 Project venv:  PYTHONPATH=. uv run python scripts/embed_eval/report.py
 Gold: thresholds tuned and holdout-scored with the SAME code as Step 5 (hiredra.graph.calibrate.calibrate).

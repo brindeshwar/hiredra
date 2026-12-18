@@ -1,4 +1,4 @@
-# Postgres + pgvector for Hiredra (decision D1.1, docs/freehire-merge/01-storage.md).
+# Postgres + pgvector for Hiredra (decision D1.1, docs/decisions.md Part 3).
 #
 #   docker compose up -d      # start (data persists in the named volume)
 #   docker compose down       # stop; the data stays

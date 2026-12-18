@@ -2,7 +2,7 @@
 
 The parity fixture is freehire's own test texts tagged by freehire's Go ``skilltag.Parse`` at commit 0e715dfc
 (the expected output came from running the Go code, not from reading it). The port also matched the Go code
-on all 665 real job descriptions of the step-9 comparison (docs/freehire-merge/09-step10-vocabulary.md).
+on all 665 real job descriptions of the step-9 comparison (docs/decisions.md Part 3).
 """
 
 from __future__ import annotations

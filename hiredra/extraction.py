@@ -110,7 +110,7 @@ class ExtractionConfig:
     describe_requests_per_day: int = 60
     describe_reserve: int = 50
     same_skill_fillers: frozenset = frozenset()
-    # Fallback provider (docs/model-selection-extraction.md): used when Gemini's daily budget is spent.
+    # Fallback provider (docs/models.md): used when Gemini's daily budget is spent.
     fallback_provider: str | None = None  # "nvidia" or None
     fallback_model: str = ""
     fallback_base_url: str = "https://integrate.api.nvidia.com/v1"

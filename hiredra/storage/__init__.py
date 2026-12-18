@@ -1,6 +1,6 @@
 """Hiredra storage layer — Postgres persistence for jobs, status, and outcomes.
 
-The schema is ``migrations/*.sql`` (docs/freehire-merge/05-schema.md); see also ``docs/sourcing.md`` §10.
+The schema is ``migrations/*.sql`` (docs/decisions.md Part 3); see also ``docs/sourcing.md`` §10.
 """
 
 from hiredra.storage.db import (
