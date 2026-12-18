@@ -91,8 +91,8 @@ export function packetFilePath(packetsRoot: string, jobKey: string, name: string
   return full.startsWith(root + sep) ? full : null
 }
 
-/** The whole profile as files (the Profile screen's Export). */
-export const EXPORT_FILES = new Set(['profile.docx', 'profile.pdf'])
+/** The résumé for no particular job (the Profile screen's Export). */
+export const EXPORT_FILES = new Set(['resume.docx', 'resume.pdf'])
 
 /** The absolute path of an exported file, or null when it is not one. */
 export function exportFilePath(exportsRoot: string, name: string): string | null {

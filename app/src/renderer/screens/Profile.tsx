@@ -94,7 +94,7 @@ export function ProfileScreen({ api }: ScreenProps) {
         <h1>Profile</h1>
         <div>
           {p?.updated && <span className="muted small">Updated {p.updated} </span>}
-          <Busy disabled={!p} onClick={async () => setExported(await api.exportProfile())}>Export to Word and PDF</Busy>{' '}
+          <Busy disabled={!p} onClick={async () => setExported(await api.exportProfile())}>Export résumé</Busy>{' '}
           <button onClick={() => setShowHistory(!showHistory)}>{showHistory ? 'Close history' : 'History'}</button>
         </div>
       </header>
@@ -117,8 +117,8 @@ export function ProfileScreen({ api }: ScreenProps) {
       {exported && (
         <div className="note profile-row">
           <span>
-            <strong>✓ Exported{exported.pages ? ` on ${count(exported.pages, 'page')}` : ''}.</strong> It has your approved lines, Strong and Working skills, education and certificates, never your facts or notes.
-            {!exported.files.includes('profile.pdf') && ' No PDF: this computer could not make one from the Word file.'}
+            <strong>✓ Exported{exported.pages ? ` on ${count(exported.pages, 'page')}` : ''}.</strong> Your résumé for no particular job: the lines that best show your core skills. A job's own résumé is made on the Pipeline screen.
+            {!exported.files.includes('resume.pdf') && ' No PDF: this computer could not make one from the Word file.'}
           </span>
           <span className="buttons">
             {exported.files.map((f) => <Busy key={f} onClick={() => api.openExport(f)}>{f.endsWith('.pdf') ? 'Open PDF' : 'Open Word file'}</Busy>)}

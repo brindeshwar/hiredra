@@ -27,12 +27,10 @@ from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor, Twips
 from docx.styles.style import ParagraphStyle
 
-from hiredra.resume.choose import _BOLD, MIN_PROJECT_LINES, Choice, ChosenEntry, ChosenLine, SkillItem
+from hiredra.resume.choose import _BOLD, MIN_PROJECT_LINES, Choice, ChosenEntry, ChosenLine, choose, core_needs
 from hiredra.resume.library import Entry, Library
 from hiredra.resume.pdf import PdfUnavailable, page_count, to_pdf
 from hiredra.resume.settings import SkillDisplay
-from hiredra.resume.skills import build_skills
-from hiredra.resume.source import all_titles
 from hiredra.resume.word import clean
 
 SIZES = (10.0, 9.5)  # body type, largest first (rule C2)
@@ -67,6 +65,13 @@ class _Page:
         for setting in self.doc.settings.element.iter(qn("w:compatSetting")):  # Word 2013+ layout, as the owner's file
             if setting.get(qn("w:name")) == "compatibilityMode":
                 setting.set(qn("w:val"), "15")
+        for level in self.doc.part.numbering_part.element.iter(qn("w:lvl")):  # the body font's own bullet, as there
+            mark = level.find(qn("w:lvlText"))
+            if mark is not None and mark.get(qn("w:val")) == "\uf0b7":  # the Symbol font's, which prints heavier
+                mark.set(qn("w:val"), "•")
+                for fonts in level.iter(qn("w:rFonts")):
+                    fonts.set(qn("w:ascii"), FONT)
+                    fonts.set(qn("w:hAnsi"), FONT)
 
     def para(self, align=WD_ALIGN_PARAGRAPH.JUSTIFY, *, before: float = 0, after: float = 0, style: str | None = None):
         p = self.doc.add_paragraph(style=style)
@@ -226,43 +231,6 @@ def render_choice(choice: Choice, lib: Library, path: Path | str, size: float = 
     return path
 
 
-def write_profile(lib: Library, display: SkillDisplay, out_dir: Path | str, *, name: str = "profile") -> PageFit:
-    """The whole profile as ``<name>.docx`` and its PDF, for no job in particular: every job, project and research entry
-    that has an approved line, with all its approved lines, and every Strong or Working skill. The facts, the notes, the
-    lines that are not printed and the Familiar skills never appear. It takes the pages it needs, in the smaller type if
-    that saves one."""
-
-    def whole(e: Entry, title: str = "") -> ChosenEntry:
-        lines = [ChosenLine(p.id, p.slot, _BOLD.sub(r"\1", p.line), 0.0, []) for p in e.lines]
-        return ChosenEntry(e, title, lines, 0.0)
-
-    projects = sorted(lib.of_type("project", "research"), key=lambda e: int(e.fields.get("order", "99")))
-    choice = Choice(
-        jobs=[whole(e, all_titles(e.fields["titles"])) for e in lib.of_type("job") if e.lines],
-        projects=[whole(e) for e in projects if e.lines],
-        skills=[
-            (g.category, [SkillItem("", text, "core") for text in g.items])
-            for g in build_skills(lib.skills, (), display, per_category=len(lib.skills.tokens()))
-        ],
-    )
-    docx = Path(out_dir) / f"{name}.docx"
-    docx.with_suffix(".pdf").unlink(missing_ok=True)  # if no new PDF can be made, an older profile's must not stay
-
-    def made(size: float) -> PageFit:
-        render_choice(choice, lib, docx, size)
-        try:
-            pdf, pages = _measure(docx)
-        except PdfUnavailable:
-            return PageFit(choice, docx, None, None, size)
-        return PageFit(choice, docx, pdf, pages, size)
-
-    normal = made(SIZES[0])
-    if not normal.pages or normal.pages == 1:
-        return normal
-    smaller = made(SIZES[1])
-    return smaller if smaller.pages and smaller.pages < normal.pages else made(SIZES[0])
-
-
 def _ordered(c: ChosenEntry) -> bool:
     return bool(c.entry.fields.get("order"))
 
@@ -374,3 +342,13 @@ def fit_choice(
     except PdfUnavailable:
         return PageFit(choice, docx, None, None, size, dropped)
     return PageFit(choice, docx, pdf, pages, size, dropped)
+
+
+def write_general(lib: Library, display: SkillDisplay, out_dir: Path | str, *, name: str = "resume") -> PageFit:
+    """The résumé for no particular job: made and fitted to one page as for a job that asks for the owner's core skills."""
+    choice = choose(lib, core_needs(lib), display)
+    for _, items in choice.skills:
+        for item in items:
+            item.source = "core"  # every one was "asked for": bold would say nothing
+    (Path(out_dir) / f"{name}.pdf").unlink(missing_ok=True)  # an older one must not stay if no new PDF can be made
+    return fit_choice(choice, lib, out_dir, name=name)

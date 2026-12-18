@@ -27,7 +27,7 @@ from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, parse_skills
 from hiredra.resume import edit
 from hiredra.resume.library import read_library
 from hiredra.resume.packet import PACKETS_DIR, folder_name
-from hiredra.resume.page import write_profile
+from hiredra.resume.page import write_general
 from hiredra.resume.prompts import KINDS, prompt
 from hiredra.resume.settings import load_resume_config, load_skill_display
 from hiredra.storage import artifacts_for, connect, get_job, release_job, set_status, status_counts
@@ -231,12 +231,12 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
             return {"ok": True, "skills_changed": edit.restore(body.version, base=body.base, path=profile_path)}
 
     @app.post("/profile/export", dependencies=[Depends(auth)])
-    def export_profile():
-        """The whole profile as a Word file and a PDF, in ``data/exports``."""
+    def export_resume():
+        """The résumé for no particular job, as a Word file and a PDF, in ``data/exports``."""
         with profile_errors():
             library = read_library(profile_path)
         try:
-            made = write_profile(library, load_skill_display(), exports_dir)
+            made = write_general(library, load_skill_display(), exports_dir)
         except PermissionError as exc:
             detail = "the last export is open in another program: close it, then export again"
             raise HTTPException(status_code=409, detail=detail) from exc

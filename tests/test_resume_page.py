@@ -13,7 +13,7 @@ from hiredra.api.app import create_app
 from hiredra.resume import page
 from hiredra.resume.choose import ChosenEntry, ChosenLine, SkillItem, choose, needs_from_features
 from hiredra.resume.library import read_library
-from hiredra.resume.page import fit_choice, render_choice, trim_step, write_profile
+from hiredra.resume.page import fit_choice, render_choice, trim_step, write_general
 from hiredra.resume.pdf import PdfUnavailable
 from hiredra.resume.settings import SkillDisplay
 
@@ -140,49 +140,48 @@ def test_without_a_pdf_converter_the_docx_is_still_written(tmp_path):
     assert fit.docx.exists() and fit.pages is None and fit.pdf is None
 
 
-def test_the_exported_profile_has_every_approved_line_and_nothing_private(tmp_path, monkeypatch):
+def _converter(monkeypatch, pages=1, error=None):
+    def to_pdf(docx):
+        if error:
+            raise error
+        return docx.with_suffix(".pdf")
+
+    monkeypatch.setattr(page, "to_pdf", to_pdf)
+    monkeypatch.setattr(page, "page_count", lambda pdf: pages)
+
+
+def test_the_general_resume_is_made_as_for_a_job_that_asks_for_the_core_skills(tmp_path, monkeypatch):
+    _converter(monkeypatch)
     lib = _lib(tmp_path)
-    monkeypatch.setattr(page, "_measure", lambda docx: (docx.with_suffix(".pdf"), 2))
-    made = write_profile(lib, DISPLAY, tmp_path / "out")
-    assert (made.docx.name, made.pages) == ("profile.docx", 2)
-    text = "\n".join(_texts(made.docx))
-    entries = lib.of_type("job", "project", "research")
-    points = [p for e in entries for p in e.points]
-    assert all(p.line.replace("**", "") in text for p in points if p.line)
-    held = [p.fields["line"] for p in points if p.fields.get("print") == "no"]
-    private = [p.fields["what"] for p in points] + [e.fields["note"] for e in entries if e.fields.get("note")]
-    assert held and not any(x.replace("**", "") in text for x in [*held, *private])
-    skills = text[text.index("SKILLS") : text.index("EDUCATION")].lower()
-    for tier, shown in (("strong", True), ("working", True), ("familiar", False)):
-        assert all((DISPLAY.display(t).lower() in skills) is shown for t in lib.skills.tiers[tier]), tier
+    made = write_general(lib, DISPLAY, tmp_path / "out")
+    assert (made.docx.name, made.pages, made.size) == ("resume.docx", 1, 10.0)
+    texts = _texts(made.docx)
+    assert [t for t in texts if t.isupper() and t.isalpha()][:3] == ["EXPERIENCE", "PROJECTS", "SKILLS"]
+    assert any(t.startswith("Acme Labs | ") and " / " not in t for t in texts)  # one title
+    paragraphs = Document(str(made.docx)).paragraphs
+    assert "FastAPI" in {r.text for p in paragraphs for r in p.runs if r.bold}
+    row = next(p for p in paragraphs if p.text.startswith("Languages"))
+    assert [r.text for r in row.runs if r.bold] == ["Languages"]  # every skill was "asked for": none stands out
+    held = [p.fields["line"] for e in lib.entries for p in e.points if p.fields.get("print") == "no"]
+    assert held and not any(x.replace("**", "") in "\n".join(texts) for x in held)
 
 
-@pytest.mark.parametrize(("at_95", "size"), [(2, 9.5), (3, 10.0)])
-def test_the_export_takes_the_smaller_type_only_to_save_a_page(tmp_path, monkeypatch, at_95, size):
-    body = lambda docx: Document(str(docx)).styles["Normal"].font.size.pt  # noqa: E731
-    monkeypatch.setattr(page, "_measure", lambda docx: (docx.with_suffix(".pdf"), at_95 if body(docx) == 9.5 else 3))
-    made = write_profile(_lib(tmp_path), DISPLAY, tmp_path)
-    assert (made.size, made.pages) == (size, min(at_95, 3)) and body(made.docx) == size
+def test_the_bullet_is_the_body_fonts_own(tmp_path):
+    lib = _lib(tmp_path)
+    numbering = Document(str(render_choice(_choice(lib), lib, tmp_path / "r.docx"))).part.numbering_part.element.xml
+    assert "•" in numbering and "\uf0b7" not in numbering
 
 
-def test_without_a_converter_no_pdf_of_an_older_profile_stays(tmp_path, monkeypatch):
-    def none(docx):
-        raise PdfUnavailable("no converter")
-
-    monkeypatch.setattr(page, "_measure", none)
-    (tmp_path / "profile.pdf").write_bytes(b"old")
-    made = write_profile(_lib(tmp_path), DISPLAY, tmp_path)
-    assert made.pdf is None and made.docx.exists() and not (tmp_path / "profile.pdf").exists()
+def test_without_a_converter_no_older_pdf_stays(tmp_path, monkeypatch):
+    _converter(monkeypatch, error=PdfUnavailable("no converter"))
+    (tmp_path / "resume.pdf").write_bytes(b"old")
+    made = write_general(_lib(tmp_path), DISPLAY, tmp_path)
+    assert made.pdf is None and made.docx.exists() and not (tmp_path / "resume.pdf").exists()
 
 
 @pytest.mark.parametrize(("error", "status"), [(None, 200), (PermissionError("open in Word"), 409)])
 def test_the_api_exports_and_says_when_the_last_export_is_open(tmp_path, monkeypatch, error, status):
-    def measure(docx):
-        if error:
-            raise error
-        return docx.with_suffix(".pdf"), 2
-
-    monkeypatch.setattr(page, "_measure", measure)
+    _converter(monkeypatch, error=error)
     _lib(tmp_path)
     app = create_app(token="t" * 32, profile_path=tmp_path / "profile.md", exports_dir=tmp_path / "exports")
     client = TestClient(app)
@@ -190,4 +189,4 @@ def test_the_api_exports_and_says_when_the_last_export_is_open(tmp_path, monkeyp
     r = client.post("/profile/export", headers={"Authorization": "Bearer " + "t" * 32})
     assert r.status_code == status
     body = r.json()
-    assert "close it" in body["detail"] if error else body == {"files": ["profile.docx", "profile.pdf"], "pages": 2}
+    assert "close it" in body["detail"] if error else body == {"files": ["resume.docx", "resume.pdf"], "pages": 1}

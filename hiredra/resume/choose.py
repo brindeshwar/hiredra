@@ -97,6 +97,12 @@ def needs_from_features(features: dict, *, title: str = "", description: str = "
     return JobNeeds(skills, str(features.get("domain_bucket") or ""), f"{title}\n{description or ''}")
 
 
+def core_needs(lib: Library) -> JobNeeds:
+    """For a résumé without a job: as if a job asked for exactly the owner's core skill groups."""
+    tokens = dict.fromkeys(t for _, group in lib.skill_groups for t in group)
+    return JobNeeds(tuple(JobSkill(t, t, 1.0, 1.0, True, "have") for t in tokens))
+
+
 @dataclass
 class ChosenLine:
     point: str
