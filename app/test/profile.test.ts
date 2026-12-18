@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { problemReport } from '../src/renderer/screens/Profile'
+import { changeRequest, problemReport } from '../src/renderer/screens/Profile'
 
 describe('the Profile screen', () => {
   it('writes the problems as a message the chat can act on', () => {
@@ -10,5 +10,21 @@ describe('the Profile screen', () => {
     expect(report).toContain("- line 2 (- state: done): unknown key 'state'")
     expect(report).toContain('- there is no text')
     expect(report).toContain('send the whole entry again in one code block')
+  })
+
+  it('writes the notes on the lines as a message the chat can act on', () => {
+    const line = (point: string) => ({ point, line: `The ${point} line.`, covers: [], printed: true, fresh: true, problems: [], warnings: [] })
+    const message = changeRequest(
+      {
+        ok: false, text: '', problems: [], new_skills: [], old_lines: [], lines: [line('gateway'), line('sdk')], max_lines: 4,
+        uncovered: [], blocked: ['5 lines, and the limit is 4'], notes: [], changes: [], changed: true, skills_changed: false
+      },
+      { gateway: ' too technical ', sdk: ' ' },
+      'say it is a startup'
+    )
+    expect(message).toContain('- gateway ("The gateway line."): too technical\n- say it is a startup')
+    expect(message).not.toContain('- sdk')
+    expect(message).toContain('5 lines, and the limit is 4')
+    expect(message).toContain('at most 4 lines')
   })
 })

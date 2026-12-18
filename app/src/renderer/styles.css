@@ -114,8 +114,11 @@ textarea { width: 100%; min-height: 70px; font: inherit; padding: 8px; border: 1
 select { font: inherit; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
 .problems { margin: 0 0 10px; padding-left: 18px; }
 .problems li { margin-bottom: 8px; overflow-wrap: anywhere; }
-.new-line { display: grid; grid-template-columns: 20px 1fr; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); line-height: 1.45; cursor: pointer; }
-.new-line .small { display: block; margin-top: 3px; }
+.set-line { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 14px; padding: 9px 0; margin: 0; border-top: 1px solid var(--line); line-height: 1.45; }
+.set-line .small { display: block; margin-top: 3px; }
+.set-line > input { grid-column: 1 / -1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.notes { display: block; margin: 12px 0 8px; border-top: 1px solid var(--line); padding-top: 10px; }
+.notes textarea { display: block; width: 100%; margin-top: 4px; font: inherit; }
 .warn { color: var(--warn); }
 .change { border-top: 1px solid var(--line); padding: 8px 0; line-height: 1.45; }
 .change > div { display: grid; grid-template-columns: 52px 1fr; gap: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }

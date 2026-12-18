@@ -9,6 +9,7 @@ entry, as it is saved. Neither holds the header (name, phone, email) or any othe
 from __future__ import annotations
 
 from hiredra.profile import ProfileSkills
+from hiredra.resume.library import JOB_LINES, PROJECT_LINES
 
 _NEW = "Write its entry for"
 _START = """\
@@ -45,7 +46,14 @@ PROJECT_EXAMPLE = """\
 - status: done
 - slot: core
 - angle: data
-- line: Cut each export run from 95 to 12 minutes by comparing a stored checksum per row and writing only the changed rows in batches.
+- covers: restart
+- line: Cut each export run from 95 to 12 minutes by writing only the changed rows, in batches that continue where a stopped run ended.
+
+#### restart
+- what: Made a stopped run continue from its last finished batch
+- how: Saves the number of the last finished batch in PostgreSQL
+- skills: python, postgresql
+- status: done
 """
 
 JOB_EXAMPLE = """\
@@ -66,6 +74,21 @@ JOB_EXAMPLE = """\
 - skills: python, fastapi, postgresql
 - status: done
 - line: Own the booking service used by 30 clinics, a FastAPI and PostgreSQL system that locks each slot while a patient is booking it.
+
+#### reminders
+- what: Build the reminders patients get before a visit
+- proof: Sent 24 hours before each visit
+- how: A scheduled Python job that reads the next day's bookings
+- skills: python, sql
+- status: in progress
+- covers: reminder-settings
+- line: Building visit reminders in Python that reach patients 24 hours ahead, with a setting for each clinic to choose its own wording.
+
+#### reminder-settings
+- what: Let each clinic choose the wording of its reminders
+- how: A settings table in PostgreSQL and two FastAPI endpoints
+- skills: fastapi, postgresql
+- status: done
 """
 
 CERTIFICATION_EXAMPLE = """\
@@ -83,40 +106,45 @@ FORMAT
 - No other headings, bold, tables, comments or text.
 """
 
-_POINTS = """\
-- Each "#### short-name" is one point: one thing I built or did. Use lower case and hyphens, each name once.
+_POINTS = """
+POINTS (the facts; these are never printed)
+- Each "#### short-name" is one point: one thing I built or did, with its facts. Use lower case and hyphens, each name once.
+- Write a point for every real piece of work, small ones too.
 - A point's status is done, in progress or planned. A planned point has no "line".
+
+RESUME LINES (the only sentences that are printed)
+- Give a "line" to at most {limit} points. Together these lines must tell all the important work.
+- One line can tell several points. Put it on the main one and name the others in "covers", like the example. Name a
+  point there only if the line really speaks of it.
+- Merge small work into a bigger line. If something must be left out, leave out what matters least.
+- In "skills" of a point with a line, list every skill that line shows.
 """
 
 _PROJECT = """\
-- "dates" is optional and looks like "Feb 2024 - present" or "Feb 2024 - Nov 2024". The project's own status is ongoing or complete.
-
-POINTS
-- Write 5 to 9 points. A résumé prints 2 to 4 of them, at most one per slot, so each must make sense on its own.
+- The project's "dates" are optional and look like "Feb 2024 - present" or "Feb 2024 - Nov 2024". Its own status is ongoing or complete.
+- A résumé prints 2 to 4 of the lines, at most one per slot, chosen for the job it is sent to.
 - slot: scope (what the project is and what came of it), core (the hard technical part), proof (how I know it works:
-  evaluation, results) or engineering (reliability, data quality).
-- Write 2 or 3 scope points and 2 or 3 core points with different angles, then 1 or 2 for proof and for engineering.
+  evaluation, results) or engineering (reliability, data quality). Only a point with a line needs a slot and an angle.
+- The scope line is always printed, so on its own it must tell the whole project and its result.
+- Write one scope line first, then core, proof and engineering. Two lines in one slot are alternatives with different angles.
 - angle: one word for what the line stresses: impact, skills, numbers, llm, ml, nlp, backend, data, evaluation or reliability.
 """
 
 _JOB = """\
 - "titles" is my job title. "dates" looks like "Feb 2024 - present" or "Feb 2024 - Nov 2024".
 - "headline" is one sentence on the company; it is printed under its name.
-
-POINTS
-- Write 3 to 5 points, the most important first. Every line is printed on every résumé, in this order, so no two may
-  be about the same thing.
-- The first point says what I own and for whom.
+- Every line is printed on every résumé, in this order, so no two may be about the same thing.
+- The first line tells the whole job: what I build or own, and for whom. Each other line takes one part of it.
 - Keep it safe to publish: no secrets, internal code, customer names or unannounced plans.
 """
 
 _TRUTH = """
 TRUTH
 - Use only what you know from our work together. If you are not sure of something, leave it out. Never guess a number.
-- Every number in "line" must also be in the same point's what, proof or how, written the same way.
+- Every number in "line" must also be in the what, proof or how of its point or of a point it covers, written the same way.
 - "proof" is a result or a scale: users, data size, speed or cost before and after, accuracy. Never count tests,
   commits or pull requests.
-- Never write unfinished work as finished.
+- Never write unfinished work as finished, also when a line covers it.
 
 THE LINE (the sentence on the résumé)
 - One sentence, 15 to 30 words: what I did, the result, and how.
@@ -146,11 +174,22 @@ _TENSE = {
 _UPDATE = """
 UPDATING MY ENTRY (where these rules differ from the ones above, follow these)
 - My entry as it is today is at the end. Send back the whole entry with your changes in it, not only the changes.
-- Change only what is out of date, wrong or missing: work finished since, new results, a new point for new work.
-- Copy everything else exactly, word for word. Don't reword a line that is still true.
-- Keep every point and its name, however many there are, and every key, also the ones the example does not have.
-- Leave "print", "pin", "order", "tier" and "note" as they are, and don't add them.
-- If you know nothing newer than this, send the entry back unchanged.
+- Facts: change only what is out of date, wrong or missing, and add a point for each new piece of work. Copy every other
+  fact word for word. Keep every point and its name.
+- Lines: think of them as one set. Work the new facts into it and stay within {limit} lines: rewrite the line that new
+  work belongs to, merge lines that overlap, and take "line" out of a point whose work another line now tells. Copy a
+  line word for word if nothing about it changes, but add "covers" to it if it already tells other points too.
+- A point with "print: no" is not printed and doesn't count. Leave it as it is. If you give it a line of the set, take its "print" out.
+- Keep every other key, also the ones the example does not have. Leave "max-lines", "pin", "order", "tier" and "note" as they are.
+- If you know nothing newer than this and the lines already tell all the important work, send the entry back unchanged.
+
+```
+{entry}
+```
+"""
+
+_UPDATE_PLAIN = """
+My entry as it is today is below. Change only what is out of date or wrong, and send the whole entry back.
 
 ```
 {entry}
@@ -160,12 +199,13 @@ UPDATING MY ENTRY (where these rules differ from the ones above, follow these)
 KINDS = {"project": "Projects", "job": "Experience", "certification": "Certifications"}  # kind -> its section
 
 
-def prompt(kind: str, skills: ProfileSkills, entry: str | None = None) -> str:
-    """The prompt for one new entry, or for an update of ``entry`` (its text). Raises ``KeyError`` for a kind that has
-    none."""
+def prompt(kind: str, skills: ProfileSkills, entry: str | None = None, limit: int | None = None) -> str:
+    """The prompt for one new entry, or for an update of ``entry`` (its text). ``limit``: its printed lines at most.
+    Raises ``KeyError`` for a kind that has none."""
+    limit = limit or (JOB_LINES if kind == "job" else PROJECT_LINES)
     if entry is not None:
-        new = prompt(kind, skills).replace(_NEW, "Update its entry in", 1)
-        return new + _UPDATE.format(entry=entry)
+        new = prompt(kind, skills, limit=limit).replace(_NEW, "Update its entry in", 1)
+        return new + (_UPDATE if kind != "certification" else _UPDATE_PLAIN).format(entry=entry, limit=limit)
     if kind == "certification":
         rules = '- "date" is the month and year, like "Mar 2025". "link" is the public page that proves it.\n- If you are not sure of something, leave it out. Never guess.\n'  # fmt: skip
         return _block("this certificate of mine", CERTIFICATION_EXAMPLE) + _FORMAT + rules
@@ -178,7 +218,7 @@ def prompt(kind: str, skills: ProfileSkills, entry: str | None = None) -> str:
         claimable=", ".join([*skills.tiers["strong"], *skills.tiers["working"]]),
         familiar=", ".join(skills.tiers["familiar"]),
     )
-    return _block(subject, example) + _FORMAT + _POINTS + own + truth
+    return _block(subject, example) + _FORMAT + _POINTS.format(limit=limit) + own + truth
 
 
 def _block(subject: str, example: str) -> str:

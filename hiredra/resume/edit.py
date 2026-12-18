@@ -5,9 +5,10 @@ entry. ``check`` writes nothing. It puts the text in place, runs the strict read
 problems by line of the proposed text. ``save`` runs the same check and writes only if there is no problem.
 
 - A skill the profile does not have is given a level by the owner (``skills``) or dropped from the points.
-- A new résumé line needs the owner's approval by point name (``approve``). Without it the line is stored with
-  ``print: no``, so it can never be printed, and is offered for approval again each time the entry is changed. Here,
-  not the app, is where that is enforced.
+- An entry's printed lines are one set, at most ``max-lines``, that together tells all its work (#73). The owner chooses
+  the set: ``approve`` names every point whose line is printed, or ``keep_old`` saves the new facts with the old lines.
+  Any other line is stored with ``print: no``, so it can never be printed. Without a choice, only lines approved before
+  stay printed. Here, not the app, is where that is enforced.
 - Every save and restore first copies the current file to ``history/`` beside it. ``base`` is the hash of the file the
   owner was looking at: if the file has changed since, nothing is written.
 """
@@ -34,6 +35,8 @@ DROP = "drop"
 _TOKEN = re.compile(r"^[a-z0-9][a-z0-9+#./-]*$")
 _VERSION = re.compile(r"\d{8}T\d{6}-\d{6}")
 _WRITE = threading.Lock()
+_FACT_KEYS = ("what", "proof", "how", "skills", "status")  # what a chat's answer brings when the old lines are kept
+_LINE_KEYS = ("line", "print", "covers")
 
 
 class StaleProfile(RuntimeError):
@@ -46,17 +49,19 @@ class Edit:
     text: str
     name: str | None = None  # the entry being changed; None adds one (or edits a section without entries)
     skills: dict[str, str] = field(default_factory=dict)  # new skill -> strong | working | familiar | drop
-    approve: frozenset[str] = frozenset()  # points whose new line the owner approved
+    approve: frozenset[str] | None = None  # the points whose lines are printed; None: the owner has not chosen
+    keep_old: bool = False  # take the facts from ``text`` and leave the lines as they are in the profile
 
 
 @dataclass
-class NewLine:
+class Line:
     point: str
     line: str
-    approved: bool
+    covers: tuple[str, ...]
+    printed: bool  # in the set: as the text has it, or as the owner chose
+    fresh: bool  # not in the saved entry in these words
     problems: list[str]
     warnings: list[str]
-    fresh: bool = True  # not in the saved entry in these words; False is an old line still waiting for approval
 
 
 @dataclass
@@ -64,7 +69,11 @@ class Checked:
     text: str  # the proposed text as it was checked (a code fence around it removed): line numbers refer to it
     problems: list[dict] = field(default_factory=list)  # {"line": int | None, "why": str}
     new_skills: list[str] = field(default_factory=list)  # still without a level
-    new_lines: list[NewLine] = field(default_factory=list)
+    old_lines: list[dict] = field(default_factory=list)  # printed today: {"point", "line"}
+    lines: list[Line] = field(default_factory=list)  # every line of the text
+    max_lines: int = 0
+    uncovered: list[str] = field(default_factory=list)  # points that no line of the set tells
+    blocked: list[str] = field(default_factory=list)  # why this set of lines can't be saved
     notes: list[str] = field(default_factory=list)  # what the owner should know; never blocks saving
     diff: list[str] = field(default_factory=list)
     changes: list[dict] = field(default_factory=list)  # the same in plain words: {"where", "before", "after"}
@@ -74,7 +83,7 @@ class Checked:
     def view(self) -> dict:
         out = asdict(self)
         del out["result"]
-        return out | {"ok": self.result is not None}
+        return out | {"ok": self.result is not None, "changed": bool(self.diff)}
 
 
 def digest(raw: bytes) -> str:
@@ -163,14 +172,8 @@ def _size(entry: Entry) -> str:
     return ", ".join(f"{n} {word}{'' if n == 1 else 's'}" for n, word in counts)
 
 
-def _facts_of(entry: Entry) -> dict[str, str]:
-    """Every field of the entry under a name the owner can read; ``print`` becomes whether the line is printed."""
-    out = {"name": entry.name} | entry.fields
-    for p in entry.points:
-        out |= {f"{p.id}, {k}": v for k, v in p.fields.items() if k != "print"}
-        if p.fields.get("line"):
-            out[f"{p.id}, printed on résumés"] = "yes" if p.line else "no"
-    return out
+def _facts_of(point: Point) -> dict[str, str]:
+    return {k: v for k, v in point.fields.items() if k not in _LINE_KEYS}
 
 
 def _differences(before: dict[str, str], after: dict[str, str]) -> list[dict]:
@@ -179,6 +182,24 @@ def _differences(before: dict[str, str], after: dict[str, str]) -> list[dict]:
         for k in {**after, **before}
         if before.get(k) != after.get(k)
     ]
+
+
+def _entry_changes(was: Entry | None, now: Entry | None) -> list[dict]:
+    """What is new in the facts; the lines are shown on their own. A new or removed point is one row."""
+    if was is None or now is None:
+        out = [{"where": e.name, "before": _size(was) if was else "", "after": _size(now) if now else ""}
+               for e in (now or was,) if e]  # fmt: skip
+        if now is None:
+            return out
+    else:
+        out = _differences({"name": was.name} | was.fields, {"name": now.name} | now.fields)
+    old = {p.id: p for p in was.points} if was else {}
+    for p in now.points:
+        if q := old.pop(p.id, None):
+            out += [d | {"where": f"{p.id}, {d['where']}"} for d in _differences(_facts_of(q), _facts_of(p))]
+        else:
+            out.append({"where": p.id, "before": "", "after": f"{p.fields.get('what')} ({p.fields.get('status')})"})
+    return out + [{"where": i, "before": q.fields.get("what", ""), "after": ""} for i, q in old.items()]
 
 
 def _changes(raw: bytes, new: bytes, before: Library, after: Library, edit: Edit) -> list[dict]:
@@ -191,11 +212,7 @@ def _changes(raw: bytes, new: bytes, before: Library, after: Library, edit: Edit
     if edit.section not in FLAT:
         old, now = ({e.name: e for e in lib.entries if e.section == edit.section} for lib in (before, after))
         name = next(iter(now.keys() - old.keys()), edit.name) or ""
-        was, is_ = old.get(edit.name or ""), now.get(name)
-        if was and is_:
-            out = _differences(_facts_of(was), _facts_of(is_))
-        else:
-            out = [{"where": name, "before": _size(was) if was else "", "after": _size(is_) if is_ else ""}]
+        out = _entry_changes(old.get(edit.name or ""), now.get(name))
     skills = _differences(dict(before.skills.tokens()), dict(after.skills.tokens()))
     return out + [s | {"where": f"skill {s['where']}"} for s in skills]
 
@@ -239,12 +256,67 @@ def _let_through(new: list[str], approve: frozenset[str]) -> None:
             new[i] = "- print: yes"
 
 
+def _with_old_lines(new: list[str], old: Entry) -> list[str]:
+    """The new text with the old lines in it: each old point that has a line keeps everything but its facts, and comes
+    back if the text left it out while its line is printed. Any other line in the text is dropped."""
+    blocks: list[list[str]] = [[]]
+    for line in new:
+        if line.startswith("#### "):
+            blocks.append([])
+        blocks[-1].append(line)
+    had, out = {p.id: p for p in old.points if p.fields.get("line")}, blocks[0]
+    for block in blocks[1:]:
+        p = had.pop(block[0][5:].strip(), None)
+        kept = [x for x in block if x and (x.startswith(tuple(f"- {k}:" for k in _FACT_KEYS))
+                                           or not x.startswith("- " if p else tuple(f"- {k}:" for k in _LINE_KEYS)))]  # fmt: skip
+        rest = [f"- {k}: {v}" for k, v in p.fields.items() if k not in _FACT_KEYS] if p else []
+        out += [*kept, *rest, ""]
+    for p in had.values():
+        if p.line:
+            out += [f"#### {p.id}", *(f"- {k}: {v}" for k, v in p.fields.items()), ""]
+    return out[: _trim(out, 0, len(out))]
+
+
+def _judge_lines(out: Checked, entry: Entry, old: Entry | None, approve: frozenset[str] | None,
+                 banned: tuple[str, ...]) -> list[Point]:  # fmt: skip
+    """Fill in the lines, what they leave untold and why the set can't be saved. Returns the points to hold back."""
+
+    def told(p: Point, e: Entry) -> list[Point]:
+        return [q for q in e.points if q.id in p.covers]
+
+    approved = {p.line: facts(p, *told(p, old)) for p in old.lines} if old else {}
+    saved = {p.fields.get("line") for p in old.points} if old else set()
+    out.old_lines = [{"point": p.id, "line": p.line} for p in old.lines] if old else []
+    out.max_lines = entry.max_lines
+    held, shown = [], []
+    for p in (p for p in entry.points if p.fields.get("line")):
+        line = p.fields["line"]
+        problems, warnings = check_line(p, banned, told(p, entry))
+        if approved.get(p.line) == facts(p, *told(p, entry)):
+            problems = []  # the owner approved it on these same facts
+        printed = bool(p.line) if approve is None else p.id in approve
+        out.lines.append(Line(p.id, line, p.covers, printed, line not in saved, problems, warnings))
+        if printed:
+            shown.append(p)
+            out.blocked += [f"{p.id}: {why}" for why in problems]
+        if p.line and not (printed if approve is not None else p.line in approved and not problems):
+            held.append(p)
+    if len(shown) > entry.max_lines:
+        out.blocked.append(f"{len(shown)} lines, and the limit is {entry.max_lines}: merge some, or leave some out")
+    told_now = {p.id for p in shown} | {c for p in shown for c in p.covers}
+    out.uncovered = [p.id for p in entry.points if p.id not in told_now and p.fields.get("status") != "planned"]
+    return held
+
+
 def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
     """What would happen if ``edit`` were saved over ``raw``. Raises ``KeyError`` for a section or entry that is not
     there and ``ProfileError`` if the current file is itself broken."""
     before = library_from(raw, "the profile")
     lines, new = _lines(raw), _clean(edit.text)
-    flat = edit.section in FLAT
+    flat, approve = edit.section in FLAT, edit.approve
+    old = next((e for e in before.entries if e.section == edit.section and e.name == edit.name), None)
+    if edit.keep_old and old and new:
+        new, approve = _with_old_lines(new, old), frozenset(p.id for p in old.lines)
     out = Checked(text="\n".join(new))
     if not new:
         if flat or edit.name is None:
@@ -266,7 +338,7 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
             if (skills := _point_skills(line)) is not None:
                 new[i] = "- skills: " + ", ".join(s for s in skills if edit.skills.get(s) != DROP)
         added = {t: level for t, level in edit.skills.items() if t in used and level != DROP}
-        _let_through(new, edit.approve)
+        _let_through(new, approve or frozenset())
     else:
         added = {}
 
@@ -308,27 +380,8 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
 
     if not flat and new:
         entry = next(e for e in after.entries if e.section == edit.section and e.name == new[0][4:].strip())
-        old = next((e for e in before.entries if e.section == edit.section and e.name == edit.name), None)
-        old_lines = {p.line: facts(p) for p in old.lines} if old else {}
-        held = []
-        for p in (p for p in entry.points if p.fields.get("line")):
-            problems, warnings = check_line(p, banned)
-            if not p.line:  # held back before, and still not approved
-                out.new_lines.append(NewLine(p.id, p.fields["line"], False, problems, warnings))
-                continue
-            if p.line in old_lines and (old_lines[p.line] == facts(p) or not problems):
-                continue  # approved before, and its facts still support it
-            approved = p.id in edit.approve
-            out.new_lines.append(NewLine(p.id, p.line, approved, problems, warnings))
-            if not approved:
-                held.append(p)
-            elif problems:
-                out.problems += [{"line": p.lineno - offset, "why": f"{p.id}: {why}"} for why in problems]
-        saved = {p.fields.get("line") for p in old.points} if old else set()
-        for n in out.new_lines:
-            n.fresh = n.line not in saved
-        out.new_lines.sort(key=lambda n: not n.fresh)
-        if out.problems:
+        held = _judge_lines(out, entry, old, approve, banned)
+        if out.blocked and approve is not None:
             return out
         _hold_back(lines, held)
 
@@ -337,7 +390,6 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
     if not flat and new:
         name = new[0][4:].strip()
         entry = next(e for e in final.entries if e.section == edit.section and e.name == name)
-        old = next((e for e in before.entries if e.section == edit.section and e.name == edit.name), None)
         out.notes = _lost(old, entry) + _notes(entry)
     out.skills_changed = final.skills.skills_hash != before.skills.skills_hash
     out.changes = _changes(raw, out.result, before, final, edit)
@@ -419,9 +471,12 @@ def restore(version: str, *, base: str, path: Path | str = DEFAULT_PROFILE_PATH)
     return skills_from(raw, path).skills_hash != skills_from(wanted, path).skills_hash
 
 
-def entry_text(section: str, name: str, path: Path | str = DEFAULT_PROFILE_PATH) -> str:
-    lines = _lines(Path(path).read_bytes())
-    return "\n".join(lines[slice(*_entry(lines, section, name))])
+def entry_text(section: str, name: str, path: Path | str = DEFAULT_PROFILE_PATH) -> tuple[str, int]:
+    """The saved text of an entry and its limit of printed lines."""
+    raw = Path(path).read_bytes()
+    lines = _lines(raw)
+    text = "\n".join(lines[slice(*_entry(lines, section, name))])
+    return text, next(e.max_lines for e in library_from(raw, path).entries if e.section == section and e.name == name)
 
 
 def view(path: Path | str = DEFAULT_PROFILE_PATH) -> dict:

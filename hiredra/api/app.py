@@ -63,11 +63,13 @@ class ProfileEdit(BaseModel):
     name: str | None = None
     text: str
     skills: dict[str, str] = {}
-    approve: list[str] = []
+    approve: list[str] | None = None
+    keep_old: bool = False
     base: str = ""  # the hash of the profile the owner was looking at (needed to save)
 
     def edit(self) -> edit.Edit:
-        return edit.Edit(self.section, self.text, self.name, self.skills, frozenset(self.approve))
+        approve = None if self.approve is None else frozenset(self.approve)
+        return edit.Edit(self.section, self.text, self.name, self.skills, approve, self.keep_old)
 
 
 class RestoreProfile(BaseModel):
@@ -206,8 +208,8 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
     def profile_prompt(kind: Literal["project", "job", "certification"], name: str | None = None):
         """The text the owner copies into the chat that knows the work: for a new entry, or to update the one named."""
         with profile_errors():
-            entry = None if name is None else edit.entry_text(KINDS[kind], name, profile_path)
-            return {"text": prompt(kind, parse_skills(profile_path), entry)}
+            entry, limit = (None, None) if name is None else edit.entry_text(KINDS[kind], name, profile_path)
+            return {"text": prompt(kind, parse_skills(profile_path), entry, limit)}
 
     @app.get("/profile/history", dependencies=[Depends(auth)])
     def profile_history():
