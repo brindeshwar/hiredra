@@ -27,4 +27,21 @@ describe('the Profile screen', () => {
     expect(message).toContain('5 lines, and the limit is 4')
     expect(message).toContain('at most 4 lines')
   })
+
+  it('asks the chat to merge when there are more lines than the limit, and names the untold work', () => {
+    const line = (point: string) => ({ point, line: `The ${point} line.`, covers: [], printed: true, fresh: true, problems: [], warnings: [] })
+    const message = changeRequest(
+      {
+        ok: true, text: '', problems: [], new_skills: [], old_lines: [], lines: [line('gateway'), line('sdk')], max_lines: 1,
+        uncovered: ['exports'], blocked: ['2 lines, and the limit is 1'], notes: [], changes: [], changed: true, skills_changed: false
+      },
+      {},
+      ''
+    )
+    expect(message).toContain('No line tells these points: exports.')
+    expect(message).toContain('one set of at most 1')
+    expect(message).toContain('"- covers: name, name"')
+    expect(message).toContain('every point, also those without a line')
+    expect(message).not.toContain('Copy every line')
+  })
 })

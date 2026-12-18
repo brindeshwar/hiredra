@@ -8,6 +8,8 @@ entry, as it is saved. Neither holds the header (name, phone, email) or any othe
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from hiredra.profile import ProfileSkills
 from hiredra.resume.library import JOB_LINES, PROJECT_LINES
 
@@ -176,12 +178,16 @@ UPDATING MY ENTRY (where these rules differ from the ones above, follow these)
 - My entry as it is today is at the end. Send back the whole entry with your changes in it, not only the changes.
 - Facts: change only what is out of date, wrong or missing, and add a point for each new piece of work. Copy every other
   fact word for word. Keep every point and its name.
-- Lines: think of them as one set. Work the new facts into it and stay within {limit} lines: rewrite the line that new
-  work belongs to, merge lines that overlap, and take "line" out of a point whose work another line now tells. Copy a
-  line word for word if nothing about it changes, but add "covers" to it if it already tells other points too.
-- A point with "print: no" is not printed and doesn't count. Leave it as it is. If you give it a line of the set, take its "print" out.
+- Lines: write the set again, so that at most {limit} lines tell the work of all the points:
+  1. Put all points with finished or ongoing work into at most {limit} groups that belong together, old and new work alike.
+  2. For each group write one line on its main point that tells the group's work, and name the group's other points in "covers".
+  3. Give no other point a "line". Leave a point out of every group only if it is too small to matter beside the rest.
+  Reuse the words of today's lines where they still fit, but don't only repeat them while important work is untold.
 - Keep every other key, also the ones the example does not have. Leave "max-lines", "pin", "order", "tier" and "note" as they are.
-- If you know nothing newer than this and the lines already tell all the important work, send the entry back unchanged.
+
+{today}
+
+My entry, without its lines:
 
 ```
 {entry}
@@ -199,13 +205,30 @@ My entry as it is today is below. Change only what is out of date or wrong, and 
 KINDS = {"project": "Projects", "job": "Experience", "certification": "Certifications"}  # kind -> its section
 
 
-def prompt(kind: str, skills: ProfileSkills, entry: str | None = None, limit: int | None = None) -> str:
-    """The prompt for one new entry, or for an update of ``entry`` (its text). ``limit``: its printed lines at most.
+def _today(lines: Sequence[tuple[str, str]], untold: Sequence[str]) -> str:
+    """Today's lines, apart from the entry: a model that gets them inside it copies them and merges nothing (#73)."""
+    out = ["The lines printed today:", *(f'- {point}: "{line}"' for point, line in lines)] if lines else [
+        "No line is printed today."]  # fmt: skip
+    return "\n".join([*out, *([f"No line printed today tells these points: {', '.join(untold)}."] if untold else [])])
+
+
+def prompt(
+    kind: str,
+    skills: ProfileSkills,
+    entry: str | None = None,
+    limit: int | None = None,
+    lines: Sequence[tuple[str, str]] = (),
+    untold: Sequence[str] = (),
+) -> str:
+    """The prompt for one new entry, or for an update of ``entry``: its text without its lines, at most ``limit`` of
+    them, the ``lines`` printed today and the points they leave ``untold`` (``hiredra.resume.edit.for_update``).
     Raises ``KeyError`` for a kind that has none."""
     limit = limit or (JOB_LINES if kind == "job" else PROJECT_LINES)
     if entry is not None:
         new = prompt(kind, skills, limit=limit).replace(_NEW, "Update its entry in", 1)
-        return new + (_UPDATE if kind != "certification" else _UPDATE_PLAIN).format(entry=entry, limit=limit)
+        if kind == "certification":
+            return new + _UPDATE_PLAIN.format(entry=entry)
+        return new + _UPDATE.format(entry=entry, limit=limit, today=_today(lines, untold))
     if kind == "certification":
         rules = '- "date" is the month and year, like "Mar 2025". "link" is the public page that proves it.\n- If you are not sure of something, leave it out. Never guess.\n'  # fmt: skip
         return _block("this certificate of mine", CERTIFICATION_EXAMPLE) + _FORMAT + rules

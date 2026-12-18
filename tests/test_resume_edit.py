@@ -260,6 +260,8 @@ def test_a_note_says_when_a_resume_would_leave_the_entry_off(profile):
     )  # a fixed position is always printed
     job = "### Beta Corp\n- type: job\n- titles: AI Engineer\n- dates: Dec 2026 - present"
     assert "this job is left off" in check(raw, Edit("Experience", job)).notes[0]
+    shown = check(raw, Edit("Projects", both))  # nothing chosen yet: the note is about the lines the screen shows
+    assert [x.printed for x in shown.lines] == [True, True] and shown.notes == []
 
 
 @pytest.mark.parametrize("kind", prompts.KINDS)
@@ -286,20 +288,48 @@ def test_the_example_in_each_prompt_is_an_answer_the_check_accepts(profile, kind
         assert "python, fastapi, postgresql, docker, embeddings" in claimable and "rust, uuid-v7" in familiar
 
 
-def test_the_update_prompt_holds_the_entry_and_its_rules(profile):
-    _save(profile, Edit("Projects", NEW + "- pin: yes\n", approve=frozenset({"nightly"})))
+def test_the_update_prompt_holds_the_facts_and_keeps_the_lines_apart(profile):
+    """With the lines inside the entry a model sends them back as they are and merges nothing."""
+    _save(profile, Edit("Projects", NEW + "- pin: yes\n" + SECOND, approve=frozenset({"nightly"})))
     now = _text(profile, "Projects", "Exporter")
-    entry, limit = edit.entry_text("Projects", "Exporter", profile)
-    text = prompts.prompt("project", parse_skills(profile), entry, limit)
-    assert limit == 5 and "to at most 5 points" in text and "stay within 5 lines" in text
+    text = prompts.prompt("project", parse_skills(profile), **edit.for_update("Projects", "Exporter", profile))
+    assert "to at most 5 points" in text and "so that at most 5 lines tell the work of all the points" in text
     assert "at most 4 points" in prompts.prompt("job", parse_skills(profile))
-    assert text.endswith(f"```\n{now}\n```\n") and "pin: yes" in text
+    assert text.endswith(f"```\n{now.replace(f'- line: {LINE}' + chr(10), '')}\n```\n") and "pin: yes" in text
+    assert f'- nightly: "{LINE}"' in text and "tells these points: alerts." in text
     assert "Update its entry in my profile" in text and "Write its entry" not in text
-    assert "Keep every point" in text and "as one set" in text and "{" not in text and "ada@example.com" not in text
-    same = check(profile.read_bytes(), Edit("Projects", text[text.rindex("```\n###") :], "Exporter"))
-    assert (
-        same.result and same.changes == [] and not same.lines[0].fresh
-    )  # the entry sent back unchanged changes nothing
+    assert "Keep every point" in text and "{" not in text and "ada@example.com" not in text
+    # the facts sent back with the same line change nothing
+    answer = text[text.rindex("```\n###") :].replace("- pin: yes", f"- pin: yes\n- line: {LINE}")
+    same = check(profile.read_bytes(), Edit("Projects", answer, "Exporter"))
+    assert same.result and same.changes == [] and not same.lines[0].fresh
+    plain = prompts.prompt("certification", parse_skills(profile), "### Some Badge\n- type: certification", 5)
+    assert plain.endswith("```\n### Some Badge\n- type: certification\n```\n") and "printed today" not in plain
+
+
+def test_an_answer_that_brings_nothing_new_says_so(profile):
+    """An earlier answer pasted again looks like a new one, except that it holds no fact and no line of its own."""
+    answer = _with_two_points(profile) + f"- line: {LINE.replace('250 ', '')}\n- print: no\n"
+    _save(profile, Edit("Projects", answer, "Exporter", approve=frozenset({"nightly"})))
+    saved, raw = _text(profile, "Projects", "Exporter"), profile.read_bytes()
+    nothing = lambda text, **kw: any(
+        "no new fact" in n for n in check(raw, Edit("Projects", text, "Exporter", **kw)).notes
+    )  # noqa: E731
+    again = saved.replace("\n- print: no", "")
+    assert nothing(again) and not nothing(saved) and not nothing(saved, approve=frozenset({"alerts"}))
+    assert not nothing(again.replace("3 people", "4 people")) and not nothing(
+        again.replace("every night and", "daily and")
+    )
+    assert not nothing(again.replace("- covers: alerts\n", ""))
+    dropped = saved.replace(f"\n- line: {LINE.replace('250 ', '')}\n- print: no", "")
+    assert any("drops the unprinted ones kept for: alerts" in n for n in check(raw, Edit("Projects", dropped, "Exporter")).notes)  # fmt: skip
+
+
+def test_a_finished_line_that_tells_unfinished_work_is_pointed_out(profile):
+    answer = _with_two_points(profile)
+    warned = lambda text: check(profile.read_bytes(), Edit("Projects", text, "Exporter")).lines[0].warnings  # noqa: E731
+    open_work = answer[: answer.rindex("- status: done")] + "- status: in progress\n- slot: core\n- angle: backend\n"
+    assert warned(answer) == [] and "also tells unfinished work (alerts)" in warned(open_work)[0]
 
 
 def test_an_update_that_loses_a_point_says_so(profile):

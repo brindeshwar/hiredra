@@ -208,8 +208,8 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
     def profile_prompt(kind: Literal["project", "job", "certification"], name: str | None = None):
         """The text the owner copies into the chat that knows the work: for a new entry, or to update the one named."""
         with profile_errors():
-            entry, limit = (None, None) if name is None else edit.entry_text(KINDS[kind], name, profile_path)
-            return {"text": prompt(kind, parse_skills(profile_path), entry, limit)}
+            saved = {} if name is None else edit.for_update(KINDS[kind], name, profile_path)
+            return {"text": prompt(kind, parse_skills(profile_path), **saved)}
 
     @app.get("/profile/history", dependencies=[Depends(auth)])
     def profile_history():

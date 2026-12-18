@@ -29,12 +29,24 @@ export function problemReport(text: string, problems: ProfileProblem[]): string 
 /** The owner's notes on the lines, as a message for the chat that wrote them. */
 export function changeRequest(checked: ProfileCheck, notes: Record<string, string>, general: string): string {
   const asked = checked.lines.filter((l) => notes[l.point]?.trim()).map((l) => `- ${l.point} ("${l.line}"): ${notes[l.point].trim()}`)
+  const over = checked.lines.filter((l) => l.printed).length > checked.max_lines
+  const steps = [
+    `Write the lines again as one set of at most ${checked.max_lines}:`,
+    `1. Put all the work, old and new, into at most ${checked.max_lines} groups that belong together.`,
+    '2. For each group write one line on its main point that really speaks of all the group\'s work, and name the group\'s other points under it in "- covers: name, name".',
+    '3. Give no other point a "line".',
+    'Every number in a line must be in the facts of its point or of a point it covers. Never write unfinished work as finished.'
+  ]
   const parts = [
     'Please change the résumé lines of this entry.',
     ...asked,
     ...(general.trim() ? [`- ${general.trim()}`] : []),
     ...checked.blocked.map((b) => `- The program that reads your answer refuses this: ${b}`),
-    `Keep at most ${checked.max_lines} lines that together still tell all the important work, and only true facts. Copy every line I did not mention word for word, unless it must change to fit. Send the whole entry again in one code block.`
+    ...(checked.uncovered.length > 0 ? [`- No line tells these points: ${checked.uncovered.join(', ')}. Work the important ones into a line.`] : []),
+    ...(over
+      ? steps
+      : [`Keep at most ${checked.max_lines} lines that together still tell all the important work, and only true facts. If a line tells other points too, name them under it in "- covers: name, name". Copy every line I did not mention word for word, unless it must change to fit.`]),
+    'Send the whole entry again in one code block: every point, also those without a line, with its what, proof, how, skills and status word for word.'
   ]
   return parts.join('\n')
 }
@@ -201,6 +213,7 @@ function Editor({ api, base, open, onBack, onSaved }: {
   const edit = (skills: Record<string, string>, approved: string[] | null): ProfileEdit => ({
     section: open.section, name: open.name ?? null, text, skills, approve: approved, base
   })
+  const noted = general.trim() !== '' || Object.values(notes).some((n) => n.trim())
   const set = checked?.lines.filter((l) => l.printed) ?? []
   const oldLines = checked?.old_lines ?? []
   const differs = set.length !== oldLines.length || set.some((l) => !oldLines.some((o) => o.line === l.line))
@@ -253,7 +266,7 @@ function Editor({ api, base, open, onBack, onSaved }: {
     onSaved(r.saved ? `Saved ${what}.` : `Nothing to save: ${what} is unchanged.`, r.skills_changed, r.version)
   }
   const back = () => {
-    const untouched = text === open.text && approve === null && !general.trim() && !Object.values(notes).some((n) => n.trim())
+    const untouched = text === open.text && approve === null && !noted
     if (untouched || window.confirm('Leave without saving? Your changes here will be lost.')) onBack()
   }
 
@@ -379,8 +392,8 @@ function Editor({ api, base, open, onBack, onSaved }: {
                 <span className="muted small">Anything else to change in these lines?</span>
                 <textarea rows={2} value={general} onChange={(e) => setGeneral(e.target.value)} />
               </label>
-              <Busy disabled={!general.trim() && !Object.values(notes).some((n) => n.trim()) && checked.blocked.length === 0} onClick={askChat}>
-                Copy my notes for the chat
+              <Busy disabled={!noted && checked.blocked.length === 0} onClick={askChat}>
+                {noted || checked.blocked.length === 0 ? 'Copy my notes for the chat' : 'Copy a request to fix this'}
               </Busy>
               {copied === 'notes' && <span className="muted small"> Copied. Paste it into the same chat, then paste its new answer into the box at the top.</span>}
             </LineSet>
@@ -432,7 +445,7 @@ function LineSet({ checked, title, job, waiting, choose, notes, setNotes, childr
       {l.line.replaceAll('**', '')}
       <span className="muted small">Tells: {[l.point, ...l.covers].join(', ')}</span>
       {l.problems.map((x) => <span key={x} className="error small">Can't be used: {x}</span>)}
-      {l.warnings.map((x) => <span key={x} className="warn small">Style: {x}</span>)}
+      {l.warnings.map((x) => <span key={x} className="warn small">Check: {x}</span>)}
     </div>
   )
   return (

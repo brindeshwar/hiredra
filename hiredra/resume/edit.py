@@ -219,13 +219,26 @@ def _changes(raw: bytes, new: bytes, before: Library, after: Library, edit: Edit
 
 def _lost(old: Entry | None, entry: Entry) -> list[str]:
     """A chat that updates an entry can leave points out without saying so."""
-    gone = [p.id for p in old.points if p.id not in {q.id for q in entry.points}] if old else []
-    return [f"This removes {len(gone)} point{'' if len(gone) == 1 else 's'}: {', '.join(gone)}."] if gone else []
+    now = {p.id: p for p in entry.points}
+    gone = [p.id for p in old.points if p.id not in now] if old else []
+    unprinted = [p.id for p in old.points if p.id in now and p.fields.get("line") and not p.line
+                 and not now[p.id].fields.get("line")] if old else []  # fmt: skip
+    out = [f"This removes {len(gone)} point{'' if len(gone) == 1 else 's'}: {', '.join(gone)}."] if gone else []
+    if unprinted:
+        out.append(f"Saving these lines drops the unprinted ones kept for: {', '.join(unprinted)}. Their facts stay.")
+    return out
 
 
-def _notes(entry: Entry) -> list[str]:
-    """Why a résumé would leave the entry off as it stands (``hiredra.resume.choose``)."""
-    n = len(entry.lines)
+def _nothing_new(old: Entry, entry: Entry) -> bool:
+    """The text differs from the saved entry, but brings no fact and no line: an earlier answer, or nothing merged."""
+    had = {(p.fields.get("line"), p.covers) for p in old.points}
+    return not _entry_changes(old, entry) and all(
+        (p.fields["line"], p.covers) in had for p in entry.points if p.fields.get("line")
+    )
+
+
+def _notes(entry: Entry, n: int) -> list[str]:
+    """Why a résumé would leave the entry off with ``n`` lines in its set (``hiredra.resume.choose``)."""
     if entry.type == "job" and n == 0:
         return ["With no approved line, this job is left off every résumé."]
     if entry.type in ("project", "research") and n < MIN_PROJECT_LINES and not entry.fields.get("order"):
@@ -277,6 +290,12 @@ def _with_old_lines(new: list[str], old: Entry) -> list[str]:
     return out[: _trim(out, 0, len(out))]
 
 
+def _untold(entry: Entry, shown: list[Point]) -> list[str]:
+    """The points with work to tell that no line in ``shown`` tells."""
+    told = {p.id for p in shown} | {c for p in shown for c in p.covers}
+    return [p.id for p in entry.points if p.id not in told and p.fields.get("status") != "planned"]
+
+
 def _judge_lines(out: Checked, entry: Entry, old: Entry | None, approve: frozenset[str] | None,
                  banned: tuple[str, ...]) -> list[Point]:  # fmt: skip
     """Fill in the lines, what they leave untold and why the set can't be saved. Returns the points to hold back."""
@@ -294,6 +313,9 @@ def _judge_lines(out: Checked, entry: Entry, old: Entry | None, approve: frozens
         problems, warnings = check_line(p, banned, told(p, entry))
         if approved.get(p.line) == facts(p, *told(p, entry)):
             problems = []  # the owner approved it on these same facts
+        open_work = [q.id for q in told(p, entry) if q.fields.get("status") != "done"]
+        if p.fields.get("status") == "done" and open_work:
+            warnings.append(f"also tells unfinished work ({', '.join(open_work)}); it must not read as finished")
         printed = bool(p.line) if approve is None else p.id in approve
         out.lines.append(Line(p.id, line, p.covers, printed, line not in saved, problems, warnings))
         if printed:
@@ -303,8 +325,7 @@ def _judge_lines(out: Checked, entry: Entry, old: Entry | None, approve: frozens
             held.append(p)
     if len(shown) > entry.max_lines:
         out.blocked.append(f"{len(shown)} lines, and the limit is {entry.max_lines}: merge some, or leave some out")
-    told_now = {p.id for p in shown} | {c for p in shown for c in p.covers}
-    out.uncovered = [p.id for p in entry.points if p.id not in told_now and p.fields.get("status") != "planned"]
+    out.uncovered = _untold(entry, shown)
     return held
 
 
@@ -318,6 +339,7 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
     if edit.keep_old and old and new:
         new, approve = _with_old_lines(new, old), frozenset(p.id for p in old.lines)
     out = Checked(text="\n".join(new))
+    pasted = old is not None and not edit.keep_old and new != lines[slice(*_entry(lines, edit.section, old.name))]
     if not new:
         if flat or edit.name is None:
             out.problems = [{"line": None, "why": "there is no text"}]
@@ -381,6 +403,9 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
     if not flat and new:
         entry = next(e for e in after.entries if e.section == edit.section and e.name == new[0][4:].strip())
         held = _judge_lines(out, entry, old, approve, banned)
+        if old and pasted and entry.points and _nothing_new(old, entry):
+            out.notes = ["This text has no new fact and no new line. If a chat wrote it, it is an earlier answer or the "
+                         "chat merged nothing: copy the prompt again and paste the answer that comes after it."]  # fmt: skip
         if out.blocked and approve is not None:
             return out
         _hold_back(lines, held)
@@ -390,7 +415,7 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
     if not flat and new:
         name = new[0][4:].strip()
         entry = next(e for e in final.entries if e.section == edit.section and e.name == name)
-        out.notes = _lost(old, entry) + _notes(entry)
+        out.notes += _lost(old, entry) + _notes(entry, sum(x.printed for x in out.lines))
     out.skills_changed = final.skills.skills_hash != before.skills.skills_hash
     out.changes = _changes(raw, out.result, before, final, edit)
     out.diff = list(difflib.unified_diff(_lines(raw), _lines(out.result), lineterm="", n=1))[2:]
@@ -471,12 +496,15 @@ def restore(version: str, *, base: str, path: Path | str = DEFAULT_PROFILE_PATH)
     return skills_from(raw, path).skills_hash != skills_from(wanted, path).skills_hash
 
 
-def entry_text(section: str, name: str, path: Path | str = DEFAULT_PROFILE_PATH) -> tuple[str, int]:
-    """The saved text of an entry and its limit of printed lines."""
+def for_update(section: str, name: str, path: Path | str = DEFAULT_PROFILE_PATH) -> dict:
+    """What the prompt to update an entry needs: its saved text without its lines, its limit, the lines printed today
+    and the points they leave untold."""
     raw = Path(path).read_bytes()
-    lines = _lines(raw)
-    text = "\n".join(lines[slice(*_entry(lines, section, name))])
-    return text, next(e.max_lines for e in library_from(raw, path).entries if e.section == section and e.name == name)
+    text = _lines(raw)[slice(*_entry(_lines(raw), section, name))]
+    entry = next(e for e in library_from(raw, path).entries if e.section == section and e.name == name)
+    return {"entry": "\n".join(x for x in text if not x.startswith(tuple(f"- {k}:" for k in _LINE_KEYS))),
+            "limit": entry.max_lines, "lines": [(p.id, p.line) for p in entry.lines],
+            "untold": _untold(entry, entry.lines)}  # fmt: skip
 
 
 def view(path: Path | str = DEFAULT_PROFILE_PATH) -> dict:
