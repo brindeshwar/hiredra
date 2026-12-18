@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from pathlib import Path
 
@@ -9,8 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from hiredra.api.app import create_app
-from hiredra.profile import ProfileError
-from hiredra.resume import edit
+from hiredra.profile import ProfileError, parse_skills
+from hiredra.resume import edit, prompts
 from hiredra.resume.edit import Edit, check, digest, save
 from hiredra.resume.library import Point, read_library
 from hiredra.resume.line_rules import check_line
@@ -71,8 +72,22 @@ def test_an_unapproved_line_is_kept_but_can_never_be_printed(profile):
     text = _text(profile, "Projects", "Exporter").replace("- print: no\n", "").replace("\n- print: no", "")
     again, _ = _save(profile, Edit("Projects", text, "Exporter"))
     assert [x.point for x in again.new_lines] == ["nightly"] and _entry(profile, "Exporter").lines == []
-    _save(profile, Edit("Projects", text, "Exporter", approve=frozenset({"nightly"})))
+    # later it only needs the approval: no row is taken out by hand
+    held = _text(profile, "Projects", "Exporter")
+    assert "- print: no" in held
+    _save(profile, Edit("Projects", held, "Exporter", approve=frozenset({"nightly"})))
     assert [p.line for p in _entry(profile, "Exporter").lines] == [LINE]
+    assert (
+        check(profile.read_bytes(), Edit("Projects", _text(profile, "Projects", "Exporter"), "Exporter")).new_lines
+        == []
+    )
+
+
+def test_a_held_line_that_may_not_be_claimed_stays_held(profile):
+    text, before = _text(profile, "Experience", "Acme Labs"), profile.read_bytes()
+    assert [x.point for x in check(before, Edit("Experience", text, "Acme Labs")).new_lines] == ["old-service"]
+    checked, version = _save(profile, Edit("Experience", text, "Acme Labs", approve=frozenset({"old-service"})))
+    assert version is None and any("a Familiar skill" in p["why"] for p in checked.problems)
 
 
 def test_print_yes_does_not_get_past_the_approval(profile):
@@ -81,13 +96,12 @@ def test_print_yes_does_not_get_past_the_approval(profile):
 
 
 def test_a_changed_line_needs_approval_again_and_an_old_one_does_not(profile):
-    text = _text(profile, "Projects", "Pipeline")
+    raw, text = profile.read_bytes(), _text(profile, "Projects", "Pipeline")
     same, _ = _save(
         profile, Edit("Projects", text.replace("- what: Built a pipeline", "- what: Built a data pipeline"), "Pipeline")
     )
     assert [x.point for x in same.new_lines] == ["scope-line"]  # its "5 million" was never in its facts
-    text = _text(profile, "Projects", "Pipeline")
-    renamed = check(profile.read_bytes(), Edit("Projects", text.replace("### Pipeline", "### Loader"), "Pipeline"))
+    renamed = check(raw, Edit("Projects", text.replace("### Pipeline", "### Loader"), "Pipeline"))
     assert renamed.new_lines == [] and renamed.result
 
 
@@ -119,7 +133,7 @@ def test_a_code_fence_around_the_answer_is_removed(profile):
 def test_a_new_skill_waits_for_a_level_or_is_dropped(profile):
     text = NEW.replace("python, postgresql", "python, airflow, spark")
     waiting = check(profile.read_bytes(), Edit("Projects", text))
-    assert waiting.new_skills == ["airflow", "spark"] and waiting.result is None
+    assert waiting.new_skills == ["airflow", "spark"] and waiting.result is None and waiting.problems == []
     checked, _ = _save(
         profile, Edit("Projects", text, skills={"airflow": "working", "spark": "drop", "kafka": "strong"})
     )
@@ -144,6 +158,35 @@ def test_sections_without_entries_removal_and_where_a_new_entry_goes(profile):
     _save(profile, Edit("Projects", "", "Exporter"))
     assert profile.read_bytes() == original
     assert check(original, Edit("Projects", "")).problems and check(original, Edit("Skills", "")).problems
+
+
+def test_a_note_says_when_a_resume_would_leave_the_entry_off(profile):
+    raw, both = (
+        profile.read_bytes(),
+        NEW + "\n" + NEW.split("\n\n")[1].replace("nightly", "daily").replace("scope", "core"),
+    )
+    note = lambda text, *approve: check(raw, Edit("Projects", text, approve=frozenset(approve))).notes  # noqa: E731
+    assert "This one has 1" in note(both, "nightly")[0] and note(both, "nightly", "daily") == []
+    assert (
+        note(NEW.replace("- tagline", "- order: 2\n- tagline"), "nightly") == []
+    )  # a fixed position is always printed
+    job = "### Beta Corp\n- type: job\n- titles: AI Engineer\n- dates: Dec 2026 - present"
+    assert "this job is left off" in check(raw, Edit("Experience", job)).notes[0]
+
+
+@pytest.mark.parametrize("kind", prompts.KINDS)
+def test_the_example_in_each_prompt_is_an_answer_the_check_accepts(profile, kind):
+    text = prompts.prompt(kind, parse_skills(profile))
+    section = {"project": "Projects", "job": "Experience", "certification": "Certifications"}[kind]
+    answer = text[text.index("```") : text.rindex("```") + 3]
+    points = re.findall(r"^#### (.+)$", answer, re.MULTILINE)
+    checked = check(profile.read_bytes(), Edit(section, answer, skills={"sql": "working"}, approve=frozenset(points)))
+    assert checked.result and checked.notes == [] and len(checked.new_lines) == len(points)
+    assert all(x.warnings == [] for x in checked.new_lines), checked.new_lines
+    assert "{" not in text and "ada@example.com" not in text and "Ada Example" not in text
+    if points:  # the owner's own skill names, the Familiar ones apart
+        claimable, familiar = text.split("never in a line:")
+        assert "python, fastapi, postgresql, docker, embeddings" in claimable and "rust, uuid-v7" in familiar
 
 
 def test_history_and_an_exact_restore(profile):
@@ -201,6 +244,8 @@ def test_the_api_checks_saves_and_restores(profile):
     assert "result" not in checked and profile.read_bytes() == before
     saved = client.post("/profile/save", json=body, headers=auth).json()
     assert saved["saved"] and client.post("/profile/save", json=body, headers=auth).status_code == 409
+    assert "### Table Exporter" in client.get("/profile/prompt/project", headers=auth).json()["text"]
+    assert client.get("/profile/prompt/nope", headers=auth).status_code == 422
     assert client.get("/profile/history", headers=auth).json()[0]["version"] == saved["version"]
     body = {"version": saved["version"], "base": client.get("/profile", headers=auth).json()["hash"]}
     assert client.post("/profile/restore", json=body, headers=auth).json() == {"ok": True, "skills_changed": False}

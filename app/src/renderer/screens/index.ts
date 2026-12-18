@@ -8,6 +8,7 @@ import { JobsScreen } from './Jobs'
 import { PacketsScreen } from './Packets'
 import { BatchesScreen } from './Batches'
 import { ApplyScreen } from './Apply'
+import { ProfileScreen } from './Profile'
 
 export type ScreenProps = { api: Api; go: (id: string, arg?: string) => void; arg?: string }
 
@@ -18,5 +19,6 @@ export const SCREENS: Screen[] = [
   { id: 'jobs', title: 'Jobs', hint: 'Ranked, review and the rest', component: JobsScreen },
   { id: 'packets', title: 'Packets', hint: 'Tailored resumes and cover letters', component: PacketsScreen },
   { id: 'batches', title: 'Batches', hint: 'Groups of 10 to review together', component: BatchesScreen },
-  { id: 'apply', title: 'Apply', hint: 'Your turn: answers to copy, you submit', component: ApplyScreen }
+  { id: 'apply', title: 'Apply', hint: 'Your turn: answers to copy, you submit', component: ApplyScreen },
+  { id: 'profile', title: 'Profile', hint: 'What every resume and score is built from', component: ProfileScreen }
 ]

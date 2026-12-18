@@ -6,7 +6,8 @@ problems by line of the proposed text. ``save`` runs the same check and writes o
 
 - A skill the profile does not have is given a level by the owner (``skills``) or dropped from the points.
 - A new résumé line needs the owner's approval by point name (``approve``). Without it the line is stored with
-  ``print: no``, so it can never be printed. Here, not the app, is where that is enforced.
+  ``print: no``, so it can never be printed, and is offered for approval again each time the entry is changed. Here,
+  not the app, is where that is enforced.
 - Every save and restore first copies the current file to ``history/`` beside it. ``base`` is the hash of the file the
   owner was looking at: if the file has changed since, nothing is written.
 """
@@ -23,7 +24,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from hiredra.profile import DEFAULT_PROFILE_PATH, TIERS, ProfileError, skills_from
-from hiredra.resume.library import Point, library_from
+from hiredra.resume.choose import MIN_PROJECT_LINES
+from hiredra.resume.library import Entry, Point, library_from
 from hiredra.resume.line_rules import check_line, facts
 
 FLAT = ("", "Guidance", "Never claim", "Skills")  # sections without entries; "" is the header
@@ -62,6 +64,7 @@ class Checked:
     problems: list[dict] = field(default_factory=list)  # {"line": int | None, "why": str}
     new_skills: list[str] = field(default_factory=list)  # still without a level
     new_lines: list[NewLine] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # what the owner should know; never blocks saving
     diff: list[str] = field(default_factory=list)
     skills_changed: bool = False
     result: bytes | None = None  # the whole new file; None while there is a problem
@@ -153,6 +156,17 @@ def _add_skills(lines: list[str], skills: dict[str, str]) -> None:
             lines[at] = ", ".join([lines[at].rstrip(), *tokens])
 
 
+def _notes(entry: Entry) -> list[str]:
+    """Why a résumé would leave the entry off as it stands (``hiredra.resume.choose``)."""
+    n = len(entry.lines)
+    if entry.type == "job" and n == 0:
+        return ["With no approved line, this job is left off every résumé."]
+    if entry.type in ("project", "research") and n < MIN_PROJECT_LINES and not entry.fields.get("order"):
+        return [f"A résumé prints a project only with {MIN_PROJECT_LINES} or more approved lines. This one has {n}, "
+                "so it is left off every résumé."]  # fmt: skip
+    return []
+
+
 def _hold_back(lines: list[str], points: list[Point]) -> None:
     """Mark each point ``print: no``, last point first so the earlier line numbers stay true."""
     for p in sorted(points, key=lambda p: p.lineno, reverse=True):
@@ -162,6 +176,17 @@ def _hold_back(lines: list[str], points: list[Point]) -> None:
         body = [line for line in lines[start:end] if not line.startswith("- print:")]
         at = next(i for i, line in enumerate(body) if line.startswith("- line:"))
         lines[start:end] = [*body[: at + 1], "- print: no", *body[at + 1 :]]
+
+
+def _let_through(new: list[str], approve: frozenset[str]) -> None:
+    """Turn ``print: no`` into ``print: yes`` in each approved point, so the reader checks it as a printed line. The row
+    stays, so line numbers stay true."""
+    point = ""
+    for i, line in enumerate(new):
+        if line.startswith("#### "):
+            point = line[5:].strip()
+        elif line.startswith("- print:") and point in approve:
+            new[i] = "- print: yes"
 
 
 def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
@@ -191,6 +216,7 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
             if (skills := _point_skills(line)) is not None:
                 new[i] = "- skills: " + ", ".join(s for s in skills if edit.skills.get(s) != DROP)
         added = {t: level for t, level in edit.skills.items() if t in used and level != DROP}
+        _let_through(new, edit.approve)
     else:
         added = {}
 
@@ -221,7 +247,10 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
     try:
         after = library_from(_join(lines), "the profile")
     except ProfileError as exc:
+        waiting = {f"skill {s!r} is not in the Skills section" for s in out.new_skills}
         for n, why in exc.problems:
+            if any(why.endswith(w) for w in waiting):
+                continue  # already in ``new_skills``: it needs a level, not a correction
             inside = offset < n <= offset + len(new)
             out.problems.append({"line": n - offset if inside else None,
                                  "why": why if inside else f"elsewhere in the profile, line {n}: {why}"})  # fmt: skip
@@ -232,8 +261,11 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
         old = next((e for e in before.entries if e.section == edit.section and e.name == edit.name), None)
         old_lines = {p.line: facts(p) for p in old.lines} if old else {}
         held = []
-        for p in entry.lines:
+        for p in (p for p in entry.points if p.fields.get("line")):
             problems, warnings = check_line(p, banned)
+            if not p.line:  # held back before, and still not approved
+                out.new_lines.append(NewLine(p.id, p.fields["line"], False, problems, warnings))
+                continue
             if p.line in old_lines and (old_lines[p.line] == facts(p) or not problems):
                 continue  # approved before, and its facts still support it
             approved = p.id in edit.approve
@@ -248,6 +280,9 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
 
     out.result = _join(lines)
     final = library_from(out.result, "the profile")
+    if not flat and new:
+        name = new[0][4:].strip()
+        out.notes = _notes(next(e for e in final.entries if e.section == edit.section and e.name == name))
     out.skills_changed = final.skills.skills_hash != before.skills.skills_hash
     out.diff = list(difflib.unified_diff(_lines(raw), _lines(out.result), lineterm="", n=1))[2:]
     return out
