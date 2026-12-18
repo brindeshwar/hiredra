@@ -51,6 +51,12 @@ export function changeRequest(checked: ProfileCheck, notes: Record<string, strin
   return parts.join('\n')
 }
 
+/** What a save did, for the owner who has just pressed the button. */
+export function savedMessage(what: string, r: ProfileCheck): string {
+  const n = r.lines.filter((l) => l.printed).length
+  return r.lines.length === 0 ? `Saved ${what}.` : `Saved ${what}. ${count(n, 'line')} can now be printed on your résumés.`
+}
+
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export function ProfileScreen({ api }: ScreenProps) {
@@ -59,6 +65,10 @@ export function ProfileScreen({ api }: ScreenProps) {
   const [showHistory, setShowHistory] = useState(false)
   const [said, setSaid] = useState<{ text: string; undo?: string | null } | null>(null)
   const p = profile.data
+  const top = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (said) top.current?.scrollIntoView({ block: 'start' }) // the button just pressed was far down another page
+  }, [said])
 
   const done: Done = (message, skillsChanged, undo) => {
     const more = ' Your skills changed: job scores still use the old ones until the next scoring run.'
@@ -75,7 +85,7 @@ export function ProfileScreen({ api }: ScreenProps) {
     setOpen(o)
   }
   return (
-    <section>
+    <section ref={top}>
       <header className="screen-head">
         <h1>Profile</h1>
         <div>
@@ -84,8 +94,8 @@ export function ProfileScreen({ api }: ScreenProps) {
         </div>
       </header>
       {said && (
-        <div className="note said profile-row">
-          <span>{said.text}</span>
+        <div className="note said profile-row" role="status">
+          <strong>✓ {said.text}</strong>
           {said.undo && p && (
             <Busy
               disabled={profile.loading} // until then the screen still holds the file from before the save
@@ -263,7 +273,7 @@ function Editor({ api, base, open, onBack, onSaved }: {
     const r = await api.saveProfile({ ...edit(levels, approve), ...choice })
     if (!r.ok) return setChecked(r)
     const what = open.name ?? (open.section || 'Name and contact')
-    onSaved(r.saved ? `Saved ${what}.` : `Nothing to save: ${what} is unchanged.`, r.skills_changed, r.version)
+    onSaved(r.saved ? savedMessage(what, r) : `Nothing to save: ${what} is unchanged.`, r.skills_changed, r.version)
   }
   const back = () => {
     const untouched = text === open.text && approve === null && !noted

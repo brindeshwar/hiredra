@@ -107,7 +107,7 @@ textarea { width: 100%; min-height: 70px; font: inherit; padding: 8px; border: 1
 .profile-row.entry { border-top: 1px solid var(--line); padding: 7px 0; margin-top: 8px; }
 .profile-row.entry + .profile-row.entry { margin-top: 0; }
 .buttons { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.said { position: sticky; top: 0; z-index: 1; margin-bottom: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / 12%); }
+.said { background: color-mix(in srgb, var(--ok) 16%, var(--panel)); border-left-color: var(--ok); position: sticky; top: 0; z-index: 1; margin-bottom: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / 12%); }
 .profile-edit { max-width: 980px; }
 .profile-edit .batch > h2 { margin-top: 0; }
 .profile-text { min-height: 320px; font-size: 13px; line-height: 1.5; resize: vertical; }

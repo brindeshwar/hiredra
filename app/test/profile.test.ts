@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeRequest, problemReport } from '../src/renderer/screens/Profile'
+import { changeRequest, problemReport, savedMessage } from '../src/renderer/screens/Profile'
 
 describe('the Profile screen', () => {
   it('writes the problems as a message the chat can act on', () => {
@@ -26,6 +26,16 @@ describe('the Profile screen', () => {
     expect(message).not.toContain('- sdk')
     expect(message).toContain('5 lines, and the limit is 4')
     expect(message).toContain('at most 4 lines')
+  })
+
+  it('says what a save did', () => {
+    const line = (printed: boolean) => ({ point: 'a', line: 'A line.', covers: [], printed, fresh: true, problems: [], warnings: [] })
+    const saved = {
+      ok: true, text: '', problems: [], new_skills: [], old_lines: [], lines: [line(true), line(false)], max_lines: 4,
+      uncovered: [], blocked: [], notes: [], changes: [], changed: true, skills_changed: false
+    }
+    expect(savedMessage('Exporter', saved)).toBe('Saved Exporter. 1 line can now be printed on your résumés.')
+    expect(savedMessage('Skills', { ...saved, lines: [] })).toBe('Saved Skills.')
   })
 
   it('asks the chat to merge when there are more lines than the limit, and names the untold work', () => {
