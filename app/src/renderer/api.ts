@@ -63,7 +63,7 @@ export type ProfileCheck = {
   text: string
   problems: ProfileProblem[]
   new_skills: string[]
-  new_lines: { point: string; line: string; approved: boolean; problems: string[]; warnings: string[] }[]
+  new_lines: { point: string; line: string; approved: boolean; problems: string[]; warnings: string[]; fresh: boolean }[]
   notes: string[]
   changes: { where: string; before: string; after: string }[]
   skills_changed: boolean
@@ -103,7 +103,9 @@ export function makeApi(bridge: Bridge) {
     startRun: (stage: Stage, top?: number) => post<Run>(`/runs/${stage}`, top === undefined ? undefined : { top }),
     packet: (key: string) => get<Packet>(`/packets/${keyPath(key)}`),
     profile: () => get<Profile>('/profile'),
-    profilePrompt: (kind: PromptKind) => get<{ text: string }>(`/profile/prompt/${kind}`),
+    /** With a name: the prompt that updates that entry, its saved text included. */
+    profilePrompt: (kind: PromptKind, name?: string) =>
+      get<{ text: string }>(`/profile/prompt/${kind}${name === undefined ? '' : `?name=${encodeURIComponent(name)}`}`),
     checkProfile: (edit: ProfileEdit) => post<ProfileCheck>('/profile/check', edit),
     saveProfile: (edit: ProfileEdit) => post<ProfileCheck & { saved: boolean; version: string | null }>('/profile/save', edit),
     profileHistory: () => get<{ version: string; replaced_at: string }[]>('/profile/history'),

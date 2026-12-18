@@ -2,15 +2,17 @@
 and pastes the answer back (#62, #72). Each asks for one entry in the strict format, with the owner's skill names, so
 the answer passes ``hiredra.resume.edit.check`` as it is. A test feeds every example below to that check.
 
-Only skill names from the profile go into a prompt, never a name, phone, email or any entry's text.
+A prompt for a new entry holds only skill names from the profile. A prompt that updates an entry also holds that one
+entry, as it is saved. Neither holds the header (name, phone, email) or any other entry.
 """
 
 from __future__ import annotations
 
 from hiredra.profile import ProfileSkills
 
+_NEW = "Write its entry for"
 _START = """\
-You know {subject} from our chats, files and code. Write its entry for my profile, the one file my résumés are built
+You know {subject} from our chats, files and code. {task} my profile, the one file my résumés are built
 from. A program reads your answer, so the format must be exact. I approve every résumé line myself.
 
 Answer with ONE code block and nothing else. This invented example shows the exact format:
@@ -141,11 +143,29 @@ _TENSE = {
     "job": 'Start with a present-tense verb ("Own", "Build") if I still work there, and a past-tense one if not.',
 }
 
-KINDS = ("project", "job", "certification")
+_UPDATE = """
+UPDATING MY ENTRY (where these rules differ from the ones above, follow these)
+- My entry as it is today is at the end. Send back the whole entry with your changes in it, not only the changes.
+- Change only what is out of date, wrong or missing: work finished since, new results, a new point for new work.
+- Copy everything else exactly, word for word. Don't reword a line that is still true.
+- Keep every point and its name, however many there are, and every key, also the ones the example does not have.
+- Leave "print", "pin", "order", "tier" and "note" as they are, and don't add them.
+- If you know nothing newer than this, send the entry back unchanged.
+
+```
+{entry}
+```
+"""
+
+KINDS = {"project": "Projects", "job": "Experience", "certification": "Certifications"}  # kind -> its section
 
 
-def prompt(kind: str, skills: ProfileSkills) -> str:
-    """The prompt for one new entry. Raises ``KeyError`` for a kind that has none."""
+def prompt(kind: str, skills: ProfileSkills, entry: str | None = None) -> str:
+    """The prompt for one new entry, or for an update of ``entry`` (its text). Raises ``KeyError`` for a kind that has
+    none."""
+    if entry is not None:
+        new = prompt(kind, skills).replace(_NEW, "Update its entry in", 1)
+        return new + _UPDATE.format(entry=entry)
     if kind == "certification":
         rules = '- "date" is the month and year, like "Mar 2025". "link" is the public page that proves it.\n- If you are not sure of something, leave it out. Never guess.\n'  # fmt: skip
         return _block("this certificate of mine", CERTIFICATION_EXAMPLE) + _FORMAT + rules
@@ -162,4 +182,4 @@ def prompt(kind: str, skills: ProfileSkills) -> str:
 
 
 def _block(subject: str, example: str) -> str:
-    return _START.format(subject=subject) + f"```\n{example}```\n"
+    return _START.format(subject=subject, task=_NEW) + f"```\n{example}```\n"

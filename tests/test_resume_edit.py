@@ -200,7 +200,7 @@ def test_a_note_says_when_a_resume_would_leave_the_entry_off(profile):
 @pytest.mark.parametrize("kind", prompts.KINDS)
 def test_the_example_in_each_prompt_is_an_answer_the_check_accepts(profile, kind):
     text = prompts.prompt(kind, parse_skills(profile))
-    section = {"project": "Projects", "job": "Experience", "certification": "Certifications"}[kind]
+    section = prompts.KINDS[kind]
     answer = text[text.index("```") : text.rindex("```") + 3]
     points = re.findall(r"^#### (.+)$", answer, re.MULTILINE)
     checked = check(profile.read_bytes(), Edit(section, answer, skills={"sql": "working"}, approve=frozenset(points)))
@@ -210,6 +210,35 @@ def test_the_example_in_each_prompt_is_an_answer_the_check_accepts(profile, kind
     if points:  # the owner's own skill names, the Familiar ones apart
         claimable, familiar = text.split("never in a line:")
         assert "python, fastapi, postgresql, docker, embeddings" in claimable and "rust, uuid-v7" in familiar
+
+
+def test_the_update_prompt_holds_the_entry_and_its_rules(profile):
+    _save(profile, Edit("Projects", NEW + "- pin: yes\n", approve=frozenset({"nightly"})))
+    now = _text(profile, "Projects", "Exporter")
+    text = prompts.prompt("project", parse_skills(profile), edit.entry_text("Projects", "Exporter", profile))
+    assert text.endswith(f"```\n{now}\n```\n") and "pin: yes" in text
+    assert "Update its entry in my profile" in text and "Write its entry" not in text
+    assert "Keep every point" in text and "{" not in text and "ada@example.com" not in text
+    same = check(profile.read_bytes(), Edit("Projects", text[text.index(now) :], "Exporter"))
+    assert same.changes == [] and same.new_lines == []  # the entry sent back unchanged changes nothing
+
+
+def test_an_update_that_loses_a_point_says_so(profile):
+    second = NEW.split("\n\n")[1].replace("nightly", "daily").replace("scope", "core")
+    _save(profile, Edit("Projects", NEW + "\n" + second))
+    assert "removes 1 point: daily." in check(profile.read_bytes(), Edit("Projects", NEW, "Exporter")).notes[0]
+
+
+def test_lines_the_chat_just_wrote_come_before_the_old_unapproved_ones(profile):
+    _save(profile, Edit("Projects", NEW))  # "nightly" is kept, not approved
+    second = (
+        NEW.split("\n\n")[1]
+        .replace("nightly", "daily")
+        .replace("scope", "core")
+        .replace(LINE, LINE.replace("Built", "Wrote"))
+    )
+    lines = check(profile.read_bytes(), Edit("Projects", NEW + "\n" + second, "Exporter")).new_lines
+    assert [(n.point, n.fresh) for n in lines] == [("daily", True), ("nightly", False)]
 
 
 def test_history_and_an_exact_restore(profile):
@@ -269,6 +298,9 @@ def test_the_api_checks_saves_and_restores(profile):
     assert saved["saved"] and client.post("/profile/save", json=body, headers=auth).status_code == 409
     assert "### Table Exporter" in client.get("/profile/prompt/project", headers=auth).json()["text"]
     assert client.get("/profile/prompt/nope", headers=auth).status_code == 422
+    update = client.get("/profile/prompt/project", params={"name": "Exporter"}, headers=auth).json()["text"]
+    assert "### Exporter" in update and "### Table Exporter" in update
+    assert client.get("/profile/prompt/project", params={"name": "Nope"}, headers=auth).status_code == 404
     assert client.get("/profile/history", headers=auth).json()[0]["version"] == saved["version"]
     body = {"version": saved["version"], "base": client.get("/profile", headers=auth).json()["hash"]}
     assert client.post("/profile/restore", json=body, headers=auth).json() == {"ok": True, "skills_changed": False}

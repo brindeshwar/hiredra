@@ -56,6 +56,7 @@ class NewLine:
     approved: bool
     problems: list[str]
     warnings: list[str]
+    fresh: bool = True  # not in the saved entry in these words; False is an old line still waiting for approval
 
 
 @dataclass
@@ -199,6 +200,12 @@ def _changes(raw: bytes, new: bytes, before: Library, after: Library, edit: Edit
     return out + [s | {"where": f"skill {s['where']}"} for s in skills]
 
 
+def _lost(old: Entry | None, entry: Entry) -> list[str]:
+    """A chat that updates an entry can leave points out without saying so."""
+    gone = [p.id for p in old.points if p.id not in {q.id for q in entry.points}] if old else []
+    return [f"This removes {len(gone)} point{'' if len(gone) == 1 else 's'}: {', '.join(gone)}."] if gone else []
+
+
 def _notes(entry: Entry) -> list[str]:
     """Why a résumé would leave the entry off as it stands (``hiredra.resume.choose``)."""
     n = len(entry.lines)
@@ -317,6 +324,10 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
                 held.append(p)
             elif problems:
                 out.problems += [{"line": p.lineno - offset, "why": f"{p.id}: {why}"} for why in problems]
+        saved = {p.fields.get("line") for p in old.points} if old else set()
+        for n in out.new_lines:
+            n.fresh = n.line not in saved
+        out.new_lines.sort(key=lambda n: not n.fresh)
         if out.problems:
             return out
         _hold_back(lines, held)
@@ -325,7 +336,9 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
     final = library_from(out.result, "the profile")
     if not flat and new:
         name = new[0][4:].strip()
-        out.notes = _notes(next(e for e in final.entries if e.section == edit.section and e.name == name))
+        entry = next(e for e in final.entries if e.section == edit.section and e.name == name)
+        old = next((e for e in before.entries if e.section == edit.section and e.name == edit.name), None)
+        out.notes = _lost(old, entry) + _notes(entry)
     out.skills_changed = final.skills.skills_hash != before.skills.skills_hash
     out.changes = _changes(raw, out.result, before, final, edit)
     out.diff = list(difflib.unified_diff(_lines(raw), _lines(out.result), lineterm="", n=1))[2:]
@@ -404,6 +417,11 @@ def restore(version: str, *, base: str, path: Path | str = DEFAULT_PROFILE_PATH)
         library_from(wanted, f"the version {old.stem}")  # never put a broken file in place
         _replace(path, raw, wanted)
     return skills_from(raw, path).skills_hash != skills_from(wanted, path).skills_hash
+
+
+def entry_text(section: str, name: str, path: Path | str = DEFAULT_PROFILE_PATH) -> str:
+    lines = _lines(Path(path).read_bytes())
+    return "\n".join(lines[slice(*_entry(lines, section, name))])
 
 
 def view(path: Path | str = DEFAULT_PROFILE_PATH) -> dict:

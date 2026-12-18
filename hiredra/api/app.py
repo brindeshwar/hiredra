@@ -25,7 +25,7 @@ from hiredra.autofill import batch
 from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, parse_skills
 from hiredra.resume import edit
 from hiredra.resume.packet import PACKETS_DIR, folder_name
-from hiredra.resume.prompts import prompt
+from hiredra.resume.prompts import KINDS, prompt
 from hiredra.resume.settings import load_resume_config
 from hiredra.storage import artifacts_for, connect, get_job, release_job, set_status, status_counts
 
@@ -203,10 +203,11 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
         return checked.view() | {"saved": version is not None, "version": version}
 
     @app.get("/profile/prompt/{kind}", dependencies=[Depends(auth)])
-    def profile_prompt(kind: Literal["project", "job", "certification"]):
-        """The text the owner copies into the chat that knows the work."""
+    def profile_prompt(kind: Literal["project", "job", "certification"], name: str | None = None):
+        """The text the owner copies into the chat that knows the work: for a new entry, or to update the one named."""
         with profile_errors():
-            return {"text": prompt(kind, parse_skills(profile_path))}
+            entry = None if name is None else edit.entry_text(KINDS[kind], name, profile_path)
+            return {"text": prompt(kind, parse_skills(profile_path), entry)}
 
     @app.get("/profile/history", dependencies=[Depends(auth)])
     def profile_history():

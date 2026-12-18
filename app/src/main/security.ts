@@ -93,7 +93,7 @@ export function packetFilePath(packetsRoot: string, jobKey: string, name: string
 
 /** The sidecar routes the renderer may call, by method. Anything else is refused in the main process. */
 const ROUTES: Record<string, RegExp[]> = {
-  GET: [/^\/status$/, /^\/jobs(\?.*)?$/, /^\/jobs\/.+$/, /^\/runs(\/[a-f0-9]+)?$/, /^\/packets\/.+$/, /^\/batches(\/.+)?$/, /^\/apply\/.+$/, /^\/profile(\/history|\/prompt\/[a-z]+)?$/],
+  GET: [/^\/status$/, /^\/jobs(\?.*)?$/, /^\/jobs\/.+$/, /^\/runs(\/[a-f0-9]+)?$/, /^\/packets\/.+$/, /^\/batches(\/.+)?$/, /^\/apply\/.+$/, /^\/profile(\/history|\/prompt\/[a-z]+(\?name=[^&#]+)?)?$/],
   POST: [/^\/jobs\/.+\/(release|reject)$/, /^\/runs\/[a-z]+$/, /^\/batches$/, /^\/apply\/.+\/(scan|decision)$/, /^\/profile\/(check|save|restore)$/]
 }
 

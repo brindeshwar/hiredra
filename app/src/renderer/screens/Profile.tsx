@@ -174,13 +174,14 @@ function Editor({ api, base, open, onBack, onSaved }: {
   const [copied, setCopied] = useState('')
   const latest = useRef(0)
   const results = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
   const first = checked !== null
   useEffect(() => {
     if (first) results.current?.scrollIntoView({ block: 'start' }) // the answer is below a tall box: go to it
   }, [first])
 
   const adding = open.name === undefined && open.section in ADD
-  const kind = adding ? ADD[open.section].kind : undefined
+  const kind = ADD[open.section]?.kind
   const title = adding ? ADD[open.section].label : `Edit ${open.name ?? (open.section || 'name and contact')}`
   const edit = (skills: Record<string, string>, approved: string[]): ProfileEdit => ({
     section: open.section, name: open.name ?? null, text, skills, approve: approved, base
@@ -234,13 +235,23 @@ function Editor({ api, base, open, onBack, onSaved }: {
       {kind && (
         <div className="batch">
           <p>
-            Copy the prompt into the chat that {kind === 'certification' ? 'knows the certificate' : `knows the ${kind}`}, then paste its answer below.
+            {!adding && 'To update this from a chat: '}
+            {adding ? 'Copy' : 'copy'} the prompt into the chat that knows the {kind === 'certification' ? 'certificate' : kind}, then paste its answer {adding ? 'below' : 'over the text below'}.
+            {!adding && ' The prompt includes this entry as it is saved. You can also edit the text by hand.'}
           </p>
-          <Busy onClick={async () => copy('prompt', (await api.profilePrompt(kind)).text)}>Copy prompt</Busy>
-          {copied === 'prompt' && <span className="muted small"> Copied.</span>}
+          <Busy
+            onClick={async () => {
+              await copy('prompt', (await api.profilePrompt(kind, open.name)).text)
+              box.current?.select() // so that pasting the answer replaces the old text
+            }}
+          >
+            Copy prompt
+          </Busy>
+          {copied === 'prompt' && <span className="muted small"> Copied.{!adding && ' The text below is selected: paste the answer and it is replaced.'}</span>}
         </div>
       )}
       <textarea
+        ref={box}
         className="mono profile-text"
         aria-label="Profile text"
         placeholder={adding ? "Paste the chat's answer here" : undefined}
@@ -320,6 +331,7 @@ function Editor({ api, base, open, onBack, onSaved }: {
                     }}
                   />
                   <span>
+                    {n.fresh && open.name !== undefined && <strong>New: </strong>}
                     {n.line}
                     {n.problems.map((x) => <span key={x} className="error small">Can't be approved: {x}</span>)}
                     {n.warnings.map((x) => <span key={x} className="warn small">Style: {x}</span>)}
