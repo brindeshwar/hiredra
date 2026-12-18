@@ -17,9 +17,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hiredra.profile import ProfileError, ProfileSkills, parse_skills
-
-DEFAULT_LIBRARY_PATH = Path(__file__).resolve().parents[2] / "data" / "profile" / "profile.md"
+from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, ProfileSkills, parse_skills
 
 SLOTS = ("scope", "core", "proof", "engineering")  # in story order
 TIERS = ("main", "side")  # a project's weight on a résumé; no tier = main
@@ -173,7 +171,7 @@ def _check_entry(e: Entry, skills: ProfileSkills | None) -> list[tuple[int, str]
     return out
 
 
-def read_library(path: Path | str = DEFAULT_LIBRARY_PATH) -> Library:
+def read_library(path: Path | str = DEFAULT_PROFILE_PATH) -> Library:
     problems: list[tuple[int, str]] = []
     skills: ProfileSkills | None = None
     skills_error = ""

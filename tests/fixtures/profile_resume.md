@@ -1,15 +1,17 @@
-# Ada Example — Master Profile
+# Profile
+- name: Ada Example
+- city: Example City
+- email: ada@example.com
+- linkedin: linkedin.com/in/ada-example
+- github: github.com/ada-example
+- updated: 2026-01-01
 
-Last updated: 2026-01-01
+## Guidance
+- level: fresher
+- framing: Backend engineering
 
-Links: GitHub github.com/ada-example · LinkedIn linkedin.com/in/ada-example
-
-## For tailoring only (never printed on a CV)
-- Experience level: fresher.
-
-## Education
-B.Tech Computer Science, Example University, completed July 2026. CGPA 8.0.
-- Relevant courses: Algorithms.
+## Never claim
+- Production users
 
 ## Skills
 **Strong — shipped:**
@@ -20,34 +22,108 @@ docker, sql
 rust
 Explicitly NOT claimed: frontend.
 
+## Education
+### B.Tech Computer Science
+- type: education
+- school: Example University
+- dates: Aug 2022 - Jul 2026
+- detail: CGPA 8.0.
+
 ## Experience
+### Beta Corp
+- type: job
+- titles: agent_llm=AI Engineer; backend=Software Engineer; other=AI Engineer
+- dates: Aug 2026 - present
+- note: Private note about 777 things
 
-### Acme Labs (Acme Pvt Ltd) — Backend Intern, May–Aug 2025
-Paid, remote; team of 4.
-Acme builds meeting tools.
-- Built a FastAPI service for search
-- Cut cost by 20%
-- Deployed with Docker
-- Stack: Python, FastAPI, Docker.
+#### sdk
+- what: Built the SDK core
+- how: Python
+- skills: python
+- status: done
+- line: Built the SDK core
 
-### Beta Corp — AI Engineer / Software Engineer, Aug 2026–present
-- Built the SDK core
+#### hidden
+- what: Served 999 users
+- how: Python
+- skills: python
+- status: done
+- print: no
+- line: Served 999 users
 
-## Flagship project
+### Acme Labs (Acme Pvt Ltd)
+- type: job
+- titles: Backend Intern
+- dates: May 2025 - Aug 2025
+- about: Acme builds meeting tools. It has an office.
+- stack: Python, FastAPI, Docker
 
-### Pipeline — job matching system
-Status: ongoing. Repo: github.com/ada-example/pipeline (public).
-- Sources jobs and scores them
-- 100 tests
+#### search
+- what: Built a search service
+- how: FastAPI
+- skills: fastapi
+- status: done
+- line: Built a FastAPI service for search
+
+#### cost
+- what: Cut cost
+- how: Caching
+- skills: python
+- status: done
+- line: Cut cost by 20%
+
+#### deploy
+- what: Deployed it
+- how: Docker
+- skills: docker
+- status: done
+- line: Deployed with Docker
 
 ## Projects
+### Overlay
+- type: project
+- tagline: desktop assistant
+- order: 2
+- links: github.com/ada-example/overlay
 
-### Overlay — desktop assistant (ongoing, 80%)
-Dossier: `x.md`. Repo (public): github.com/ada-example/overlay
-- A desktop overlay
+#### overlay
+- what: A desktop overlay
+- how: Python
+- skills: python
+- status: done
+- slot: scope
+- angle: impact
+- line: A desktop overlay
 
-### Other work
-- A side script.
+### Pipeline
+- type: project
+- tagline: job matching system
+- order: 1
+- links: github.com/ada-example/pipeline, example.com/demo
 
-## Standing rules for anything generated from this file
-- Resume: strictly 1 page
+#### scope
+- what: Sources jobs
+- how: Python
+- skills: python
+- status: done
+- slot: scope
+- angle: impact
+- line: Sources jobs and scores them
+
+#### tests
+- what: Tests
+- how: Python
+- skills: python
+- status: done
+- slot: engineering
+- angle: numbers
+- line: 100 tests
+
+### Side script
+- type: project
+- tagline: a script with no approved line
+
+#### script
+- what: A side script
+- skills: python
+- status: done

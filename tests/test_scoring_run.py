@@ -96,7 +96,7 @@ class World:
         apply_profile_overlay(conn, mine={"python": "production", "postgresql": "learned"}, new_nodes={}, aliases=[])
         self.profile_path = tmp_path / "profile.md"
         self.profile_path.write_text(
-            "Last updated: 2026-10-18\n## Skills\n**Strong:**\npython\n**Working:**\ndocker\n**Familiar:**\npostgresql\n",
+            "- updated: 2026-10-18\n## Skills\n**Strong:**\npython\n**Working:**\ndocker\n**Familiar:**\npostgresql\n",
             encoding="utf-8",
         )
         self.profile = parse_skills(self.profile_path)
@@ -415,7 +415,7 @@ def _cli_world(tmp_path, pg_url):
     c.close()
     profile = tmp_path / "profile.md"
     profile.write_text(
-        "Last updated: 2026-10-18\n## Skills\n**Strong:**\npython\n**Working:**\ndocker\n**Familiar:**\nrust\n",
+        "- updated: 2026-10-18\n## Skills\n**Strong:**\npython\n**Working:**\ndocker\n**Familiar:**\nrust\n",
         encoding="utf-8",
     )
     overlay = tmp_path / "overlay.json"
@@ -455,7 +455,7 @@ def test_cli_run_and_views(tmp_path, capsys, pg_url):
 
     assert scoring_main([*base, "status"]) == 0
     out = capsys.readouterr().out
-    assert "Last updated 2026-10-18" in out and "STALE" not in out and "x:1" in out
+    assert "updated 2026-10-18" in out and "STALE" not in out and "x:1" in out
 
 
 def test_cli_run_refuses_while_the_graph_lock_is_held(tmp_path, capsys, pg_url):

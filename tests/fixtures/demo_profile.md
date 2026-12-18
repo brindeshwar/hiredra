@@ -4,7 +4,7 @@ This profile is invented for the public demo (`scripts/demo_m1.py`, `architectur
 No real person's skills, history or contact details appear here. Only the `## Skills` section is
 read by the code; the rest is prose for the later tailoring stages.
 
-Last updated: 2026-12-01
+- updated: 2026-12-01
 
 ## Summary
 

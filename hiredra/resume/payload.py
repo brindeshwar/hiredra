@@ -1,7 +1,7 @@
 """The résumé and cover-letter payloads (plan contract 3.5): the one shape every renderer reads.
 
 Who writes what (locked, F1): ``candidate`` comes from the owner's facts file; ``skills`` is built by CODE from
-the master profile (Strong and Working only); everything else is written by the tailoring agent and checked by
+the profile (Strong and Working only); everything else is written by the tailoring agent and checked by
 the claim gate before it is rendered. Unknown keys are refused, so a model can never smuggle a field in.
 
 Text may mark an important term as ``**bold**``; renderers turn that into bold type and print nothing else of it.

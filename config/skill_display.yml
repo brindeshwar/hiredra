@@ -12,7 +12,7 @@ categories:
   - Backend
   - Infra & Tools
 
-# token -> category. Tokens are the master profile's spellings (lower case, hyphens). Common skills only: the
+# token -> category. Tokens are the profile's spellings (lower case, hyphens). Common skills only: the
 # owner's own rarer tokens live in the private data/skill_display.yml, read on top of this file.
 category:
   python: Languages

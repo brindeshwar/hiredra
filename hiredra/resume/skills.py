@@ -1,6 +1,6 @@
 """The résumé's skills section, built by code alone (plan decision F1: the model never writes it).
 
-Only the master profile's Strong and Working skills are printed (the profile's standing rule; Familiar skills count
+Only the profile's Strong and Working skills are printed (the profile's standing rule; Familiar skills count
 for matching only). They are grouped under ``config/skill_display.yml``'s categories in that file's order, and inside
 each group the job's own skills come first, then the rest in the profile's order, at most
 ``max_skills_per_category`` per group.

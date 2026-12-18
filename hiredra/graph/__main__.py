@@ -9,7 +9,7 @@
     python -m hiredra.graph audit [--strict]          # health checks; the last step of a pipeline run
     python -m hiredra.graph merges [--show-low]       # DRY RUN: propose merges in three bands, write the review file
     python -m hiredra.graph merges --apply            # apply exactly the entries marked "approve": true
-    python -m hiredra.graph overlay                   # DRY RUN: match the master profile's skills, write the links file
+    python -m hiredra.graph overlay                   # DRY RUN: match the profile's skills, write the links file
     python -m hiredra.graph overlay --apply           # rebuild the `mine` nodes from the profile (approved links only)
     python -m hiredra.graph calibrate --suggest       # blind real-pair suggestions (a,b only) for labeling
     python -m hiredra.graph calibrate [--write]       # Step 5: sweep HAVE/ADJ on the pair file (dry run without --write)
@@ -329,7 +329,7 @@ def _cmd_overlay(conn, cfg, args) -> int:
     try:
         profile = parse_skills(args.profile)
     except FileNotFoundError:
-        _log(f"NOT RUN: no master profile at {args.profile} -- export it from the source doc first (owner task O1a)")
+        _log(f"NOT RUN: no profile at {args.profile}")
         return 1
     except (OSError, ProfileError) as exc:
         _log(f"NOT RUN: {exc}")
@@ -349,7 +349,7 @@ def _cmd_overlay(conn, cfg, args) -> int:
             f"{c['hyphen']}, alias {c['alias']}, linked {c['linked']}, new {c['new']}; {len(r.aliases)} alias(es) added"
         )
         for node, tokens in r.collisions.items():
-            _log(f"  collision: {', '.join(tokens)} all resolve to {node!r} -- tidy the profile in the source doc")
+            _log(f"  collision: {', '.join(tokens)} all resolve to {node!r} -- tidy the profile")
         _log(f"state written: {args.overlay_path}. Next: `python -m hiredra.graph sync` embeds the new profile nodes.")
         return 0
 
@@ -512,7 +512,7 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--never-merge-file", default=str(DEFAULT_NEVER_MERGE_PATH), help="owner-editable never-merge pairs")
     o = sub.add_parser("overlay")
     o.add_argument("--apply", action="store_true", help="rebuild the mine nodes (only approved links are used)")
-    o.add_argument("--profile", default=None, help="the master profile export (default data/master_profile.md)")
+    o.add_argument("--profile", default=None, help="the profile (default data/profile/profile.md)")
     o.add_argument("--links-path", default=None)
     o.add_argument("--overlay-path", default=None)
     k = sub.add_parser("calibrate")

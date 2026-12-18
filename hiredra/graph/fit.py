@@ -7,7 +7,7 @@ between runs, never mid-run). Then find the single nearest ``reference`` skill
 by cosine (a plain dot product -- every vector is already L2-normalized) and
 map that similarity through the HAVE/ADJ thresholds.
 
-``reference`` stands in for the owner's ``mine`` skills. The master-profile
+``reference`` stands in for the owner's ``mine`` skills. The profile
 overlay that produces real ``mine`` nodes is deferred past Step 4, so callers
 (including the tests here) pass any named subset of market nodes instead --
 the math does not care where ``reference`` came from.

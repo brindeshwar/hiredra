@@ -1,4 +1,4 @@
-"""The master-profile overlay: turn the owner's Skills section into ``mine`` nodes (plan unit
+"""The profile overlay: turn the owner's Skills section into ``mine`` nodes (plan unit
 PF1, decision D12, docs/graph.md sec 5).
 
 For each profile token, in this order:

@@ -1,16 +1,16 @@
 """The résumé step's command line.
 
-    python -m hiredra.resume check [--profile FILE]      # check the version 2 profile and list its résumé lines
+    python -m hiredra.resume check [--profile FILE]      # check the profile and list its résumé lines
     python -m hiredra.resume choose --job JOB_KEY        # the lines and skills code picks for one scored job
     python -m hiredra.resume choose --job KEY --out DIR --render  # ... and the résumé in the owner's layout
-    python -m hiredra.resume sample [--out DIR]          # a résumé straight from the master profile, no model call
+    python -m hiredra.resume sample [--out DIR]          # a résumé straight from the profile, no model call
     python -m hiredra.resume render PAYLOAD.json         # render a payload file (the contract in payload.py)
     python -m hiredra.resume packets --top N [--dry-run] # packets for the N best scored jobs
     python -m hiredra.resume packets --job JOB_KEY       # one job
 
 Every résumé is an editable ``cv.docx`` plus a ``cv.pdf`` fitted to one page. Output goes under ``data/packets/``
-(git-ignored): a résumé is personal data. In ``packets`` the résumé is chosen by code from the version 2 profile
-(``--library``) and only the cover letter calls the model in ``config/resume.yml`` (NVIDIA while the system is
+(git-ignored): a résumé is personal data. In ``packets`` the résumé is chosen by code from the profile's approved lines
+and only the cover letter calls the model in ``config/resume.yml`` (NVIDIA while the system is
 being built); it takes the ``llm`` run lock and never submits anything.
 """
 
@@ -22,9 +22,9 @@ from pathlib import Path
 
 from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError
 from hiredra.resume.build import write_cv
-from hiredra.resume.library import DEFAULT_LIBRARY_PATH, SLOTS, read_library
+from hiredra.resume.library import SLOTS, read_library
 from hiredra.resume.payload import CvPayload
-from hiredra.resume.source import DEFAULT_FACTS_PATH, baseline_payload, load_candidate, read_profile
+from hiredra.resume.source import baseline_payload, profile_text, read_profile
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = _REPO_ROOT / "data" / "packets"
@@ -107,8 +107,6 @@ def _packets(args) -> int:
     from hiredra.storage import connect, init_db
 
     cfg, display = load_resume_config(), load_skill_display()
-    profile = read_profile(args.profile)
-    candidate = load_candidate(profile, args.facts)
     conn = connect(args.db)
     try:
         init_db(conn)
@@ -120,17 +118,18 @@ def _packets(args) -> int:
                 print(f"  would build: {job_id}")
             return 0
         try:
-            library = read_library(args.library)
+            library = read_library(args.profile)
         except (ProfileError, FileNotFoundError) as exc:
             print(f"NOT RUN: the résumé profile could not be read: {exc}")
             return 1
+        profile = profile_text(library)
         gate = packet.build_gate(conn, profile)
         caller = Caller(conn, cfg, usage=usage)
         built = flagged = 0
         with RunLock("llm", what="resume packets", kind=cfg.provider, url=args.db):
             for job_id in jobs:
                 try:
-                    r = packet.build_packet(conn, job_id, profile=profile, library=library, candidate=candidate, gate=gate,
+                    r = packet.build_packet(conn, job_id, profile=profile, library=library, gate=gate,
                                             caller=caller, display=display, cfg=cfg, out_root=Path(args.out),
                                             rebuild=args.rebuild and bool(args.job))  # fmt: skip
                 except DailyQuotaExceeded as exc:
@@ -152,16 +151,16 @@ def _packets(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m hiredra.resume", description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="command", required=True)
-    c = sub.add_parser("check", help="check the version 2 profile and list its résumé lines")
-    c.add_argument("--profile", default=str(DEFAULT_LIBRARY_PATH))
+    c = sub.add_parser("check", help="check the profile and list its résumé lines")
+    c.add_argument("--profile", default=str(DEFAULT_PROFILE_PATH))
     ch = sub.add_parser("choose", help="the lines and skills code picks for one scored job (no model call)")
     ch.add_argument("--job", required=True)
-    ch.add_argument("--profile", default=str(DEFAULT_LIBRARY_PATH))
+    ch.add_argument("--profile", default=str(DEFAULT_PROFILE_PATH))
     ch.add_argument("--projects", type=int, default=4, help="at most this many projects (default 4)")
     ch.add_argument("--out", default=None, help="also write choice.json into this folder")
     ch.add_argument("--render", action="store_true", help="with --out: also resume.docx and .pdf, fitted to a page")
     ch.add_argument("--db", default=None, help="database URL (default: HIREDRA_DATABASE_URL)")
-    s = sub.add_parser("sample", help="a résumé straight from the master profile (no model call)")
+    s = sub.add_parser("sample", help="a résumé straight from the profile (no model call)")
     r = sub.add_parser("render", help="render a payload JSON file")
     r.add_argument("payload")
     k = sub.add_parser("packets", help="packets for scored jobs: résumé chosen by code, cover letter by the model")
@@ -171,13 +170,9 @@ def main(argv: list[str] | None = None) -> int:
     k.add_argument("--dry-run", action="store_true", help="list the jobs; no model call")
     k.add_argument("--rebuild", action="store_true", help="with --job: remake the packet of a tailored job")
     k.add_argument("--db", default=None, help="database URL (default: HIREDRA_DATABASE_URL)")
-    k.add_argument(
-        "--library", default=str(DEFAULT_LIBRARY_PATH), help="the version 2 profile the résumé is chosen from"
-    )
     for p in (s, r, k):
         p.add_argument("--out", default=None)
         p.add_argument("--profile", default=str(DEFAULT_PROFILE_PATH))
-        p.add_argument("--facts", default=str(DEFAULT_FACTS_PATH))
     args = ap.parse_args(argv)
 
     if args.command == "check":
@@ -189,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
         return _packets(args)
     if args.command == "sample":
         profile = read_profile(args.profile)
-        payload = baseline_payload(profile, load_candidate(profile, args.facts))
+        payload = baseline_payload(profile)
         out = Path(args.out or DEFAULT_OUT / "_sample")
     else:
         payload = CvPayload.model_validate_json(Path(args.payload).read_text(encoding="utf-8"))
