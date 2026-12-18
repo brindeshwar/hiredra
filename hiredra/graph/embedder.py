@@ -8,7 +8,7 @@ never need the model.
 
 The model is Qwen/Qwen3-Embedding-0.6B, run locally on the CPU (plan unit DB4, decision D1.15): no network, no
 key and no quota. It replaced Google's gemini-embedding-2 on 2026-10-29; the Gemini client, its pacing and its
-daily request counter were removed afterwards (the comparison is docs/model-selection-embedding.md).
+daily request counter were removed afterwards (the comparison is docs/models.md).
 """
 
 from __future__ import annotations

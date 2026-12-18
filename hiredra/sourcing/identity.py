@@ -1,5 +1,5 @@
 """How a job and its employer are identified across crawls (decisions D6.2, D6.3, D6.5; Q3 in
-docs/freehire-merge/05-schema.md). Ported from freehire (MIT, see THIRD_PARTY_NOTICES.md):
+docs/decisions.md Part 3). Ported from freehire (MIT, see THIRD_PARTY_NOTICES.md):
 ``internal/dict/normalize/company.go`` + ``slug.go`` and ``internal/job/jobhash/rolefingerprint.go``.
 
 - ``company_slug``: the key one employer is filed under, whatever the source wrote ("Booking B.V.",

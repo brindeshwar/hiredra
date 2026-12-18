@@ -1,6 +1,6 @@
 """NVIDIA's hosted API (build.nvidia.com) as a structured-output chain.
 
-Owner decision (2026-10-23, docs/model-selection-extraction.md and docs/decisions.md): extraction
+Owner decision (2026-10-23, docs/models.md and docs/decisions.md): extraction
 falls back to ``nvidia/nemotron-3.5-super-vl-120b-a12b`` when Gemini's daily budget is spent. The
 owner accepted NVIDIA's API trial terms for this use.
 
