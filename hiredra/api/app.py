@@ -13,6 +13,7 @@ import secrets
 from collections.abc import Iterator
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
@@ -21,9 +22,10 @@ from pydantic import BaseModel
 
 from hiredra.api.runs import Runs
 from hiredra.autofill import batch
-from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError
+from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, parse_skills
 from hiredra.resume import edit
 from hiredra.resume.packet import PACKETS_DIR, folder_name
+from hiredra.resume.prompts import KINDS, prompt
 from hiredra.resume.settings import load_resume_config
 from hiredra.storage import artifacts_for, connect, get_job, release_job, set_status, status_counts
 
@@ -199,6 +201,13 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
         with profile_errors():
             checked, version = edit.save(body.edit(), base=body.base, path=profile_path, banned=banned())
         return checked.view() | {"saved": version is not None, "version": version}
+
+    @app.get("/profile/prompt/{kind}", dependencies=[Depends(auth)])
+    def profile_prompt(kind: Literal["project", "job", "certification"], name: str | None = None):
+        """The text the owner copies into the chat that knows the work: for a new entry, or to update the one named."""
+        with profile_errors():
+            entry = None if name is None else edit.entry_text(KINDS[kind], name, profile_path)
+            return {"text": prompt(kind, parse_skills(profile_path), entry)}
 
     @app.get("/profile/history", dependencies=[Depends(auth)])
     def profile_history():

@@ -45,6 +45,31 @@ export type Status = {
 
 export type Packet = { job_id: string; folder: string; files: string[]; flags: string[]; artifacts: unknown[] }
 
+export type ProfileEntry = { name: string; type: string; points: number; lines: number; text: string }
+/** A section has its text, or its entries when it is made of them. The section "" is the name and contact header. */
+export type ProfileSection = { section: string; text: string | null; entries: ProfileEntry[] }
+export type Profile = { hash: string; updated: string | null; sections: ProfileSection[] }
+export type ProfileEdit = {
+  section: string
+  name: string | null
+  text: string
+  skills: Record<string, string>
+  approve: string[]
+  base: string
+}
+export type ProfileProblem = { line: number | null; why: string }
+export type ProfileCheck = {
+  ok: boolean
+  text: string
+  problems: ProfileProblem[]
+  new_skills: string[]
+  new_lines: { point: string; line: string; approved: boolean; problems: string[]; warnings: string[]; fresh: boolean }[]
+  notes: string[]
+  changes: { where: string; before: string; after: string }[]
+  skills_changed: boolean
+}
+export type PromptKind = 'project' | 'job' | 'certification'
+
 export type Bridge = {
   call: (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<unknown>
   sidecarStatus: () => Promise<{ state: string; detail: string }>
@@ -77,6 +102,15 @@ export function makeApi(bridge: Bridge) {
     run: (id: string) => get<Run>(`/runs/${id}`),
     startRun: (stage: Stage, top?: number) => post<Run>(`/runs/${stage}`, top === undefined ? undefined : { top }),
     packet: (key: string) => get<Packet>(`/packets/${keyPath(key)}`),
+    profile: () => get<Profile>('/profile'),
+    /** With a name: the prompt that updates that entry, its saved text included. */
+    profilePrompt: (kind: PromptKind, name?: string) =>
+      get<{ text: string }>(`/profile/prompt/${kind}${name === undefined ? '' : `?name=${encodeURIComponent(name)}`}`),
+    checkProfile: (edit: ProfileEdit) => post<ProfileCheck>('/profile/check', edit),
+    saveProfile: (edit: ProfileEdit) => post<ProfileCheck & { saved: boolean; version: string | null }>('/profile/save', edit),
+    profileHistory: () => get<{ version: string; replaced_at: string }[]>('/profile/history'),
+    restoreProfile: (version: string, base: string) =>
+      post<{ ok: boolean; skills_changed: boolean }>('/profile/restore', { version, base }),
     openPacketFile: (key: string, name: string) => bridge.openPacketFile(key, name),
     openExternal: (url: string) => bridge.openExternal(url),
     raw: { get, post }
