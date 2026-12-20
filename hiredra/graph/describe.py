@@ -10,7 +10,7 @@ How (the LLM reads, code decides -- CLAUDE.md rule 3):
 - the queue is every node with no description yet (``description_source`` empty): first the ones that jobs waiting
   to be scored use (scoring holds a job until its skills are described, decision D3), then the owner's, then the
   most seen;
-- each skill goes to Gemini flash-lite with its 5 nearest known skills (by the stored vectors), 40 skills a
+- each skill goes to a model with its 5 nearest known skills (by the stored vectors), 40 skills a
   request. The model answers per skill: a description, or "same as <one of the 5>";
 - a "same as" is applied only if code agrees it is a variant of that name (``same_skill``): an acronym, a spelling
   within two letters, or the same words plus filler words only ("mcp server" -> mcp). Never a pair on the
@@ -18,12 +18,10 @@ How (the LLM reads, code decides -- CLAUDE.md rule 3):
   D2), and every merge is written to ``data/describe/merges.csv``;
 - a description is kept only if it meets freehire's standard (``problems``); otherwise, or when the model gives
   none, the skill is marked ``declined`` and stays embedded by its bare name;
-- budget (decision D6): at most ``describe.max_requests_per_day`` requests a day, and never into the last
-  ``describe.reserve`` of the shared flash-lite meter, which extraction needs. Paced under 15 requests a minute;
-  passing failures are retried until they clear;
-- when Gemini's day is done (that budget, or Google's quota), the same run goes on with extraction's fallback model
-  (NVIDIA's, ``fallback`` in ``config/extraction.yml``) on its own meter -- automatic, as for extraction (owner,
-  2026-11-28: "if gemini is done go for nvidia").
+- the models are the ``reading`` list in ``config/models.yml``. A model may have a cap of its own for this step
+  (``describe_per_day``, decision D6) and requests it keeps for reading jobs (``describe_reserve``). When its day is
+  done, the next model takes the rest by itself (owner, 2026-11-28: "if gemini is done go for nvidia"). Passing
+  failures are retried until they clear.
 
 Generated descriptions are stored, not yet embedded: ``embedding.description_sources`` decides that.
 """
@@ -47,18 +45,15 @@ from tenacity import Retrying, retry_if_exception, stop_never
 from hiredra.graph.descriptions import load_descriptions
 from hiredra.graph.merge import normalized_key
 from hiredra.lock import LockHeld, RunLock
-from hiredra.nvidia import NvidiaChain
+from hiredra.models import Model, ModelError, load_models, make_chain
 from hiredra.quota import DailyBudgetReached, DailyQuotaExceeded, DailyUsage, classify_failure, jittered_wait
 from hiredra.vocab import is_acronym
 
-MODEL_NAME = "gemini-3.5-flash-lite"  # the flash-lite meter extraction counts on, too
 #: describe-3: the same-skill question, and specific (not generic) wording. describe-4: a description in every case,
 #: also with same_as (a same_as code refuses had left the skill with none; 2026-11-28, NVIDIA's model)
 PROMPT_VERSION = "describe-4"
 BATCH = 40
 CANDIDATES = 5
-REQUESTS_PER_MINUTE = 13  # the free tier's 15, with headroom
-NVIDIA_MAX_TOKENS = 8192  # 40 descriptions of ~30 words each, as JSON: past extraction's 4,096
 MERGES_PATH = Path(__file__).resolve().parents[2] / "data" / "describe" / "merges.csv"
 
 #: freehire descriptions shown as the standard: languages, platforms, tools, practices, soft skills, compliance,
@@ -146,21 +141,6 @@ def build_prompt(batch: Sequence[tuple[str, Sequence[str]]], examples: dict[str,
         "- Return one item for every skill below, with the name copied exactly as given (without the known list).\n\n"
         f"Skills:\n{asked}\n"
     )
-
-
-def build_chain(*, api_key: str | None = None):
-    """The structured-output chain (the same model and settings as extraction)."""
-    import os
-
-    from dotenv import load_dotenv
-    from langchain_google_genai import ChatGoogleGenerativeAI
-
-    load_dotenv()
-    key = api_key or os.environ.get("GEMINI_API_KEY")
-    if not key:
-        raise RuntimeError("GEMINI_API_KEY is not set (check .env)")
-    model = ChatGoogleGenerativeAI(model=MODEL_NAME, google_api_key=key, reasoning_effort="minimal")
-    return model.with_structured_output(DescribedBatch)
 
 
 # ── code decides ──────────────────────────────────────────────────────────────
@@ -254,17 +234,16 @@ def nearest(names: Sequence[str], vectors: dict[str, np.ndarray], k: int = CANDI
 class Budget:
     """Decision D6: the describe step's own daily cap, and never into the shared meter's reserve."""
 
-    count_errors = True  # Google counts some requests it rejects: every attempt is counted before it is sent
-
     def __init__(self, shared: DailyUsage, own: DailyUsage, keep: int):
         self.shared, self.own, self.keep = shared, own, keep
+        self.count_errors = shared.count_errors
 
     def reserve(self, n: int) -> None:
         self.own.reserve(n)
         self.shared.reserve(n)
         if self.shared.remaining() - n < self.keep:
             raise DailyBudgetReached(
-                f"the last {self.keep} flash-lite requests today are kept for extraction ({self.shared.summary()})"
+                f"the last {self.keep} requests today are kept for reading jobs ({self.shared.summary()})"
             )
 
     def record(self, n: int) -> None:
@@ -273,6 +252,15 @@ class Budget:
 
     def mark_exhausted(self, note: str | None = None) -> None:
         self.shared.mark_exhausted(note)
+
+
+def budget_for(conn, model: Model, cap: int | None = None) -> Budget | DailyUsage:
+    """The model's daily meter; with a cap of its own for this step when the settings give one."""
+    shared, per_day = model.meter(conn), cap or model.describe_per_day
+    if not per_day:
+        return shared
+    own = DailyUsage(per_day, conn, f"{model.name}-describe", shared.model)
+    return Budget(shared, own, model.describe_reserve)
 
 
 def set_description(conn, name: str, text: str | None, source: str) -> None:
@@ -302,16 +290,16 @@ def describe(
     fillers: Collection[str],
     apply_merge: Callable[[str, str, str], bool],
     never: Collection[frozenset[str]] = frozenset(),
-    budget: Budget | None = None,
+    budget: Budget | DailyUsage | None = None,
     examples: dict[str, str] | None = None,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     log: Callable[[str], None] = lambda _msg: None,
-    requests_per_minute: float = REQUESTS_PER_MINUTE,
+    requests_per_minute: float = 15,
 ) -> DescribeStats:
     """Ask about ``names`` in batches; each batch's answers are written before the next request (resumable: a
-    re-run asks only what is still undescribed). ``budget`` is a ``Budget`` (Gemini) or a meter that counts only the
-    requests answered (``count_errors`` false: NVIDIA's)."""
+    re-run asks only what is still undescribed). ``budget`` is the model's daily meter, or a
+    ``Budget`` when this step has a cap of its own."""
     examples = examples if examples is not None else load_descriptions()
     mine = {r["name"] for r in conn.execute("SELECT name FROM skill_vocab WHERE mine")}
     stats = DescribeStats(asked=len(names))
@@ -336,7 +324,7 @@ def describe(
         stats.requests += 1
         answer = chain.invoke(prompt)
         if budget is not None and not budget.count_errors:
-            budget.record(1)  # NVIDIA counts a request once it is answered
+            budget.record(1)  # this service counts a request once it is answered
         return answer
 
     for start in range(0, len(names), BATCH):
@@ -351,9 +339,9 @@ def describe(
             if kind is None:
                 raise
             if isinstance(exc, DailyBudgetReached):
-                kind = "daily_budget"  # our own cap or the kept reserve: Google's quota is untouched
-            elif kind == "daily_quota" and isinstance(budget, Budget) and not isinstance(exc, DailyQuotaExceeded):
-                budget.mark_exhausted(str(exc).splitlines()[0][:200])  # Google itself said the day is spent
+                kind = "daily_budget"  # our own cap or the kept reserve: the service's quota is untouched
+            elif kind == "daily_quota" and budget is not None and not isinstance(exc, DailyQuotaExceeded):
+                budget.mark_exhausted(str(exc).splitlines()[0][:200])  # the service itself said the day is spent
             stats.stopped = kind
             log(f"STOPPED ({kind}): {str(exc).splitlines()[0][:200]} -- finished batches are saved")
             break
@@ -435,13 +423,12 @@ def main(argv: list[str] | None = None) -> int:
             return 3
         names = queue(conn)
         names = names[: args.limit] if args.limit else names
+        no_key = False
         vectors = {s.name: s.vector for s in load_skills(conn, cfg) if s.vector is not None}
         candidates = nearest(names, vectors)
-        shared = DailyUsage(ext.daily_budget, conn, "gemini", MODEL_NAME)
-        own = DailyUsage(args.max_requests or ext.describe_requests_per_day, conn, "gemini-describe", MODEL_NAME)
+        reading = load_models().reading
         print(
-            f"{len(names)} skill(s) to describe; flash-lite today: {shared.summary()}; describe today: "
-            f"{own.summary()}; kept for extraction: {ext.describe_reserve}",
+            f"{len(names)} skill(s) to describe; {reading[0].name} today: {reading[0].meter(conn).summary()}",
             flush=True,
         )
         if args.dry_run:
@@ -459,22 +446,26 @@ def main(argv: list[str] | None = None) -> int:
 
         common = {"fillers": ext.same_skill_fillers, "apply_merge": apply_merge, "never": load_never_merge(),
                   "log": lambda m: print(m, flush=True)}  # fmt: skip
-        with RunLock("llm", what="skill descriptions", kind="flash-lite", url=args.db):
-            stats = describe(conn, names, candidates, build_chain(), budget=Budget(shared, own, ext.describe_reserve),
-                             **common)  # fmt: skip
-            left = [n for n in queue(conn) if n in set(names)]
-            if stats.stopped in ("daily_budget", "daily_quota") and left and ext.fallback_provider == "nvidia":
-                # Gemini's day is done: the rest go to extraction's fallback model, automatically (owner, 2026-11-28)
-                meter = DailyUsage(ext.fallback_requests_per_day, conn, ext.fallback_provider,
-                                   ext.fallback_model.split("/", 1)[-1], count_errors=ext.fallback_count_errors)  # fmt: skip
-                print(f"gemini done ({stats.stopped}); {len(left)} skill(s) go to {ext.fallback_model}: "
-                      f"{meter.summary()}", flush=True)  # fmt: skip
-                chain = NvidiaChain(ext.fallback_model, DescribedBatch, base_url=ext.fallback_base_url,
-                                    timeout=ext.fallback_timeout_seconds, max_tokens=NVIDIA_MAX_TOKENS)  # fmt: skip
-                more = describe(conn, left, nearest(left, vectors), chain, budget=meter,
-                                requests_per_minute=max(1, int(ext.fallback_requests_per_minute * ext.fallback_headroom)),
-                                **common)  # fmt: skip
-                stats = stats.joined(more)
+        stats, left = DescribeStats(), names
+        with RunLock("llm", what="skill descriptions", kind="model", url=args.db):
+            for model in reading:  # when one model's day is used up, the next takes the rest (owner, 2026-11-28)
+                try:
+                    chain = make_chain(model, DescribedBatch)
+                except ModelError as err:
+                    print(f"{model.name} NOT RUN: {err}", flush=True)
+                    no_key = True
+                    continue
+                print(f"{model.name}: {len(left)} skill(s); {model.meter(conn).summary()}", flush=True)
+                more = describe(conn, left, nearest(left, vectors), chain, budget=budget_for(conn, model, args.max_requests),
+                                requests_per_minute=model.requests_per_minute, **common)  # fmt: skip
+                stats = stats.joined(more) if stats.asked else more
+                if more.stopped not in ("daily_budget", "daily_quota"):
+                    break
+                left = [n for n in queue(conn) if n in set(names)]
+                if not left:
+                    break
+        if names and not stats.asked:
+            return 1 if no_key else 2
     except LockHeld as exc:
         print(f"NOT RUN: {exc}")
         return 4

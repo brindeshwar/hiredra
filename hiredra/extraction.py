@@ -1,12 +1,10 @@
 """Sub-slice 3: skill-extraction agent (build step 3, docs/scoring.md sec 1
 Stages 3+4).
 
-One strict Gemini call (``gemini-3.5-flash-lite``, minimal thinking) per
-surviving job, via LangChain's ``ChatGoogleGenerativeAI.with_structured_output``
-run through a single-node LangGraph graph. This is the only place a model
-gets constructed or invoked in this module -- no ``google-genai``/
-``google-generativeai`` SDK call and no direct HTTP anywhere else
-(CLAUDE.md sec 7). The LLM only reads and normalizes: it extracts+tags
+One strict model call per surviving job, run through a single-node LangGraph
+graph. The models are the ``reading`` list in ``config/models.yml``, called
+through ``hiredra.models`` (Gemini by LangChain, any other service by plain
+HTTP); when the first one's day is used up, the next takes over. The LLM only reads and normalizes: it extracts+tags
 skills, buckets domain, and flags legitimacy/confidence. It never scores --
 that's ``hiredra.filter``'s gates (2b) and the not-yet-built Stage 5.
 
@@ -23,8 +21,8 @@ already done (same idempotency as ``run_funnel``/``check_liveness`` --
 *not* the orchestrator's separate ``runs``/``--resume`` machinery, which
 exists for per-company network-fetch interruption, a different stage).
 
-Hardened in M0.1: a daily request counter (stop before Google's cap), a run lock
-shared by every flash-lite spender, labelled stops (the failure table on
+Hardened in M0.1: a daily request counter (stop before the service's cap), a run lock
+shared by every step that calls a model, labelled stops (the failure table on
 ``run_extraction``), and an ``extraction_version`` stamp on every job it writes.
 
     python -m hiredra.extraction [--limit N] [--stale] [--dictionary] [--db PATH] [--config PATH]
@@ -36,10 +34,8 @@ Exit codes (same as the graph CLI): 0 ok, 2 stopped with a reason, 4 lock held, 
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import hashlib
 import json
-import os
 import re
 import sys
 import time
@@ -49,9 +45,7 @@ from pathlib import Path
 from typing import Literal, TypedDict
 
 import yaml
-from dotenv import load_dotenv
 from langchain_core.exceptions import OutputParserException
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, ValidationError
 from tenacity import Retrying, retry_if_exception, stop_never
@@ -59,7 +53,7 @@ from tenacity import Retrying, retry_if_exception, stop_never
 from hiredra import skilltag, vocab
 from hiredra.graph.curation import load_never_merge
 from hiredra.lock import LockHeld, RunLock
-from hiredra.nvidia import NvidiaChain
+from hiredra.models import Model, ModelError, load_models, make_chain
 from hiredra.quota import DailyQuotaExceeded, DailyUsage, classify_failure, jittered_wait, reset_text
 from hiredra.storage import (
     add_note,
@@ -77,10 +71,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG_PATH = _REPO_ROOT / "config" / "extraction.yml"
 DEFAULT_FOOTERS_PATH = _REPO_ROOT / "config" / "boilerplate_footers.json"
 
-MODEL_NAME = "gemini-3.5-flash-lite"
-
-#: Held by every process that spends flash-lite quota (extraction now, tailoring later). The daily counter is one
-#: ``api_usage`` row per metered model, shared by every flash-lite agent (Google meters the model).
+#: Held by every process that calls a model, so two runs never spend the same day twice. The daily counter is one
+#: ``api_usage`` row per model, shared by every stage that uses it.
 LOCK_NAME = "llm"
 
 #: This many schema errors in a row means a systematic problem, not one odd JD: stop.
@@ -90,10 +82,7 @@ SCHEMA_ERROR_STREAK = 3
 @dataclass(frozen=True)
 class ExtractionConfig:
     min_description_chars: int
-    requests_per_minute: int
     boilerplate_footers: dict = field(default_factory=dict)
-    requests_per_day: int = 500
-    headroom: float = 0.90
     # Guards (code decides what the model is not trusted to enforce -- see apply_guards).
     max_skills: int = 25
     max_skill_words: int = 4
@@ -104,27 +93,8 @@ class ExtractionConfig:
     # Skill-name cleaning (hiredra.vocab.Resolver): names never split or version-stripped. Not part of the stamp:
     # it decides how a name is stored, not what the model was asked.
     keep_whole: frozenset = frozenset()
-    # The describe step (hiredra.graph.describe; decisions D2, D6): its own daily cap on the shared flash-lite
-    # meter, the share of that meter it never touches (kept for extraction), and the filler words a "same skill"
-    # name may add ("mcp server" -> mcp).
-    describe_requests_per_day: int = 60
-    describe_reserve: int = 50
+    # The describe step (hiredra.graph.describe): the filler words a "same skill" name may add ("mcp server" -> mcp).
     same_skill_fillers: frozenset = frozenset()
-    # Fallback provider (docs/models.md): used when Gemini's daily budget is spent.
-    fallback_provider: str | None = None  # "nvidia" or None
-    fallback_model: str = ""
-    fallback_base_url: str = "https://integrate.api.nvidia.com/v1"
-    fallback_requests_per_minute: int = 40
-    fallback_headroom: float = 0.90
-    fallback_requests_per_day: int = 10000
-    fallback_count_errors: bool = False
-    fallback_timeout_seconds: float = 120.0
-    fallback_max_tokens: int = 4096
-
-    @property
-    def daily_budget(self) -> int:
-        """Requests we allow ourselves per day: Google's cap times the headroom (500 x 0.90 = 450)."""
-        return int(self.requests_per_day * self.headroom)
 
 
 def load_extraction_config(
@@ -136,42 +106,17 @@ def load_extraction_config(
     footers = json.loads(footers_file.read_text(encoding="utf-8")) if footers_file.exists() else {}
     return ExtractionConfig(
         min_description_chars=int(data.get("min_description_chars", 200)),
-        requests_per_minute=int(data.get("requests_per_minute", 15)),
         boilerplate_footers=footers,
-        requests_per_day=int(data.get("requests_per_day", 500)),
-        headroom=float(data.get("headroom", 0.90)),
         max_skills=int(data.get("max_skills", 25)),
         max_skill_words=int(data.get("max_skill_words", 4)),
         generic_skills=frozenset(_norm(x) for x in data.get("generic_skills") or []),
         skill_synonyms={_norm(k): tuple(_norm(v) for v in vs) for k, vs in (data.get("skill_synonyms") or {}).items()},
         dictionary_skip=frozenset(_norm(x) for x in data.get("dictionary_skip") or []),
         keep_whole=frozenset(vocab.normalize(str(x)) for x in data.get("keep_whole") or []),
-        describe_requests_per_day=int((data.get("describe") or {}).get("max_requests_per_day", 60)),
-        describe_reserve=int((data.get("describe") or {}).get("reserve", 50)),
         same_skill_fillers=frozenset(
             vocab.normalize(str(x)) for x in (data.get("describe") or {}).get("fillers") or []
         ),
-        **_fallback_fields(data.get("fallback") or {}),
     )
-
-
-def _fallback_fields(fb: dict) -> dict:
-    provider = fb.get("provider")
-    if provider not in (None, "nvidia"):
-        raise ValueError(f"extraction config: fallback.provider must be nvidia or null, got {provider!r}")
-    if provider and not fb.get("model"):
-        raise ValueError("extraction config: fallback.model is required when a fallback provider is set")
-    return {
-        "fallback_provider": provider,
-        "fallback_model": str(fb.get("model") or ""),
-        "fallback_base_url": str(fb.get("base_url") or "https://integrate.api.nvidia.com/v1"),
-        "fallback_requests_per_minute": int(fb.get("requests_per_minute", 40)),
-        "fallback_headroom": float(fb.get("headroom", 0.90)),
-        "fallback_requests_per_day": int(fb.get("requests_per_day", 10000)),
-        "fallback_count_errors": bool(fb.get("count_errors", False)),
-        "fallback_timeout_seconds": float(fb.get("timeout_seconds", 120)),
-        "fallback_max_tokens": int(fb.get("max_tokens", 4096)),
-    }
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -331,11 +276,11 @@ def _guard_settings(config: ExtractionConfig | None) -> dict:
     }
 
 
-def extraction_version(config: ExtractionConfig | None = None, model: str = MODEL_NAME) -> str:
+def extraction_version(config: ExtractionConfig | None, model: str) -> str:
     """``<model>:<sha8>``: sha8 is sha256 over the prompt text + the output schema + the guard
     settings. Any change to them changes the stamp, so ``--stale`` can list the jobs an older
     version wrote. ``config=None`` gives the unguarded stamp (prompt + schema only). ``model`` is
-    the model that actually did the extraction (Gemini, or the fallback)."""
+    the model that did the extraction, by its name at the service."""
     blob = _PROMPT_PREFIX + json.dumps(ExtractionResult.model_json_schema(), sort_keys=True)
     guards = _guard_settings(config)
     if guards:
@@ -484,7 +429,7 @@ class _ExtractionState(TypedDict):
 
 
 class SchemaError(Exception):
-    """Gemini answered, but not with a usable ``ExtractionResult`` (e.g. ``None`` when the
+    """The model answered, but not with a usable ``ExtractionResult`` (e.g. ``None`` when the
     answer was safety-blocked or empty)."""
 
 
@@ -503,25 +448,10 @@ def _call(chain, jd_text: str, usage: DailyUsage | None) -> ExtractionResult:
             usage.record(1)
     result = chain.invoke(_build_prompt(jd_text))
     if usage is not None and not usage.count_errors:
-        usage.record(1)  # NVIDIA counts a request once it is accepted, not one that failed
+        usage.record(1)  # this service counts a request once it is accepted, not one that failed
     if result is None:
         raise SchemaError("structured output came back empty")
     return result
-
-
-def build_extraction_chain(*, api_key: str | None = None):
-    """The LangChain structured-output chain: one Gemini call in, one
-    ``ExtractionResult`` out. The only place a model is constructed."""
-    load_dotenv()
-    key = api_key or os.environ.get("GEMINI_API_KEY")
-    if not key:
-        raise RuntimeError("GEMINI_API_KEY is not set (check .env) -- required to build the extraction chain.")
-    model = ChatGoogleGenerativeAI(
-        model=MODEL_NAME,
-        google_api_key=key,
-        reasoning_effort="minimal",
-    )
-    return model.with_structured_output(ExtractionResult)
 
 
 def build_extraction_graph(chain, usage: DailyUsage | None = None, sleep=time.sleep):
@@ -594,12 +524,12 @@ def run_extraction(
     usage: DailyUsage | None = None,
     limit: int | None = None,
     sleep=time.sleep,
-    model: str = MODEL_NAME,
+    model: Model,
 ) -> ExtractionStats:
     """Read status='filtered', run Step 3, advance survivors to 'extracted'.
 
-    ``chain`` is injectable (a fake in tests; ``build_extraction_chain()``'s
-    result in real use) so this function never needs a live API key itself.
+    ``chain`` is injectable (a fake in tests; ``make_chain(model, ExtractionResult)``
+    in real use) so this function never needs a live API key itself.
     ``usage`` is the daily counter (None = no budget check, for tests).
 
     Failure handling (plan unit M0.1):
@@ -622,10 +552,10 @@ def run_extraction(
         stats.stopped, stats.stop_detail = "daily_quota", usage.summary()
         return stats
     if chain is None:
-        chain = build_extraction_chain()
+        chain = make_chain(model, ExtractionResult)
     graph = build_extraction_graph(chain, usage, sleep=sleep)
-    pacer = _Pacer(config.requests_per_minute, sleep=sleep)
-    stamp = extraction_version(config, model)
+    pacer = _Pacer(model.requests_per_minute, sleep=sleep)
+    stamp = extraction_version(config, model.model)
     dict_stamp = dictionary_version(config)
     slug_names = skilltag.vocab_names(conn)
     resolver = name_resolver(conn, config)
@@ -674,7 +604,7 @@ def run_extraction(
             if kind is None:
                 raise  # unknown: most likely a bug -- never turn it into a status line
             if kind == "daily_quota" and usage is not None and not isinstance(err, DailyQuotaExceeded):
-                usage.mark_exhausted("reported by Google (server-side daily quota error)")
+                usage.mark_exhausted("reported by the service")
             stats.stopped = kind
             stats.stop_detail = str(err).splitlines()[0][:300] if str(err) else type(err).__name__
             break
@@ -712,11 +642,9 @@ def run_extraction(
 
 
 def current_stamps(config: ExtractionConfig) -> list[str]:
-    """Every stamp that counts as current: Gemini's, and the fallback model's when one is set."""
-    stamps = [extraction_version(config)]
-    if config.fallback_provider:
-        stamps.append(extraction_version(config, config.fallback_model))
-    return stamps
+    """Every stamp that counts as current: one per model in config/models.yml. A job another model of the list read
+    is not read again."""
+    return list(dict.fromkeys(extraction_version(config, m.model) for m in load_models().all.values()))
 
 
 def stale_jobs(conn, config: ExtractionConfig | None = None) -> dict[str | None, list[dict]]:
@@ -744,9 +672,11 @@ def reguard_jobs(conn, config: ExtractionConfig) -> dict[str, int]:
     guards (the unguarded stamp). No API call: the guards only need the stored skills and the JD.
     Each job's skills are filtered, its confidence drops to low if none survive, and it gets the
     guarded stamp. Scored jobs are left alone (their scores would go stale silently)."""
-    unguarded, guarded = extraction_version(), extraction_version(config)
+    stamps = {
+        extraction_version(None, m.model): extraction_version(config, m.model) for m in load_models().all.values()
+    }
     counts = {"jobs": 0, "skills_dropped": 0, "now_low_confidence": 0}
-    rows = select_jobs(conn, "j.status = 'extracted' AND j.extraction_version = %s", (unguarded,), "j.job_key")
+    rows = select_jobs(conn, "j.status = 'extracted' AND j.extraction_version = ANY(%s)", (list(stamps),), "j.job_key")
     for row in rows:
         clean_text, _ = preprocess(row["description"] or "", row["company"], config)
         items = [
@@ -772,7 +702,7 @@ def reguard_jobs(conn, config: ExtractionConfig) -> dict[str, int]:
             row["job_id"],
             [{"name": i.name, "requirement": i.requirement} for i in kept] + found,
             extraction_confidence=confidence,
-            extraction_version=guarded,
+            extraction_version=stamps[row["extraction_version"]],
         )
         counts["jobs"] += 1
     return counts
@@ -831,15 +761,16 @@ def main(argv: list[str] | None = None) -> int:
         help="add the skill dictionary's finds to extracted/scored jobs not yet stamped with it (no API call)",
     )
     parser.add_argument(
-        "--provider",
-        choices=["auto", "gemini", "nvidia"],
-        default="auto",
-        help="auto: Gemini, then the configured fallback when Gemini's daily budget is spent",
+        "--model",
+        default=None,
+        help="use only this model from config/models.yml (default: its reading list, the next one taking over when "
+        "a day is used up)",
     )
     args = parser.parse_args(argv)
 
     try:
-        config = load_extraction_config(args.config)
+        config, models = load_extraction_config(args.config), load_models()
+        reading = (models.get(args.model),) if args.model else models.reading
     except (OSError, ValueError, yaml.YAMLError) as err:
         print(f"config error: {err}", file=sys.stderr)
         return 1
@@ -853,7 +784,7 @@ def main(argv: list[str] | None = None) -> int:
             conn.close()
         print(
             f"reguard: {counts['jobs']} job(s) re-checked, {counts['skills_dropped']} skill(s) dropped, "
-            f"{counts['now_low_confidence']} now low confidence; stamp {extraction_version(config)}"
+            f"{counts['now_low_confidence']} now low confidence"
         )
         return 0
 
@@ -887,68 +818,29 @@ def main(argv: list[str] | None = None) -> int:
         print(f"stale: {sum(len(j) for j in groups.values())}")
         return 0
 
-    stages = []
-    if args.provider in ("auto", "gemini"):
-        stages.append("gemini")
-    if args.provider == "nvidia" or (args.provider == "auto" and config.fallback_provider == "nvidia"):
-        stages.append("nvidia")
-    if "nvidia" in stages and not config.fallback_model:
-        print("config error: no fallback.model set in config/extraction.yml", file=sys.stderr)
-        return 1
-
     results: list[tuple[str, ExtractionStats, str]] = []  # (stage, stats, today's usage, read while connected)
     try:
-        with RunLock(LOCK_NAME, what="extraction", kind="flash-lite", url=args.db):
+        with RunLock(LOCK_NAME, what="extraction", kind="model", url=args.db):
             conn = connect(args.db)
             try:
                 init_db(conn)
-                remaining = args.limit
-                for stage in stages:
-                    if stage == "gemini":
-                        usage = DailyUsage(config.daily_budget, conn, "gemini", MODEL_NAME)
-                        if usage.remaining() == 0:
-                            print(f"gemini NOT RUN: {usage.summary()}")
-                            if stages[-1] == "gemini":
-                                return 2
-                            continue
-                        try:
-                            chain = build_extraction_chain()
-                        except RuntimeError as err:
-                            print(f"config error: {err}", file=sys.stderr)
-                            return 1
-                        stats = run_extraction(conn, config, chain, usage=usage, limit=remaining)
-                    else:
-                        usage = DailyUsage(  # e.g. nvidia / nemotron-3.5-super-vl-120b-a12b
-                            config.fallback_requests_per_day,
-                            conn,
-                            config.fallback_provider,
-                            config.fallback_model.split("/", 1)[-1],
-                            count_errors=config.fallback_count_errors,
-                        )
-                        try:
-                            chain = NvidiaChain(
-                                config.fallback_model,
-                                ExtractionResult,
-                                base_url=config.fallback_base_url,
-                                timeout=config.fallback_timeout_seconds,
-                                max_tokens=config.fallback_max_tokens,
-                            )
-                        except RuntimeError as err:
-                            print(f"nvidia NOT RUN: {err}")
-                            break
-                        paced = dataclasses.replace(
-                            config,
-                            requests_per_minute=max(
-                                1, int(config.fallback_requests_per_minute * config.fallback_headroom)
-                            ),
-                        )
-                        stats = run_extraction(
-                            conn, paced, chain, usage=usage, limit=remaining, model=config.fallback_model
-                        )
-                    results.append((stage, stats, f"{usage.used()}/{usage.budget}"))
+                remaining, no_key = args.limit, False
+                for model in reading:
+                    usage = model.meter(conn)
+                    if usage.remaining() == 0:
+                        print(f"{model.name} NOT RUN: {usage.summary()}")
+                        continue
+                    try:
+                        chain = make_chain(model, ExtractionResult)
+                    except ModelError as err:
+                        print(f"{model.name} NOT RUN: {err}")
+                        no_key = True
+                        continue
+                    stats = run_extraction(conn, config, chain, usage=usage, limit=remaining, model=model)
+                    results.append((model.name, stats, f"{usage.used()}/{usage.budget}"))
                     if remaining is not None:
                         remaining -= stats.seen
-                    # Only a spent daily budget hands over to the fallback; any other stop ends the run.
+                    # Only a used-up day hands over to the next model; any other stop ends the run.
                     if stats.stopped != "daily_quota" or (remaining is not None and remaining <= 0):
                         break
             finally:
@@ -967,7 +859,9 @@ def main(argv: list[str] | None = None) -> int:
             f"schema_failed={stats.schema_failed} stopped={stats.stopped or 'none'} "
             f"used_today={used}"
         )
-    return 2 if results and results[-1][1].stopped else 0
+    if not results:
+        return 1 if no_key else 2
+    return 2 if results[-1][1].stopped else 0
 
 
 if __name__ == "__main__":

@@ -10,17 +10,7 @@
 # thinnest genuinely-real JD was 184 raw chars; 200 sits just above that.
 min_description_chars: 200
 
-# Gemini free-tier pacing (gemini-3.5-flash-lite): 15 RPM. A plain minimum
-# gap between calls, not a token-bucket/learned-rate scheme -- see
-# hiredra/extraction.py's _pace().
-requests_per_minute: 15
-
-# Gemini free-tier daily cap for this model, and the share of it we allow ourselves.
-# The daily counter (the api_usage table) stops a run at
-# requests_per_day x headroom = 450, before Google's own cap. Every flash-lite
-# agent shares that counter, because Google meters the model, not the stage.
-requests_per_day: 500
-headroom: 0.90
+# The models, their keys and their limits are in config/models.yml.
 
 # --- Guards (hiredra.extraction.apply_guards) ---------------------------------
 # The model reads; code enforces the rules (CLAUDE.md rule 3). After every extraction, a skill is
@@ -60,15 +50,11 @@ keep_whole: [
   trust and safety, trust & safety, weights & biases, weights and biases, stm32, web3, web 3.0,
   do-178b/c, rtca do-178b/c
 ]
-# --- The describe step (hiredra.graph.describe; owner decisions D2, D6, 2026-11-12) -------------------
-# Every new skill is described by gemini-3.5-flash-lite and checked against its 5 nearest known skills
-# ("is it one of these under another name?"). It shares the flash-lite meter above with extraction:
-# at most max_requests_per_day requests a day for describing, and never into the last `reserve`
-# requests of the shared 450, which stay for extraction. A "same as" answer is applied only when the
-# names allow it; one way is the same words plus these filler words only ("mcp server" -> mcp).
+# --- The describe step (hiredra.graph.describe; owner decision D2, 2026-11-12) ----------------------------
+# Every new skill is checked against its 5 nearest known skills ("is it one of these under another name?"). A
+# "same as" answer is applied only when the names allow it; one way is the same words plus these filler words only
+# ("mcp server" -> mcp).
 describe:
-  max_requests_per_day: 60
-  reserve: 50
   fillers: [
     server, servers, tool, tools, tooling, system, systems, framework, frameworks, library, libraries,
     platform, platforms, programming, language, sdk, api, apis, js, integration, integrations, ecosystem,
@@ -98,21 +84,3 @@ skill_synonyms:
   amazon bedrock: [aws bedrock, bedrock]
   a/b testing: [a/b test, ab test]
   ci/cd: [ci cd, continuous integration, continuous delivery]
-
-# --- Fallback provider (docs/models.md) ---------------------------------
-# When Gemini's daily budget is spent, the same run continues on this model for the remaining jobs.
-# `python -m hiredra.extraction --provider nvidia` forces it (big re-runs). The owner accepted
-# NVIDIA's API trial terms for this use (docs/decisions.md). Key: NVIDIA_API_KEY in .env.
-# One call at a time, paced under requests_per_minute x headroom, each with a timeout; retries use
-# the owner's rule (1, 2, 4, 8 s + jitter). NVIDIA states no daily cap: requests_per_day is our own
-# guard rail and a visible count (the api_usage table).
-fallback:
-  provider: nvidia
-  model: nvidia/nemotron-3.5-super-vl-120b-a12b
-  base_url: https://integrate.api.nvidia.com/v1
-  requests_per_minute: 40
-  headroom: 0.90
-  requests_per_day: 10000      # the owner's guard (2026-11-11)
-  count_errors: false          # a request counts once NVIDIA accepts it, not when it fails (429, 5xx, no answer)
-  timeout_seconds: 120
-  max_tokens: 4096

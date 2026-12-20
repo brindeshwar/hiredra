@@ -128,14 +128,6 @@
                     "endColumn": 75,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 28,
-                    "endColumn": 52,
-                    "lineCount": 1
-                }
             }
         ],
         "./hiredra/graph/__main__.py": [
@@ -224,14 +216,6 @@
                 "range": {
                     "startColumn": 94,
                     "endColumn": 99,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 82,
-                    "endColumn": 87,
                     "lineCount": 1
                 }
             }

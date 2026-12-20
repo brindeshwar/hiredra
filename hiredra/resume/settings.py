@@ -18,13 +18,6 @@ _PRIVATE_KEYS = {"category", "name", "hide"}
 
 @dataclass(frozen=True)
 class ResumeConfig:
-    provider: str = "nvidia"
-    model: str = "nvidia/nemotron-3.5-super-vl-120b-a12b"
-    base_url: str = "https://integrate.api.nvidia.com/v1"
-    requests_per_minute: int = 35
-    requests_per_day: int = 10000
-    timeout_seconds: float = 180.0
-    max_tokens: int = 4096
     max_jd_chars: int = 6000
     max_projects: int = 4
     max_bullets_per_experience: int = 5

@@ -60,7 +60,6 @@ def test_rag_needs_an_ai_category():
 # --- the producer ---------------------------------------------------------------------------------
 CFG = extraction.ExtractionConfig(
     min_description_chars=200,
-    requests_per_minute=15,
     generic_skills=frozenset({"ai"}),
     dictionary_skip=frozenset({"slack"}),
 )

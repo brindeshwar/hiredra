@@ -55,8 +55,8 @@ As of 28 November 2026:
 ## The six hard rules
 
 1. **Nothing auto-submits or auto-sends.** The system prepares; the human commits.
-2. **Free runtime only.** Free-tier LLMs (Gemini, an NVIDIA-hosted fallback), public ATS APIs, a local
-   embedding model. No paid APIs, data tools or people-finders.
+2. **Free by default.** Free-tier LLMs (Gemini, an NVIDIA-hosted fallback), public ATS APIs and a local embedding
+   model. You may use almost any other model with your own key. No paid data tools or people-finders.
 3. **The LLM reads, code decides.** The LLM extracts and normalises text. Every number, score, threshold
    and ranking is computed by deterministic code.
 4. **Every claim must be interview-defensible.** Nothing is invented; the tailoring agents may only assert

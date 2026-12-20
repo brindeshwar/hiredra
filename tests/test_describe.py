@@ -209,22 +209,24 @@ def test_a_batch_is_one_request_and_requests_are_paced(pg_url):
         clock=lambda: now[0], sleep=lambda s: waits.append(s) or now.__setitem__(0, now[0] + s),
     )  # fmt: skip
     assert (stats.requests, stats.described) == (3, len(names))
-    assert len(waits) == 2 and all(w == pytest.approx(60 / d.REQUESTS_PER_MINUTE) for w in waits)
+    assert len(waits) == 2 and all(w == pytest.approx(60 / 15) for w in waits)
     conn.close()
 
 
 def test_the_budget_keeps_extractions_reserve_and_never_marks_googles_quota(pg_url):
     names = [f"skill{i}" for i in range(3 * d.BATCH)]
     conn = _db(pg_url, *names)
-    shared = DailyUsage(450, conn, "gemini", d.MODEL_NAME)
-    own = DailyUsage(60, conn, "gemini-describe", d.MODEL_NAME)
+    shared = DailyUsage(450, conn, "gemini", "gemini-3.5-flash-lite")
+    own = DailyUsage(60, conn, "gemini-describe", "gemini-3.5-flash-lite")
     shared.record(398)  # 52 left: two requests may go, a third would cut into the 50 kept for extraction
     answers = {n: f"{n.capitalize()} is a made-up tool used here to test the daily request budget." for n in names}
     stats, _ = _run(conn, names, FakeChain(answers), budget=d.Budget(shared, own, 50))
     assert (stats.requests, stats.described, stats.stopped) == (2, 2 * d.BATCH, "daily_budget")
     assert (shared.used(), own.used()) == (400, 2) and not shared.exhausted()
     tight = d.Budget(
-        DailyUsage(450, conn, "gemini", d.MODEL_NAME), DailyUsage(2, conn, "gemini-describe", d.MODEL_NAME), 0
+        DailyUsage(450, conn, "gemini", "gemini-3.5-flash-lite"),
+        DailyUsage(2, conn, "gemini-describe", "gemini-3.5-flash-lite"),
+        0,
     )
     with pytest.raises(DailyBudgetReached):
         tight.reserve(1)  # describe's own cap (2 used of 2)

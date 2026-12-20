@@ -104,7 +104,8 @@ def _packets(args) -> int:
     from hiredra.graph.config import load_graph_config
     from hiredra.liveness import BoardCheck
     from hiredra.lock import LockHeld, RunLock
-    from hiredra.quota import DailyQuotaExceeded, DailyUsage
+    from hiredra.models import load_models
+    from hiredra.quota import DailyQuotaExceeded
     from hiredra.resume import packet
     from hiredra.resume.llm import Caller
     from hiredra.resume.settings import load_resume_config, load_skill_display
@@ -121,8 +122,9 @@ def _packets(args) -> int:
         else:
             jobs = packet.candidates(conn, load_weights(load_graph_config()).apply_line, cfg.unchecked_days)
             top = args.top
-        usage = DailyUsage(cfg.requests_per_day, conn, "nvidia", cfg.model, count_errors=False)
-        print(f"{len(jobs)} job(s) may get a packet; {cfg.provider} {cfg.model}; today: {usage.summary()}", flush=True)
+        model = load_models().writing
+        usage = model.meter(conn)
+        print(f"{len(jobs)} job(s) may get a packet; {model.name} {model.model}; today: {usage.summary()}", flush=True)
         if args.dry_run:
             for job_id in jobs[:top]:
                 print(f"  would look up, then build: {job_id}")
@@ -141,9 +143,9 @@ def _packets(args) -> int:
             return 1
         profile = profile_text(library)
         gate = packet.build_gate(conn, profile)
-        caller = Caller(conn, cfg, usage=usage)
+        caller = Caller(conn, model, usage=usage)
         built = flagged = 0
-        with RunLock("llm", what="resume packets", kind=cfg.provider, url=args.db):
+        with RunLock("llm", what="resume packets", kind="model", url=args.db):
             rebuild = args.rebuild and bool(args.job)
             todo = ((j, None) for j in jobs) if rebuild else packet.open_jobs(
                 conn, jobs, boards, cfg.unchecked_days, asked=bool(args.job))  # fmt: skip

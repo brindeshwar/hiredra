@@ -91,7 +91,7 @@ def steps(args: argparse.Namespace) -> list[tuple[str, str, list[list[str]]]]:
         (
             "extraction",
             "the LLM reads each surviving job: skills, domain, legitimacy (no scores)",
-            [["hiredra.extraction", "--limit", str(args.limit), "--provider", args.provider]],
+            [["hiredra.extraction", "--limit", str(args.limit), *(["--model", args.model] if args.model else [])]],
         ),
         ("sync", "embed the new skill names locally (Qwen3-Embedding, CPU)", [["hiredra.graph", "sync"]]),
         (
@@ -148,7 +148,7 @@ def main() -> int:
     ap.add_argument("--reset", action="store_true", help="drop and recreate the demo database first")
     ap.add_argument("--limit", type=int, default=150, help="extract at most N jobs (each is one LLM request)")
     ap.add_argument("--top", type=int, default=15, help="rows of the ranked list to show")
-    ap.add_argument("--provider", choices=["auto", "gemini", "nvidia"], default="auto", help="the extraction model")
+    ap.add_argument("--model", default=None, help="one model of config/models.yml (default: its reading list)")
     names = [name for name, _, _ in steps(argparse.Namespace(limit=0, top=0, provider="auto"))]
     ap.add_argument("--from", dest="start", choices=names, default=names[0], help="start at this step")
     args = ap.parse_args()

@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from hiredra.models import Model
+from hiredra.quota import DailyQuotaExceeded, HTTPProviderSpent
 from hiredra.resume import build as build_mod
 from hiredra.resume import cover, packet, tailor
 from hiredra.resume import page as page_mod
@@ -22,6 +24,7 @@ from hiredra.resume.source import read_profile
 from hiredra.storage import add_alias, artifacts_for, connect, get_job, init_db, touch_skill_vocab
 
 PROFILE = Path(__file__).parent / "fixtures" / "profile_resume.md"
+MODEL = Model("test", "openai", "some/model", url="https://api.example.com/v1")
 CFG = ResumeConfig(max_projects=2)
 DISPLAY = SkillDisplay(
     categories=("Languages", "Backend", "Infra & Tools"),
@@ -48,6 +51,7 @@ class FakeCaller:
 
     def __init__(self, **answers):
         self.answers = {k: list(v) for k, v in answers.items()}
+        self.model = MODEL
         self.calls = 0
         self.prompts = []
 
@@ -236,10 +240,19 @@ def test_the_caller_paces_retries_passing_failures_and_logs_every_call(pg_url):
             return cover.CoverOut.model_construct(paragraphs=["x"])
 
     waits = []
-    c = Caller(conn, CFG, chain_factory=lambda schema: Chain(), sleep=waits.append, clock=lambda: 0.0)
+    c = Caller(conn, MODEL, chain_factory=lambda schema: Chain(), sleep=waits.append, clock=lambda: 0.0)
     assert c.call("hi", cover.CoverOut, stage="cover").paragraphs == ["x"]
     rows = conn.execute("SELECT ok, error_class FROM llm_calls ORDER BY id").fetchall()
     assert [(r["ok"], r["error_class"]) for r in rows] == [(False, "transient"), (True, None)] and waits
+
+    class Spent:
+        def invoke(self, prompt):
+            raise HTTPProviderSpent("no credit left")
+
+    meter = MODEL.meter(conn)
+    with pytest.raises(DailyQuotaExceeded):  # what every caller stops on, whichever service said it
+        Caller(conn, MODEL, chain_factory=lambda schema: Spent(), usage=meter).call("hi", cover.CoverOut, stage="cover")
+    assert meter.exhausted()
     conn.close()
 
 

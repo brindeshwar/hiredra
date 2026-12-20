@@ -1,0 +1,46 @@
+# config/models.yml -- which AI models Hiredra uses. Change this file, not the code.
+#
+# Test a model before using it:  python -m hiredra.models test NAME
+#
+# A model needs:
+#   api    openai: any service with an OpenAI-style address (NVIDIA, OpenAI, Groq, OpenRouter, Mistral, DeepSeek,
+#          Together, a local Ollama or LM Studio ...). gemini: Google's own API.
+#   model  the model's exact name at that service
+#   url    the service's address, up to and including /v1 (openai only)
+#   key    the NAME of the variable in .env that holds the key, never the key itself. Leave it out for a local model.
+# Optional:
+#   requests_per_minute, requests_per_day   our own limits, kept below the service's
+#   count_errors     true when the service counts failed requests too (Google does)
+#   describe_per_day, describe_reserve      the skill-description step's own cap, and what it leaves for reading jobs
+#   timeout_seconds, max_tokens             how long to wait, and the longest answer
+#   extra            settings only this service knows, sent as they are
+
+# Reading job ads and describing skills: the first model; when its day is used up, the next one takes over by itself.
+reading: [gemini, nvidia]
+
+# Writing cover letters and form answers.
+writing: nvidia
+
+models:
+  gemini:                              # free tier: 15 requests a minute, 500 a day; we stop at 450
+    api: gemini
+    model: gemini-3.5-flash-lite
+    key: GEMINI_API_KEY
+    requests_per_minute: 15
+    requests_per_day: 450
+    count_errors: true
+    describe_per_day: 60
+    describe_reserve: 50
+  nvidia:                              # trial terms, accepted by the owner for this use (decision 29)
+    api: openai
+    url: https://integrate.api.nvidia.com/v1
+    model: nvidia/nemotron-3.5-super-vl-120b-a12b
+    key: NVIDIA_API_KEY
+    requests_per_minute: 36            # the service allows about 40
+    requests_per_day: 10000            # our own guard; it states no daily limit
+    extra: {chat_template_kwargs: {enable_thinking: false}}
+  # local:                             # a model on this computer, through Ollama: free, private, no key
+  #   api: openai
+  #   url: http://127.0.0.1:11434/v1
+  #   model: qwen3:8b
+  #   timeout_seconds: 600
