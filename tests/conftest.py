@@ -148,11 +148,11 @@ def ashby_payload() -> dict:
 
 
 @pytest.fixture(autouse=True)
-def _no_real_nvidia_key(monkeypatch):
-    """No test may reach NVIDIA's real API: the key is blanked for every test (python-dotenv never
-    overrides a variable that is already set), so a real NvidiaChain can't be built by accident.
-    Tests that need one pass a fake client."""
-    monkeypatch.setenv("NVIDIA_API_KEY", "")
+def _no_real_model_key(monkeypatch):
+    """No test may reach a real model: the keys are blanked for every test (python-dotenv never overrides a variable
+    that is already set), so a real chain can't be built by accident. Tests that need one pass a fake client."""
+    for key in ("NVIDIA_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.setenv(key, "")
 
 
 @pytest.fixture()

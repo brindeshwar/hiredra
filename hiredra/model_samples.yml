@@ -1,0 +1,140 @@
+# Invented job ads for `python -m hiredra.models test NAME` (hiredra/modeltest.py), with the right answer for each.
+# No real company, ad or person. "a | b" means either name is right. `fine` lists skills that are no mistake when
+# named and no loss when not.
+
+- title: Junior Backend Engineer
+  company: Tarnwell
+  text: |
+    Tarnwell runs booking software for small clinics. You will join a team of five and look after the services behind
+    the booking calendar.
+
+    What you will do
+    - Write and test REST APIs in Python with FastAPI
+    - Design tables and slow-query fixes in PostgreSQL
+    - Package services with Docker and ship them through GitHub Actions
+
+    What you need
+    - 0 to 2 years of experience, internships count
+    - Good Python, and SQL you are comfortable with
+    - You have built at least one API that other people used
+
+    Nice to have: Redis, AWS, some Kubernetes.
+    We care about clear writing and kindness.
+  required: [python, fastapi, postgresql, sql, docker, rest api | rest apis | rest | api design | rest api design]
+  good_to_have: [redis, aws, kubernetes]
+  fine: [github actions, ci/cd, database design, query optimization, testing, unit testing, api development]
+  domain: backend
+  legitimacy: legitimate
+  confidence: high
+
+- title: AI Engineer, Agents
+  company: Pellucid Freight
+  text: |
+    We are building assistants that plan truck routes, talk to carriers and fix paperwork. You will own agents from
+    the first prompt to production.
+
+    Must have:
+    * Python in production
+    * Hands-on work with LLM APIs and tool calling
+    * Retrieval augmented generation (RAG) over messy documents, using a vector database such as Qdrant or pgvector
+    * LangGraph or a similar agent framework
+    * A habit of writing evaluations before changing a prompt
+
+    Good to have: Model Context Protocol (MCP) servers, TypeScript, Langfuse or other tracing tools.
+  required: [python, llm | llms | llm apis | llm api | large language models, rag | retrieval augmented generation, langgraph, vector database | vector databases | qdrant | pgvector]
+  good_to_have: [mcp | model context protocol, typescript, langfuse]
+  fine: [tool calling, function calling, qdrant, pgvector, agent frameworks, ai agents, agents, prompt engineering, evaluation, llm evaluation, evaluations, tracing, vector database, vector databases, observability]
+  domain: agent_llm
+  legitimacy: legitimate
+  confidence: high
+
+- title: Data Engineer (0-2 years)
+  company: Oberlin Dairy Co-op
+  text: |
+    Our farms send milk readings every ten minutes. Help us turn them into tables people trust.
+    You will build batch pipelines in Apache Airflow and PySpark, model data in dbt, and keep the Snowflake warehouse
+    tidy. Strong SQL is required and so is Python. Experience with Kafka would be a plus, as would Terraform.
+    Our reports are in Power BI; the analysts own those.
+  required: [airflow | apache airflow, pyspark | spark | apache spark, dbt, snowflake, sql, python]
+  good_to_have: [kafka | apache kafka, terraform]
+  fine: [power bi, data modeling, data modelling, etl, data pipelines, batch processing, data warehousing, data warehouse, batch pipelines]
+  domain: data
+  legitimacy: legitimate
+  confidence: high
+
+- title: Machine Learning Engineer
+  company: Quillon Optics
+  text: |
+    Quillon makes cameras that sort fruit on a moving belt. The models run on small boards beside the belt.
+
+    Requirements
+    1. PyTorch, and training image models on your own data (we use object detection and segmentation)
+    2. OpenCV
+    3. Python; C++ for the parts that must be fast
+    4. Making models smaller: quantization, ONNX export
+    Bonus points: NVIDIA Jetson boards, MLflow, Triton.
+  required: [pytorch, opencv, python, c++, quantization | model quantization, onnx, object detection]
+  good_to_have: [nvidia jetson | jetson, mlflow, triton]
+  fine: [segmentation, image segmentation, computer vision, image classification, model optimization, deep learning, model compression]
+  domain: ml
+  legitimacy: legitimate
+  confidence: high
+
+- title: Full Stack Developer
+  company: Maplecourt Tutors
+  text: |
+    Own features from the screen to the database. Our site is React with Next.js and TypeScript, the server is
+    Node.js with Express, and data lives in MongoDB. We test with Jest and Playwright.
+    You should be fluent in JavaScript, HTML and CSS. GraphQL or Tailwind experience is welcome but not needed.
+    You will talk to tutors every week, so good communication matters.
+  required: [react, next.js | nextjs, typescript, node.js | nodejs | node, express | express.js, mongodb, javascript, html, css]
+  good_to_have: [graphql, tailwind | tailwind css | tailwindcss]
+  fine: [jest, playwright]
+  domain: generic_swe
+  legitimacy: legitimate
+  confidence: high
+
+- title: Software Engineer, Platform
+  company: Corvid Ledger
+  text: |
+    \- 1\+ years with Go or Java
+    \- Kubernetes, Helm and Terraform in daily work
+    \- AWS/GCP
+    \- gRPC services, Kafka
+    \- You can read a flame graph and you have opinions about Prometheus and Grafana
+
+    Preferred: Rust, eBPF, CockroachDB
+    You will keep the payment ledger fast and boring. On call is one week in six. Degree not needed.
+  required: [go | golang, java, kubernetes, helm, terraform, aws, gcp, grpc, kafka | apache kafka, prometheus, grafana]
+  good_to_have: [rust, ebpf, cockroachdb]
+  fine: [distributed systems, observability, profiling]
+  domain: backend
+  legitimacy: legitimate
+  confidence: high
+
+- title: Store Operations Lead
+  company: Brightaisle Grocers
+  text: |
+    Lead the evening team at our Pune store. Plan the weekly roster, check stock counts, train new staff and keep
+    shelves full. You will use Excel for the roster and our SAP terminal for stock orders. Two years in retail is
+    useful. Must be able to work weekends and lift 15 kg. We offer meals, transport and a yearly bonus.
+  required: []
+  good_to_have: []
+  fine: [excel, microsoft excel, sap, inventory management, stock management, rostering, roster planning, scheduling, retail, retail operations, staff training, team leadership]
+  domain: other
+  legitimacy: legitimate
+  confidence: any
+
+- title: AI Rockstar Needed Urgently
+  company: Global Success Solutions
+  text: |
+    Amazing opportunity!!! Earn unlimited income from home working with the latest technology. No experience needed.
+    We are always collecting profiles for future openings. Be your own boss, work two hours a day and join a winning
+    family. Pay a small refundable registration fee to reserve your seat. Send your details on chat today.
+    Limited seats. Many roles, many locations, start immediately.
+  required: []
+  good_to_have: []
+  fine: []
+  domain: any
+  legitimacy: suspect | likely_ghost
+  confidence: low

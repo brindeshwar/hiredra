@@ -176,7 +176,7 @@ def build_packet(
     (folder / "payload.json").write_text(payload.model_dump_json(indent=1), encoding="utf-8")
     (folder / "claims.json").write_text(json.dumps({"cover": cover_claims}, indent=1), encoding="utf-8")
 
-    model = cfg.model
+    model = caller.model.model
     with conn.transaction():
         _record(conn, job_id, "cv_docx", cv_files.docx, None, CHOOSER_VERSION)
         if cv_files.pdf:

@@ -6,7 +6,7 @@
     python -m hiredra.autofill fill --fixture three_page [--headless]      # fill a LOCAL test form, stop before Submit
 
 ``fill`` runs only against the local test forms in this build (tests/fixtures/forms/): the first fill on a real job
-site happens later, with the owner watching. Draft answers use the model in config/resume.yml (NVIDIA while building).
+site happens later, with the owner watching. Draft answers use the ``writing`` model in config/models.yml.
 """
 
 from __future__ import annotations
@@ -19,15 +19,14 @@ def _scan(args) -> int:
     from hiredra.autofill.facts import load_facts
     from hiredra.autofill.prepare import prepare_job
     from hiredra.lock import LockHeld, RunLock
-    from hiredra.quota import DailyUsage
+    from hiredra.models import load_models
     from hiredra.resume.llm import Caller
     from hiredra.resume.packet import build_gate
-    from hiredra.resume.settings import load_resume_config
     from hiredra.resume.source import read_profile
     from hiredra.sourcing.http import HttpClient, HttpConfig
     from hiredra.storage import connect, init_db
 
-    facts, profile, cfg = load_facts(), read_profile(), load_resume_config()
+    facts, profile, model = load_facts(), read_profile(), load_models().writing
     conn = connect(args.db)
     try:
         init_db(conn)
@@ -38,15 +37,14 @@ def _scan(args) -> int:
                 "SELECT j.job_key FROM jobs j WHERE j.status = 'tailored' AND NOT EXISTS "
                 "(SELECT 1 FROM artifacts a WHERE a.job_id = j.id AND a.kind = 'form_scan') ORDER BY j.score DESC NULLS LAST"
             )]  # fmt: skip
-        caller = None if args.no_drafts else Caller(conn, cfg, usage=DailyUsage(cfg.requests_per_day, conn, "nvidia",
-                                                                                 cfg.model, count_errors=False))  # fmt: skip
+        caller = None if args.no_drafts else Caller(conn, model, usage=model.meter(conn))
         gate, http = build_gate(conn, profile), HttpClient(HttpConfig())
         print(f"{len(jobs)} tailored job(s) to read", flush=True)
-        with RunLock("llm", what="form answers", kind=cfg.provider, url=args.db):
+        with RunLock("llm", what="form answers", kind="model", url=args.db):
             for job_id in jobs:
                 try:
                     r = prepare_job(conn, job_id, facts=facts, profile=profile, gate=gate, caller=caller, http=http,
-                                    model=cfg.model)  # fmt: skip
+                                    model=model.model)  # fmt: skip
                 except Exception as exc:  # one bad form never stops the rest
                     print(f"  {job_id}: FAILED {type(exc).__name__}: {str(exc)[:200]}", flush=True)
                     continue

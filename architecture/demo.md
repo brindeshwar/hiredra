@@ -20,7 +20,7 @@ uv run python scripts/demo_m1.py
 ```
 
 It needs a free `GEMINI_API_KEY` or `NVIDIA_API_KEY` in `.env` (see `.env.example`); add
-`--provider nvidia` to extract with NVIDIA's model. A run takes about 8 minutes on a laptop CPU, the
+`--model nvidia` to extract with NVIDIA's model. A run takes about 8 minutes on a laptop CPU, the
 first one longer while the embedding model downloads.
 
 Other options:

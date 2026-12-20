@@ -11,6 +11,7 @@ from __future__ import annotations
 import pytest
 
 from hiredra import extraction
+from hiredra.models import Model, load_models
 from hiredra.storage import (
     connect,
     get_events,
@@ -22,9 +23,10 @@ from hiredra.storage import (
     upsert_job,
 )
 
+GEMINI = Model("gemini", "gemini", "gemini-3.5-flash-lite", key="GEMINI_API_KEY", requests_per_minute=15,
+               requests_per_day=450, count_errors=True)  # fmt: skip
 CONFIG = extraction.ExtractionConfig(
     min_description_chars=200,
-    requests_per_minute=15,
     boilerplate_footers={"Acme": "FOOTER: equal opportunity employer etc."},
 )
 
@@ -187,7 +189,7 @@ def test_run_extraction_skips_a_too_thin_body_without_calling_the_model(pg_url):
     job_id = _filtered_job(conn, description="too short")
     chain = _FakeChain(result=_result())
 
-    stats = extraction.run_extraction(conn, CONFIG, chain=chain)
+    stats = extraction.run_extraction(conn, CONFIG, chain=chain, model=GEMINI)
 
     assert chain.calls == 0
     assert stats.skipped_thin == 1 and stats.extracted == 0
@@ -215,7 +217,7 @@ def test_run_extraction_skip_threshold_is_measured_post_preprocessing(pg_url):
     job_id = _filtered_job(conn, description=text, company="Acme")
     chain = _FakeChain(result=_result())
 
-    extraction.run_extraction(conn, CONFIG, chain=chain)
+    extraction.run_extraction(conn, CONFIG, chain=chain, model=GEMINI)
 
     assert chain.calls == 0
     assert get_job(conn, job_id)["extraction_confidence"] == "low"
@@ -229,7 +231,7 @@ def test_run_extraction_writes_all_four_fields_and_advances_status(pg_url):
     job_id = _filtered_job(conn)
     chain = _FakeChain(result=_result())
 
-    stats = extraction.run_extraction(conn, CONFIG, chain=chain)
+    stats = extraction.run_extraction(conn, CONFIG, chain=chain, model=GEMINI)
 
     assert chain.calls == 1
     assert stats.extracted == 1
@@ -257,7 +259,7 @@ def test_run_extraction_canonicalizes_skill_names_through_the_vocab(pg_url):
         )
     )
 
-    extraction.run_extraction(conn, CONFIG, chain=chain)
+    extraction.run_extraction(conn, CONFIG, chain=chain, model=GEMINI)
 
     assert get_skill_vocab(conn, "fastapi") is not None
     assert _llm_skills(get_job(conn, job_id)) == [{"name": "fastapi", "requirement": "required"}]
@@ -269,9 +271,9 @@ def test_run_extraction_never_calls_the_model_for_already_extracted_jobs(pg_url)
     init_db(conn)
     _filtered_job(conn)
     chain = _FakeChain(result=_result())
-    extraction.run_extraction(conn, CONFIG, chain=chain)  # first pass: extracts it
+    extraction.run_extraction(conn, CONFIG, chain=chain, model=GEMINI)  # first pass: extracts it
 
-    stats2 = extraction.run_extraction(conn, CONFIG, chain=chain)  # resumed pass
+    stats2 = extraction.run_extraction(conn, CONFIG, chain=chain, model=GEMINI)  # resumed pass
 
     assert stats2.seen == 0  # nothing left at status='filtered'
     assert chain.calls == 1  # not called again
@@ -336,12 +338,12 @@ def db(pg_url):
 
 
 def _usage(conn, budget=450):
-    return DailyUsage(budget, conn, "gemini", extraction.MODEL_NAME)
+    return DailyUsage(budget, conn, "gemini", GEMINI.model)
 
 
 def _run(conn, chain, **kw):
     kw.setdefault("sleep", lambda s: None)
-    return extraction.run_extraction(conn, CONFIG, chain=chain, **kw)
+    return extraction.run_extraction(conn, CONFIG, chain=chain, model=GEMINI, **kw)
 
 
 def _status(conn, job_id):
@@ -516,7 +518,7 @@ def test_every_written_job_carries_the_stamp(db):
     called = _filtered_job(db, job_id="greenhouse:a", url="u://a")
     thin = _filtered_job(db, job_id="greenhouse:b", url="u://b", description="too short")
     _run(db, _ScriptChain())
-    stamp = extraction.extraction_version(CONFIG)
+    stamp = extraction.extraction_version(CONFIG, GEMINI.model)
     assert stamp.startswith("gemini-3.5-flash-lite:") and len(stamp.split(":")[1]) == 8
     assert get_job(db, called)["extraction_version"] == stamp
     assert get_job(db, thin)["extraction_version"] == stamp
@@ -525,11 +527,11 @@ def test_every_written_job_carries_the_stamp(db):
 def test_changing_the_prompt_changes_the_stamp_and_stale_lists_exactly_those_jobs(db, monkeypatch):
     old = _filtered_job(db, job_id="greenhouse:old", url="u://old")
     _run(db, _ScriptChain())
-    old_stamp = extraction.extraction_version(CONFIG)
+    old_stamp = extraction.extraction_version(CONFIG, GEMINI.model)
     assert extraction.stale_jobs(db, CONFIG) == {}
 
     monkeypatch.setattr(extraction, "_PROMPT_PREFIX", extraction._PROMPT_PREFIX + "Be brief.\n")
-    assert extraction.extraction_version(CONFIG) != old_stamp
+    assert extraction.extraction_version(CONFIG, GEMINI.model) != old_stamp
     new = _filtered_job(db, job_id="greenhouse:new", url="u://new")
     _run(db, _ScriptChain())
 
@@ -540,14 +542,14 @@ def test_changing_the_prompt_changes_the_stamp_and_stale_lists_exactly_those_job
 
 
 def test_changing_the_schema_changes_the_stamp(monkeypatch):
-    before = extraction.extraction_version()
+    before = extraction.extraction_version(None, GEMINI.model)
     monkeypatch.setattr(extraction.ExtractionResult, "model_json_schema", classmethod(lambda cls: {"changed": True}))
-    assert extraction.extraction_version() != before
+    assert extraction.extraction_version(None, GEMINI.model) != before
 
 
 # --- config + CLI ----------------------------------------------------------------
 def test_the_shipped_config_gives_a_450_budget():
-    assert extraction.load_extraction_config().daily_budget == 450
+    assert extraction.load_models().get("gemini").requests_per_day == 450
 
 
 def _cli_paths(tmp_path, pg_url):
@@ -563,7 +565,7 @@ def _cli_paths(tmp_path, pg_url):
 
 
 def test_cli_ok_run_prints_the_final_line(tmp_path, monkeypatch, capsys, pg_url):
-    monkeypatch.setattr(extraction, "build_extraction_chain", lambda **kw: _ScriptChain())
+    monkeypatch.setattr(extraction, "make_chain", lambda model, schema: _ScriptChain())
     monkeypatch.setattr(extraction._Pacer, "wait", lambda self: None)
     assert extraction.main(_cli_paths(tmp_path, pg_url)) == 0
     out = capsys.readouterr().out.strip().splitlines()[-1]
@@ -572,7 +574,7 @@ def test_cli_ok_run_prints_the_final_line(tmp_path, monkeypatch, capsys, pg_url)
 
 def test_cli_stop_exits_2_with_the_reason(tmp_path, monkeypatch, capsys, pg_url):
     error = _wrapped(ClientError(403, {"error": {"message": "API key not valid"}}))
-    monkeypatch.setattr(extraction, "build_extraction_chain", lambda **kw: _ScriptChain(error))
+    monkeypatch.setattr(extraction, "make_chain", lambda model, schema: _ScriptChain(error))
     assert extraction.main(_cli_paths(tmp_path, pg_url)) == 2
     out = capsys.readouterr().out
     assert "STOPPED (api_error)" in out and "stopped=api_error" in out
@@ -581,39 +583,37 @@ def test_cli_stop_exits_2_with_the_reason(tmp_path, monkeypatch, capsys, pg_url)
 def test_cli_a_spent_budget_exits_2_without_building_a_chain(tmp_path, monkeypatch, capsys, pg_url):
     args = _cli_paths(tmp_path, pg_url)
     c = connect(pg_url)
-    DailyUsage(450, c, "gemini", extraction.MODEL_NAME).mark_exhausted("earlier")
+    DailyUsage(450, c, "gemini", GEMINI.model).mark_exhausted("earlier")
     c.close()
 
     def no_chain(**kw):
         raise AssertionError("a chain was built")
 
-    monkeypatch.setattr(extraction, "build_extraction_chain", no_chain)
-    assert extraction.main([*args, "--provider", "gemini"]) == 2
+    monkeypatch.setattr(extraction, "make_chain", no_chain)
+    assert extraction.main([*args, "--model", "gemini"]) == 2
     assert "NOT RUN" in capsys.readouterr().out
 
 
 def test_cli_second_process_gets_exit_4(tmp_path, monkeypatch, capsys, pg_url):
     args = _cli_paths(tmp_path, pg_url)
-    monkeypatch.setattr(extraction, "build_extraction_chain", lambda **kw: _ScriptChain())
+    monkeypatch.setattr(extraction, "make_chain", lambda model, schema: _ScriptChain())
     with RunLock("llm", what="tailoring", url=pg_url):
         assert extraction.main(args) == 4
     out = capsys.readouterr().out
-    assert "NOT RUN: another flash-lite run is in progress" in out and "tailoring" in out
+    assert "NOT RUN: another model run is in progress" in out and "tailoring" in out
 
 
 def test_cli_missing_key_is_a_config_error(tmp_path, monkeypatch, pg_url):
-    monkeypatch.setattr(extraction, "load_dotenv", lambda *a, **k: None)
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     assert extraction.main(_cli_paths(tmp_path, pg_url)) == 1
 
 
 def test_cli_stale_lists_without_any_call(tmp_path, monkeypatch, capsys, pg_url):
     args = _cli_paths(tmp_path, pg_url)
-    monkeypatch.setattr(extraction, "build_extraction_chain", lambda **kw: _ScriptChain())
+    monkeypatch.setattr(extraction, "make_chain", lambda model, schema: _ScriptChain())
     monkeypatch.setattr(extraction._Pacer, "wait", lambda self: None)
     extraction.main(args)
     monkeypatch.setattr(extraction, "_PROMPT_PREFIX", "a new prompt\n")
-    monkeypatch.setattr(extraction, "build_extraction_chain", lambda **kw: pytest.fail("no call expected"))
+    monkeypatch.setattr(extraction, "make_chain", lambda model, schema: pytest.fail("no call expected"))
     assert extraction.main([*args, "--stale"]) == 0
     out = capsys.readouterr().out
     assert "stale: 1" in out and "j1  Acme -- Backend Engineer" in out
@@ -624,7 +624,6 @@ import dataclasses  # noqa: E402
 
 GUARDED = extraction.ExtractionConfig(
     min_description_chars=200,
-    requests_per_minute=15,
     max_skills=3,
     max_skill_words=4,
     generic_skills=frozenset({"testing", "ai", "backend"}),
@@ -685,31 +684,33 @@ def test_apply_guards_drops_each_kind_and_caps_required_first():
 def test_guards_run_inside_extraction_and_are_noted(db):
     job_id = _filtered_job(db, description=_JD * 2)
     result = _result(skills=_items("python", "kafka", "ai"))
-    extraction.run_extraction(db, GUARDED, chain=_ScriptChain(result), sleep=lambda s: None)
+    extraction.run_extraction(db, GUARDED, chain=_ScriptChain(result), sleep=lambda s: None, model=GEMINI)
     row = get_job(db, job_id)
     assert [s["name"] for s in _llm_skills(row)] == ["python"]
     assert row["extraction_confidence"] == "high"
     assert any("guards dropped ungrounded: kafka; generic: ai" in n for n in _notes(db, job_id))
-    assert row["extraction_version"] == extraction.extraction_version(GUARDED)
+    assert row["extraction_version"] == extraction.extraction_version(GUARDED, GEMINI.model)
 
 
 def test_no_surviving_skill_means_low_confidence(db):
     job_id = _filtered_job(db, description=_JD * 2)
-    extraction.run_extraction(db, GUARDED, chain=_ScriptChain(_result(skills=_items("kafka"))), sleep=lambda s: None)
+    extraction.run_extraction(
+        db, GUARDED, chain=_ScriptChain(_result(skills=_items("kafka"))), sleep=lambda s: None, model=GEMINI
+    )
     row = get_job(db, job_id)
     assert _llm_skills(row) == [] and row["extraction_confidence"] == "low"
 
 
 def test_guard_settings_are_part_of_the_stamp():
-    base = extraction.extraction_version(GUARDED)
-    assert base != extraction.extraction_version()  # unguarded differs
+    base = extraction.extraction_version(GUARDED, GEMINI.model)
+    assert base != extraction.extraction_version(None, GEMINI.model)  # unguarded differs
     for change in (
         {"max_skills": 4},
         {"max_skill_words": 3},
         {"generic_skills": frozenset({"testing"})},
         {"skill_synonyms": {"gcp": ("gcloud",)}},
     ):
-        assert extraction.extraction_version(dataclasses.replace(GUARDED, **change)) != base, change
+        assert extraction.extraction_version(dataclasses.replace(GUARDED, **change), GEMINI.model) != base, change
 
 
 def test_the_shipped_guard_config_loads():
@@ -718,7 +719,7 @@ def test_the_shipped_guard_config_loads():
 
 
 def test_reguard_filters_only_unguarded_extracted_jobs(db):
-    unguarded = extraction.extraction_version()
+    unguarded = extraction.extraction_version(None, GEMINI.model)
     a = _filtered_job(db, job_id="greenhouse:a", url="u://a", description=_JD * 2)
     b = _filtered_job(db, job_id="greenhouse:b", url="u://b", description=_JD * 2)
     for jid, stamp in ((a, unguarded), (b, "older:prompt")):
@@ -733,7 +734,7 @@ def test_reguard_filters_only_unguarded_extracted_jobs(db):
     assert counts == {"jobs": 1, "skills_dropped": 1, "now_low_confidence": 0}
     row = get_job(db, a)
     assert [s["name"] for s in row["skills"]] == ["python"]
-    assert row["extraction_version"] == extraction.extraction_version(GUARDED)
+    assert row["extraction_version"] == extraction.extraction_version(GUARDED, GEMINI.model)
     assert get_job(db, b)["extraction_version"] == "older:prompt"  # a different prompt: re-extract, not reguard
     assert extraction.reguard_jobs(db, GUARDED)["jobs"] == 0  # idempotent
 
@@ -771,5 +772,5 @@ def test_a_meter_that_counts_only_accepted_requests_keeps_trying_past_its_budget
 
 
 def test_the_nvidia_guard_is_10000_a_day_and_counts_only_accepted_requests():
-    config = extraction.load_extraction_config()
-    assert config.fallback_requests_per_day == 10000 and config.fallback_count_errors is False
+    nvidia = load_models().get("nvidia")
+    assert nvidia.requests_per_day == 10000 and nvidia.count_errors is False

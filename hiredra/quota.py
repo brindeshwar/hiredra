@@ -35,7 +35,7 @@ IST = ZoneInfo("Asia/Kolkata")
 
 
 class HTTPProviderTransient(RuntimeError):
-    """A non-Google provider (NVIDIA) failed in a way a retry can fix: 429, 5xx, a timeout or a
+    """A non-Google provider failed in a way a retry can fix: 429, 5xx, a timeout or a
     dropped connection. ``retry_after`` carries the server's own Retry-After when it sent one."""
 
     def __init__(self, message: str, retry_after: float | None = None):
@@ -45,6 +45,14 @@ class HTTPProviderTransient(RuntimeError):
 
 class HTTPProviderRefused(RuntimeError):
     """A non-Google provider answered and said no (400 / 401 / 403 / 404 / 422): not retried."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+
+class HTTPProviderSpent(RuntimeError):
+    """A non-Google provider says today's quota or the account's credit is used up: the next model takes over."""
 
 
 class ProviderError(RuntimeError):
@@ -159,7 +167,7 @@ def classify_failure(exc: BaseException) -> str | None:
     None           anything else: an unknown exception is most likely a BUG, so callers
                    must re-raise it rather than turn it into a status line.
     """
-    if isinstance(exc, DailyQuotaExceeded) or _is_daily_quota(exc):
+    if isinstance(exc, (DailyQuotaExceeded, HTTPProviderSpent)) or _is_daily_quota(exc):
         return "daily_quota"
     if _is_transient(exc):
         return "transient"
