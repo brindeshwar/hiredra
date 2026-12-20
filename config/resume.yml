@@ -21,3 +21,7 @@ max_skills_per_category: 12
 
 # The profile's standing rules: phrases generated text must never contain (the claim gate fails them).
 banned_phrases: [full-stack, full stack, fullstack]
+
+# Which jobs get a packet.
+max_waiting: 20                  # at most this many packets wait for the owner's review
+unchecked_days: 14               # a job that can't be looked up (Indeed, LinkedIn) must have been seen this recently

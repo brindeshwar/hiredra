@@ -6,13 +6,14 @@ import { Busy, ErrorLine, fmtWhen, useLoad } from '../ui'
 import type { ScreenProps } from './index'
 
 const ABOUT: Record<Stage, string> = {
+  find: 'Find new jobs: every company board that is due, plus Indeed and LinkedIn. Can take 2 to 5 hours: keep this app open',
   filter: 'Location, seniority, role and liveness checks on fetched jobs (no model)',
   extraction: 'Skills from each job description (Gemini, then the NVIDIA fallback)',
   sync: 'Embed new skills into the graph (local model)',
   describe: 'Describe new skills and fold in other names for known ones',
   scoring: 'Score every extracted job against your profile (code)',
   audit: 'Graph health checks',
-  packets: 'Tailored resume and cover letter for the best scored jobs',
+  packets: 'Tailored resume and cover letter for the best open jobs (closed jobs are left out)',
   forms: 'Read the application forms of tailored jobs and prepare the answers (never submits)'
 }
 
@@ -22,6 +23,12 @@ export function PipelineScreen({ api }: ScreenProps) {
   const status = useLoad(() => api.status(), [])
   const [runs, setRuns] = useState<Record<string, Run>>({})
   const [top, setTop] = useState(5)
+
+  // A search runs for hours: coming back to this screen shows the runs the service already has (newest first).
+  const known = status.data?.runs
+  useEffect(() => {
+    if (known) setRuns((r) => ({ ...Object.fromEntries([...known].reverse().map((k) => [k.stage, k])), ...r }))
+  }, [known])
 
   // Follow the runs that are still going.
   useEffect(() => {

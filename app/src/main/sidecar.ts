@@ -2,7 +2,7 @@
 // for each launch, reads the one {"ready": true, "port": N} line the sidecar prints, waits for /health, restarts
 // it once if it dies, and stops it when the app quits. The renderer never sees the token or the port.
 
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -97,7 +97,13 @@ export class Sidecar {
 
   stop(): void {
     this.stopping = true
-    this.child?.kill()
+    // Windows ends only the process it is told to: a job search started from the app would go on unseen, so the
+    // whole tree is ended. Everything finished so far is saved, and the next run goes on from there.
+    if (process.platform === 'win32' && this.child?.pid) {
+      spawnSync('taskkill', ['/PID', String(this.child.pid), '/T', '/F'], { windowsHide: true })
+    } else {
+      this.child?.kill()
+    }
   }
 
   private keep(text: string): void {

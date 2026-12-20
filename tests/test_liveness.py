@@ -263,3 +263,24 @@ def test_a_board_needing_one_request_per_job_is_checked_from_its_listing_alone(p
     assert (stats.live, stats.gone) == (1, 0)
     assert get_job(conn, "hydrating:late")["status"] == "filtered"
     conn.close()
+
+
+def test_a_partial_listing_never_calls_a_job_gone(ctx, pg_url):
+    conn = connect(pg_url)
+    init_db(conn)
+    job_id = _filtered_job(conn, job_id="greenhouse:p1", url="https://fake.example/p1")
+    other = Job(job_id="greenhouse:p9", url="https://fake.example/p9", title="x", company="Acme", source="greenhouse")
+
+    window = _FakeLivenessProvider("greenhouse", jobs=[other])
+    window.full_listing = False  # a recent window by design (We Work Remotely, The Muse)
+
+    class Capped(_FakeLivenessProvider):
+        def fetch(self, entry, ctx):
+            ctx.incomplete("the search's cap")
+            return super().fetch(entry, ctx)
+
+    for provider in (window, Capped("greenhouse", jobs=[other])):
+        stats = liveness.check_liveness(conn, ctx=ctx, registry=[provider])
+        assert stats.ambiguous == 1 and stats.gone == 0
+    assert get_job(conn, job_id)["status"] == "filtered"
+    conn.close()

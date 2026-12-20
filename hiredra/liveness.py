@@ -21,8 +21,12 @@ sourced jobs have no board to re-list -- deliberately NOT fetched directly
 boundary this project has held since Path 3 was built); they're kept and
 flagged ``add_note(..., "liveness: unchecked")`` instead, same convention
 the location stage uses for a kept-by-default job. Anything ambiguous (a
-block, a timeout, a non-404 error, a listing with no jobs at all) also keeps
-the job unchanged -- an inconclusive recheck is never evidence of death.
+block, a timeout, a non-404 error, a listing with no jobs at all, a listing
+that is only part of the board) also keeps the job unchanged -- an inconclusive
+recheck is never evidence of death.
+
+The résumé step asks the same question for one job at a time, just before its
+résumé is made (``BoardCheck``, hiredra/resume/packet.py).
 
 A 'gone' drop is not final: if a later sourcing run lists the job again (a
 take-down and repost under the same id, seen once in 77 drops), the storage
@@ -39,6 +43,8 @@ from hiredra.sourcing.provider import CompanyEntry, FetchContext, Provider
 from hiredra.sourcing.registry import REGISTRY
 from hiredra.storage import add_note, iter_jobs, set_status
 
+GONE = "liveness: gone"  # the drop reason; a job listed again later is reopened (``upsert_job``)
+
 
 @dataclass
 class LivenessStats:
@@ -50,74 +56,91 @@ class LivenessStats:
     ambiguous: int = 0  # board recheck inconclusive (blocked/timeout/other error) -- kept, unchanged
 
 
+class BoardCheck:
+    """Is a stored job still listed on its company's board? Each board is read once, however many jobs ask.
+
+    The listing alone answers that. Every posting counts as stored, so a board that needs one request per job for its
+    details spends none here and no posting is left out behind the detail budget, where it would read as gone
+    (2026-11-10)."""
+
+    def __init__(self, ctx: FetchContext | None = None, registry: Sequence[Provider] = REGISTRY) -> None:
+        self._own_http = HttpClient(HttpConfig()) if ctx is None else None
+        base = ctx or FetchContext(http=self._own_http)  # type: ignore[arg-type]
+        self._ctx = replace(base, seen=lambda job_id: True)
+        self._providers = {p.name: p for p in registry}
+        # board -> the job ids it lists and whether that was all of them; None: the read was inconclusive
+        self._boards: dict[str, tuple[set[str], bool] | None] = {}
+
+    @property
+    def boards_read(self) -> int:
+        return len(self._boards)
+
+    def state(self, job: dict) -> str:
+        """``open``; ``gone``; ``unclear`` (a block, an error, an empty or partial listing: never evidence of death);
+        ``no board`` (Indeed and LinkedIn postings, and a board that can't be resolved)."""
+        provider = self._providers.get(job["source"])
+        slug = job.get("company_slug")
+        if provider is None or not (job["url"] or slug):
+            return "no board"
+        entry = CompanyEntry(
+            name=job["company"],
+            careers_url=job["url"],  # still passed with a slug: it carries the EU Lever host
+            provider=provider.name,
+            extra={"slug": slug} if slug else {},
+        )
+        board_url = provider.board_url(entry)  # reuse: the same resolver fetch() already used
+        if board_url is None:
+            return "no board"
+        key = f"{provider.name}:{board_url}"
+        if key not in self._boards:
+            self._boards[key] = self._read(provider, entry)
+        listing = self._boards[key]
+        if listing is None:
+            return "unclear"
+        ids, whole = listing
+        if job["job_id"] in ids:
+            return "open"
+        return "gone" if whole else "unclear"
+
+    def _read(self, provider: Provider, entry: CompanyEntry) -> tuple[set[str], bool] | None:
+        partial: list[str] = []
+        try:
+            jobs = provider.fetch(entry, replace(self._ctx, incomplete=partial.append))
+        except HTTPError as err:
+            return (set(), True) if err.status == 404 else None  # 404: the whole board is gone
+        except Exception:  # noqa: BLE001 -- Blocked/other FetchError/anything unexpected: never a drop signal
+            return None
+        if not jobs:
+            # A listing with nothing on it proves nothing: a board whose feed broke reads the same as one that
+            # emptied, and calling everything on it gone would drop a whole live board at once (freehire's
+            # boardReachedPostings guard, internal/ingest/pipeline, MIT).
+            return None
+        return {j.job_id for j in jobs}, getattr(provider, "full_listing", True) and not partial
+
+    def close(self) -> None:
+        if self._own_http is not None:
+            self._own_http.close()
+
+
 def check_liveness(conn, ctx: FetchContext | None = None, registry: Sequence[Provider] = REGISTRY) -> LivenessStats:
     """Re-verify every 'filtered' job is still live, one fetch per board."""
     stats = LivenessStats()
-    owns_ctx = ctx is None
-    if ctx is None:
-        ctx = FetchContext(http=HttpClient(HttpConfig()))
-    # Is it still listed? The listing alone answers that. Every posting counts as stored, so a board that needs one
-    # request per job for its details spends none here and no posting is left out behind the detail budget, where it
-    # would read as gone (2026-11-10).
-    ctx = replace(ctx, seen=lambda job_id: True)
-
-    provider_by_name = {p.name: p for p in registry}
+    boards = BoardCheck(ctx, registry)
     try:
-        jobs = list(iter_jobs(conn, status="filtered"))
-
-        # board key -> (provider, a representative entry to re-fetch with, jobs in this group)
-        groups: dict[str, tuple[Provider, CompanyEntry, list[dict]]] = {}
-        for job in jobs:
+        for job in list(iter_jobs(conn, status="filtered")):
             stats.checked += 1
-            provider = provider_by_name.get(job["source"])
-            board_url = None
-            if provider is not None and (job["url"] or job.get("company_slug")):
-                slug = job.get("company_slug")
-                entry = CompanyEntry(
-                    name=job["company"],
-                    careers_url=job["url"],  # still passed with a slug: it carries the EU Lever host
-                    provider=provider.name,
-                    extra={"slug": slug} if slug else {},
-                )
-                board_url = provider.board_url(entry)  # reuse: the same resolver fetch() already used
-            if board_url is None:
+            state = boards.state(job)
+            if state == "open":
+                stats.live += 1
+            elif state == "gone":
+                set_status(conn, job["job_id"], "dropped", detail=GONE)
+                stats.gone += 1
+            elif state == "unclear":
+                stats.ambiguous += 1
+            else:
                 add_note(conn, job["job_id"], "liveness: unchecked")
                 stats.unchecked += 1
-                continue
-            key = f"{provider.name}:{board_url}"
-            if key not in groups:
-                groups[key] = (provider, entry, [])
-            groups[key][2].append(job)
-
-        for provider, entry, group_jobs in groups.values():
-            stats.boards_checked += 1
-            try:
-                fresh_jobs = provider.fetch(entry, ctx)
-            except HTTPError as err:
-                if err.status == 404:  # the whole board is gone -- every survivor from it is too
-                    for job in group_jobs:
-                        set_status(conn, job["job_id"], "dropped", detail="liveness: gone")
-                        stats.gone += 1
-                else:
-                    stats.ambiguous += len(group_jobs)
-            except Exception:  # noqa: BLE001 -- Blocked/other FetchError/anything unexpected: ambiguous, never a drop signal
-                stats.ambiguous += len(group_jobs)
-            else:
-                if not fresh_jobs:
-                    # A listing with nothing on it proves nothing: a board whose feed broke reads the same
-                    # as one that emptied, and calling everything on it gone would drop a whole live board
-                    # at once (freehire's boardReachedPostings guard, internal/ingest/pipeline, MIT).
-                    stats.ambiguous += len(group_jobs)
-                    continue
-                fresh_ids = {j.job_id for j in fresh_jobs}
-                for job in group_jobs:
-                    if job["job_id"] in fresh_ids:
-                        stats.live += 1
-                    else:
-                        set_status(conn, job["job_id"], "dropped", detail="liveness: gone")
-                        stats.gone += 1
     finally:
-        if owns_ctx:
-            ctx.http.close()
-
+        boards.close()
+    stats.boards_checked = boards.boards_read
     return stats

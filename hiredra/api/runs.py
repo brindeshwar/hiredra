@@ -21,6 +21,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: stage -> the command after ``python``. ``{top}`` is filled from the request (packets only).
 STAGES: dict[str, list[str]] = {
+    "find": ["-m", "hiredra.sourcing", "crawl"],
     "filter": ["-m", "hiredra.filter"],
     "extraction": ["-m", "hiredra.extraction"],
     "sync": ["-m", "hiredra.graph", "sync"],

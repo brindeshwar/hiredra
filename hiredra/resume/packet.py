@@ -10,8 +10,8 @@ form answers read) and ``claims.json`` (the claim gate's findings on the letter)
 ``artifacts`` table with its sha256, the model and the prompt version. A packet whose letter needed repair is
 flagged in a note on the job; it is still built, because a repaired piece uses only the profile's own words.
 
-Which jobs get packets (``select_jobs``): ``scored`` jobs with no review reason and no packet yet, best score first.
-The weights are placeholders until Step 7, so this order is provisional.
+Which jobs get packets: ``candidates`` (the promoted jobs not known to be closed, best score first), then
+``open_jobs`` looks each one up on its company's board just before its packet is made. A closed job never gets one.
 """
 
 from __future__ import annotations
@@ -19,9 +19,12 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from hiredra.liveness import GONE, BoardCheck
 from hiredra.resume import cover
 from hiredra.resume.build import write_cover
 from hiredra.resume.choose import Choice, choose, needs_from_features
@@ -66,14 +69,49 @@ def build_gate(conn, profile: ProfileText) -> Gate:
     return Gate(profile, names | set(aliases), aliases=aliases, ignore=frozenset(generic), banned=banned)
 
 
-def select_jobs(conn, top: int) -> list[str]:
+def candidates(conn, apply_line: float | None, unchecked_days: int) -> list[str]:
+    """The jobs that may get a packet, best score first: released by the owner, or at or above the apply line with no
+    review reason (D13). Left out: a job recorded as closed, and one with no company board to look it up on
+    (Indeed, LinkedIn) last seen more than ``unchecked_days`` ago, unless the owner released it."""
     rows = conn.execute(
-        "SELECT j.job_key FROM jobs j WHERE j.status = 'scored' AND j.review_reason IS NULL "
+        "SELECT j.job_key FROM jobs j WHERE j.status = 'scored' AND j.closed_at IS NULL "
+        "AND (j.released_at IS NOT NULL OR (j.review_reason IS NULL AND j.score >= %s "
+        "     AND (j.board_id IS NOT NULL OR j.last_seen_at >= now() - make_interval(days => %s)))) "
         "AND NOT EXISTS (SELECT 1 FROM artifacts a WHERE a.job_id = j.id AND a.kind = 'cv_docx') "
-        "ORDER BY j.score DESC NULLS LAST, j.job_key LIMIT %s",
-        (top,),
+        "ORDER BY j.score DESC NULLS LAST, j.job_key",
+        (apply_line, unchecked_days),
     )
     return [r[0] for r in rows]
+
+
+def waiting(conn) -> int:
+    """Packets the owner has not decided on yet (F7)."""
+    return conn.execute("SELECT count(*) FROM jobs WHERE status IN ('tailored', 'queued')").fetchone()[0]
+
+
+def open_jobs(conn, jobs: Iterable[str], boards: BoardCheck, unchecked_days: int, *, asked: bool = False,
+              say: Callable[[str], None] = print) -> Iterator[tuple[str, str | None]]:  # fmt: skip
+    """``(job, label)`` for each job that may get a packet now, looked up as it is asked for. A job gone from its
+    board is dropped. One that can't be checked passes only when seen within ``unchecked_days``, released, or
+    ``asked`` for by name, and its label says so."""
+    oldest = datetime.now(UTC) - timedelta(days=unchecked_days)
+    for job_id in jobs:
+        job = get_job(conn, job_id)
+        if job is None or job["status"] != "scored":
+            yield job_id, None  # build_packet says what is wrong with it
+            continue
+        state = boards.state(job)
+        seen = job["last_seen_at"]
+        if state == "gone" or job["closed_at"]:
+            if state == "gone":
+                set_status(conn, job_id, "dropped", detail=GONE)
+            say(f"  {job_id}: closed, no résumé")
+        elif state == "open":
+            yield job_id, None
+        elif asked or job["released_at"] or seen >= oldest:
+            yield job_id, f"not checked (last seen {seen:%d %b %Y})"
+        else:
+            say(f"  {job_id}: could not be checked and last seen {seen:%d %b %Y}, left for later")
 
 
 def payload_from_choice(choice: Choice, candidate: Candidate) -> CvPayload:
@@ -108,8 +146,10 @@ def build_packet(
     cfg: ResumeConfig,
     out_root: Path = PACKETS_DIR,
     rebuild: bool = False,
+    label: str | None = None,
 ) -> PacketResult:
-    """``rebuild`` remakes the packet of a job already ``tailored`` (new files, new artifact rows)."""
+    """``rebuild`` remakes the packet of a job already ``tailored`` (new files, new artifact rows). ``label``: what
+    ``open_jobs`` says about a job that could not be checked; the owner sees it with the packet."""
     job = get_job(conn, job_id)
     allowed = ("scored", "tailored") if rebuild else ("scored",)
     if job is None or job["status"] not in allowed:
@@ -152,6 +192,8 @@ def build_packet(
             flags.append("page_overflow")
         if cv_files.pdf is None:
             flags.append("no_pdf")
+        if label:
+            flags.append(label)
         if flags:
             add_note(conn, job_id, "packet: " + ", ".join(flags))
         if job["status"] == "scored":
