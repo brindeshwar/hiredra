@@ -3,6 +3,7 @@ packet. A fake caller stands in for the model: no network."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -279,7 +280,7 @@ def test_a_packet_writes_its_files_records_artifacts_and_tailors_the_job(pg_url,
     gate = packet.build_gate(conn, p)
     letter = cover.CoverOut.model_construct(paragraphs=["I am applying for this role and would like to talk." * 2] * 3)
     caller = FakeCaller(cover=[letter])
-    assert packet.select_jobs(conn, 5) == [job_id]
+    assert packet.candidates(conn, 1.0, 14) == [job_id]
     r = packet.build_packet(conn, job_id, profile=p, library=read_library(LIBRARY),
                             gate=gate, caller=caller, display=DISPLAY, cfg=CFG, out_root=tmp_path / "packets")  # fmt: skip
     files = sorted(x.name for x in r.folder.iterdir())
@@ -289,7 +290,9 @@ def test_a_packet_writes_its_files_records_artifacts_and_tailors_the_job(pg_url,
     assert get_job(conn, job_id)["status"] == "tailored"
     kinds = {a["kind"] for a in artifacts_for(conn, job_id)}
     assert kinds == {"cv_docx", "cover_docx", "choice", "payload", "claims"}
-    assert packet.select_jobs(conn, 5) == []  # a job with a packet is not picked again
+    assert (
+        packet.candidates(conn, 1.0, 14) == [] and packet.waiting(conn) == 1
+    )  # a job with a packet is not picked again
     conn.close()
 
 
@@ -299,4 +302,95 @@ def test_cli_packets_dry_run_makes_no_model_call(pg_url, capsys):
     job_id = _scored_job(conn)
     conn.close()
     assert resume_main(["packets", "--top", "3", "--dry-run", "--db", pg_url, "--profile", str(PROFILE)]) == 0
-    assert f"would build: {job_id}" in capsys.readouterr().out
+    assert f"would look up, then build: {job_id}" in capsys.readouterr().out
+
+
+class FakeBoards:
+    """What each job's board says, by job; ``asked`` records who was looked up."""
+
+    def __init__(self, **states):
+        self.states, self.asked = {f"greenhouse:{k[1:]}": v for k, v in states.items()}, []
+
+    def state(self, job):
+        self.asked.append(job["job_id"])
+        return self.states.get(job["job_id"], "open")
+
+    def close(self):
+        pass
+
+
+def _jobs(conn, n):
+    """``n`` scored jobs on a board, the best first."""
+    keys = [_scored_job(conn, f"greenhouse:{i}") for i in range(1, n + 1)]
+    for i, key in enumerate(keys):
+        conn.execute("UPDATE jobs SET score = %s WHERE job_key = %s", (2 - i / 10, key))
+    return keys
+
+
+def test_candidates_are_open_promoted_jobs_best_first(pg_url):
+    conn = connect(pg_url)
+    init_db(conn)
+    best, closed, below, released, review, stale, stale_released = keys = _jobs(conn, 7)
+    board = conn.execute("INSERT INTO boards (company_id, provider, board, provenance) SELECT company_id, 'greenhouse', 'x', 'curated' "
+                         "FROM jobs LIMIT 1 RETURNING id").fetchone()[0]  # fmt: skip
+    conn.execute("UPDATE jobs SET board_id = %s WHERE job_key = ANY(%s)", (board, keys[:5]))
+    conn.execute("UPDATE jobs SET closed_at = now() WHERE job_key = %s", (closed,))
+    conn.execute("UPDATE jobs SET score = 0.5 WHERE job_key = ANY(%s)", ([below, released],))
+    conn.execute("UPDATE jobs SET released_at = now() WHERE job_key = ANY(%s)", ([released, stale_released],))
+    conn.execute("UPDATE jobs SET review_reason = ARRAY['suspect'] WHERE job_key = %s", (review,))
+    conn.execute("UPDATE jobs SET last_seen_at = now() - interval '15 days'")  # only the last two have no board
+    assert packet.candidates(conn, 1.0, 14) == [best, stale_released, released]
+    assert packet.candidates(conn, 1.0, 16) == [best, stale, stale_released, released]
+    assert packet.candidates(conn, None, 16) == [stale_released, released]  # no apply line yet: only released ones
+    conn.close()
+
+
+def test_each_job_is_looked_up_just_before_its_packet(pg_url):
+    conn = connect(pg_url)
+    init_db(conn)
+    gone, unclear, old, closed, fine, never_asked = keys = _jobs(conn, 6)
+    conn.execute("UPDATE jobs SET last_seen_at = '2026-01-05' WHERE job_key = %s", (old,))
+    conn.execute("UPDATE jobs SET closed_at = now() WHERE job_key = %s", (closed,))
+    boards, said = FakeBoards(_1="gone", _2="unclear", _3="unclear", _4="unclear"), []
+    todo = packet.open_jobs(conn, keys, boards, 14, say=said.append)
+    first, second = next(todo), next(todo)
+    assert first[0] == unclear and first[1].startswith("not checked (last seen ") and second == (fine, None)
+    assert boards.asked == [gone, unclear, old, closed, fine]  # nothing is looked up ahead of its turn
+    job = get_job(conn, gone)
+    assert (job["status"], job["status_detail"]) == ("dropped", "liveness: gone")
+    assert [get_job(conn, k)["status"] for k in (old, closed, never_asked)] == ["scored"] * 3
+    assert len(said) == 3 and "05 Jan 2026" in said[1]
+
+    def labels(**kw):
+        return list(packet.open_jobs(conn, [old], boards, 14, say=said.append, **kw))
+
+    assert labels() == [] and labels(asked=True) == [(old, "not checked (last seen 05 Jan 2026)")]
+    conn.execute("UPDATE jobs SET released_at = now() WHERE job_key = %s", (old,))
+    assert len(labels()) == 1  # releasing a job asks for its packet
+    conn.close()
+
+
+def test_packets_stop_at_the_review_limit_and_carry_the_label(pg_url, tmp_path, monkeypatch, capsys):
+    from hiredra import liveness
+    from hiredra.resume import settings
+
+    conn = connect(pg_url)
+    init_db(conn)
+    keys = _jobs(conn, 4)
+    conn.execute("UPDATE jobs SET status = 'queued' WHERE job_key = %s", (keys[0],))
+    monkeypatch.setattr(settings, "load_resume_config", lambda: replace(CFG, max_waiting=2))
+    monkeypatch.setattr(liveness, "BoardCheck", lambda: FakeBoards(_2="unclear"))
+    built = []
+
+    def build(conn, job_id, *, label, **_):
+        built.append((job_id, label))
+        conn.execute("UPDATE jobs SET status = 'tailored' WHERE job_key = %s", (job_id,))
+        return packet.PacketResult(job_id, tmp_path, 1, [label] if label else [])
+
+    monkeypatch.setattr(packet, "build_packet", build)
+    args = ["packets", "--top", "3", "--db", pg_url, "--profile", str(LIBRARY)]
+    assert resume_main(args) == 0  # three asked for, one of two places free
+    assert [k for k, _ in built] == [keys[1]] and built[0][1].startswith("not checked")
+    assert resume_main(args) == 0 and len(built) == 1
+    assert "NOTHING MADE: 2 packets wait" in capsys.readouterr().out
+    conn.close()

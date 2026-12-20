@@ -142,6 +142,10 @@ functional version; see `BUILD_REPORT.md`). They are not part of the routine run
 for quality first.
 - **Packets:** `python -m hiredra.resume packets --top N`. It takes the `llm` lock, so it never overlaps extraction or
   describe; run it after them.
+  It takes open jobs at or above the apply line, or released by the owner, best first, and looks each one up on its
+  company's board just before its packet is made: a closed one is dropped. A job that can't be looked up (Indeed,
+  LinkedIn, a board that refuses) must have been seen in the last 14 days, and its packet says "not checked". At most
+  20 packets wait for review (`config/resume.yml`).
 - **Form answers:** `python -m hiredra.autofill scan --tailored`, also under the `llm` lock, then
   `python -m hiredra.autofill batch` to queue up to 10 for review. Nothing is ever submitted.
 - **Everything in order:** `python -m hiredra.e2e` runs every stage and stops at the first that fails (a held lock

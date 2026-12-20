@@ -25,8 +25,8 @@ export function PacketsScreen({ api, arg }: ScreenProps) {
             <input className="num" type="number" min={1} max={50} value={top}
               onChange={(e) => setTop(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} />{' '}
             <Busy kind="primary" onClick={async () => {
-              const run = await api.startRun('packets', top)
-              setMessage(`Building packets for the best ${top} scored jobs (run ${run.id}); follow it on the Pipeline screen.`)
+              await api.startRun('packets', top)
+              setMessage(`Building packets for up to ${top} of the best open jobs; follow it on the Pipeline screen.`)
             }}>
               Build packets
             </Busy>

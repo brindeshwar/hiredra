@@ -99,24 +99,41 @@ def _choose(args) -> int:
 
 
 def _packets(args) -> int:
+    from itertools import islice
+
+    from hiredra.graph.config import load_graph_config
+    from hiredra.liveness import BoardCheck
     from hiredra.lock import LockHeld, RunLock
     from hiredra.quota import DailyQuotaExceeded, DailyUsage
     from hiredra.resume import packet
     from hiredra.resume.llm import Caller
     from hiredra.resume.settings import load_resume_config, load_skill_display
+    from hiredra.scoring.score import load_weights
     from hiredra.storage import connect, init_db
 
     cfg, display = load_resume_config(), load_skill_display()
     conn = connect(args.db)
+    boards = BoardCheck()
     try:
         init_db(conn)
-        jobs = [args.job] if args.job else packet.select_jobs(conn, args.top)
+        if args.job:
+            jobs, top = [args.job], 1
+        else:
+            jobs = packet.candidates(conn, load_weights(load_graph_config()).apply_line, cfg.unchecked_days)
+            top = args.top
         usage = DailyUsage(cfg.requests_per_day, conn, "nvidia", cfg.model, count_errors=False)
-        print(f"{len(jobs)} job(s) for packets; {cfg.provider} {cfg.model}; today: {usage.summary()}", flush=True)
+        print(f"{len(jobs)} job(s) may get a packet; {cfg.provider} {cfg.model}; today: {usage.summary()}", flush=True)
         if args.dry_run:
-            for job_id in jobs:
-                print(f"  would build: {job_id}")
+            for job_id in jobs[:top]:
+                print(f"  would look up, then build: {job_id}")
             return 0
+        if not args.job:
+            waiting = packet.waiting(conn)
+            top = min(top, cfg.max_waiting - waiting)
+            if top <= 0:
+                print(f"NOTHING MADE: {waiting} packets wait for your review (at most {cfg.max_waiting})")
+                return 0
+            print(f"making up to {top}: {waiting} wait for your review, at most {cfg.max_waiting}", flush=True)
         try:
             library = read_library(args.profile)
         except (ProfileError, FileNotFoundError) as exc:
@@ -127,11 +144,14 @@ def _packets(args) -> int:
         caller = Caller(conn, cfg, usage=usage)
         built = flagged = 0
         with RunLock("llm", what="resume packets", kind=cfg.provider, url=args.db):
-            for job_id in jobs:
+            rebuild = args.rebuild and bool(args.job)
+            todo = ((j, None) for j in jobs) if rebuild else packet.open_jobs(
+                conn, jobs, boards, cfg.unchecked_days, asked=bool(args.job))  # fmt: skip
+            for job_id, label in islice(todo, top):
                 try:
                     r = packet.build_packet(conn, job_id, profile=profile, library=library, gate=gate,
                                             caller=caller, display=display, cfg=cfg, out_root=Path(args.out),
-                                            rebuild=args.rebuild and bool(args.job))  # fmt: skip
+                                            rebuild=rebuild, label=label)  # fmt: skip
                 except DailyQuotaExceeded as exc:
                     print(f"STOPPED (daily budget): {str(exc).splitlines()[0]}")
                     break
@@ -145,6 +165,7 @@ def _packets(args) -> int:
         print(f"NOT RUN: {exc}")
         return 4
     finally:
+        boards.close()
         conn.close()
 
 
@@ -165,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("payload")
     k = sub.add_parser("packets", help="packets for scored jobs: résumé chosen by code, cover letter by the model")
     pick = k.add_mutually_exclusive_group(required=True)
-    pick.add_argument("--top", type=int, help="the N best scored jobs that have no packet yet")
+    pick.add_argument("--top", type=int, help="the N best open jobs at or above the apply line, or released")
     pick.add_argument("--job", help="one job key")
     k.add_argument("--dry-run", action="store_true", help="list the jobs; no model call")
     k.add_argument("--rebuild", action="store_true", help="with --job: remake the packet of a tailored job")

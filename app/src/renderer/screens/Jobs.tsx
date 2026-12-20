@@ -35,7 +35,6 @@ export function JobsScreen({ api, go }: ScreenProps) {
         <p className="muted">
           {list.data ? `${list.data.total.toLocaleString()} jobs` : 'Loading…'}
           {list.data && list.data.total > list.data.items.length ? ` (showing the best ${list.data.items.length})` : ''}
-          {view === 'ranked' ? ' · order is provisional until the weights are calibrated' : ''}
         </p>
         <table className="table hover">
           <thead>

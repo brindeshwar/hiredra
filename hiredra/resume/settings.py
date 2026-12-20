@@ -31,6 +31,8 @@ class ResumeConfig:
     max_bullets_per_project: int = 3
     max_skills_per_category: int = 12
     banned_phrases: tuple[str, ...] = ()
+    max_waiting: int = 20
+    unchecked_days: int = 14
 
 
 @dataclass(frozen=True)
