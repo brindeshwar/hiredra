@@ -17,6 +17,7 @@ for the data rows, to read their published data on the owner's machine.
 | [yc-oss/api](https://github.com/yc-oss/api) | none stated | Its public Y Combinator directory (`companies/all.json`): company names, websites, hiring regions and team sizes, read on the owner's machine to guess job-board slugs (owner decision, 2026-10-31). Facts only; never copied into this repository or republished. | `hiredra/sourcing/discover.py` (`yc_candidates`) |
 | [GeoNames](https://www.geonames.org/) (via freehire) | CC BY 4.0 | The `cities1000` place names and countries in `hiredra/geonames_cities.tsv` (freehire's export of it, unchanged). | `hiredra/geonames_cities.tsv` |
 | [open-jobs](https://github.com/elliottdehn/open-jobs) | CC0 1.0 | `tools/locparse.py`, ported to Python module `hiredra/location.py`, with its bare-city table copied as `hiredra/city_countries.json`. Its published job export: the `enrichment_json` skill fields (market skill vocabulary) and the per-ATS crawled postings. Its board roster `slugs.json`. | `hiredra/location.py`, `hiredra/city_countries.json`, `hiredra/graph/harvest.py`, `discovery/harvest.py`, `scripts/generate_company_list.py` |
+| [Archivo](https://github.com/Omnibus-Type/Archivo) (The Archivo Project Authors), packaged by [Fontsource](https://fontsource.org) | SIL Open Font License 1.1 | The desktop app's typeface, bundled unchanged from the npm package. The outlines of h, d, r and a are part of the logo. | `app/package.json`, `app/src/renderer/logo.ts` |
 
 Versions read: career-ops at commit `fe06051`, OpenJobs at `cdcc533`, open-jobs at `a2d88f4`, freehire at `8b55a65` (the skill dictionary at `0e715dfc`), ats-scrapers at `6b44a1b`.
 
@@ -91,6 +92,14 @@ Copyright (c) 2026 Kalil Bouzigues
 `hiredra/geonames_cities.tsv` contains data from GeoNames (https://www.geonames.org/), licensed under
 Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Hiredra uses freehire's
 export of the `cities1000` dump unchanged, apart from a two-line provenance header.
+
+### Archivo (SIL Open Font License 1.1)
+
+```
+Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+```
+
+Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
 
 ### open-jobs (CC0 1.0 Universal)
 

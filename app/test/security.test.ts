@@ -6,6 +6,7 @@ import {
   isAllowedCall,
   isAllowedPermission,
   isSafeExternal,
+  isTheme,
   exportFilePath,
   packetFilePath,
   packetFolder,
@@ -14,7 +15,7 @@ import {
 
 describe('window options', () => {
   it('turns on every security flag', () => {
-    const w = windowOptions('/x/preload.cjs').webPreferences
+    const w = windowOptions('/x/preload.cjs', '/x/hydra.ico').webPreferences
     expect(w.contextIsolation).toBe(true)
     expect(w.sandbox).toBe(true)
     expect(w.nodeIntegration).toBe(false)
@@ -51,6 +52,11 @@ describe('what the page may do', () => {
     for (const bad of ['file:///C:/x', 'javascript:alert(1)', 'mailto:a@b.c', 'https://u:p@x.com', 'not a url']) {
       expect(isSafeExternal(bad)).toBe(false)
     }
+  })
+
+  it('only asks for a look that exists', () => {
+    expect(['system', 'light', 'dark'].every(isTheme)).toBe(true)
+    expect([undefined, '', 'Dark', { theme: 'dark' }].some(isTheme)).toBe(false)
   })
 
   it('only calls the listed sidecar routes', () => {

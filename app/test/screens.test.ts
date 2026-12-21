@@ -3,8 +3,8 @@ import { fmtScore } from '../src/renderer/ui'
 import { SCREENS } from '../src/renderer/screens'
 
 describe('the screen registry', () => {
-  it('has the six screens with unique ids, titles and components', () => {
-    expect(SCREENS.map((s) => s.id)).toEqual(['pipeline', 'jobs', 'packets', 'batches', 'apply', 'profile'])
+  it('has the seven screens with unique ids, titles and components', () => {
+    expect(SCREENS.map((s) => s.id)).toEqual(['pipeline', 'jobs', 'packets', 'batches', 'apply', 'profile', 'settings'])
     expect(new Set(SCREENS.map((s) => s.id)).size).toBe(SCREENS.length)
     for (const s of SCREENS) {
       expect(s.title.length).toBeGreaterThan(0)

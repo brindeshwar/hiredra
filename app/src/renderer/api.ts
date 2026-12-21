@@ -97,6 +97,7 @@ export type Bridge = {
   openPacketFile: (jobKey: string, name: string) => Promise<void>
   openExport: (name: string) => Promise<void>
   openExternal: (url: string) => Promise<void>
+  setTheme: (theme: 'system' | 'light' | 'dark') => Promise<void>
 }
 
 export const STAGES = ['find', 'filter', 'extraction', 'sync', 'describe', 'scoring', 'audit', 'packets', 'forms'] as const
