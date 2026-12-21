@@ -1120,6 +1120,7 @@ def test_the_app_is_told_what_is_being_read_and_the_time_left(ctx):
         clock=lambda: next(ticks),
     )  # fmt: skip
     said = [p for p in told if p]
-    assert said[0]["total"] == 3 and said[0]["seconds_left"] == 630  # (1200 + 60) / 2 at once
+    # (1200 + 60) / 2 at once, or 1200 / 2 when the short one was read before the first save
+    assert said[0]["total"] == 3 and said[0]["seconds_left"] in (630, 600)
     assert set(said[0]["reading"]) <= {"Long", "Short", "Other", "Indeed and LinkedIn"}
     assert said[-1]["done"] == 3
