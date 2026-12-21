@@ -1,16 +1,17 @@
+/* Black, white, grey and one red. Red means "look here": the main button, what needs you, a problem. The only other colour the
+   app will have is a green dot for a ready package. --bad is the same red, made readable as small text. */
 :root {
-  --bg: #f7f7f5;
+  color-scheme: light;
+  --bg: #f1f1ef;
   --panel: #ffffff;
-  --ink: #1d1d1f;
-  --muted: #6b6b70;
-  --line: #e3e3df;
-  --accent: #2f5d8a;
-  --accent-ink: #ffffff;
-  --ok: #2e7d4f;
-  --warn: #9a6400;
-  --bad: #b3261e;
-  --pick: #eaf1f8;
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --ink: #0b0b0b;
+  --muted: #5c5c5a;
+  --line: #dcdcda;
+  --red: #f0382b;
+  --on-red: #0b0b0b;
+  --bad: #c4241a;
+  --pick: #e6e6e3;
+  font-family: 'Archivo Variable', 'Segoe UI', system-ui, sans-serif;
   font-size: 14px;
   color: var(--ink);
   background: var(--bg);
@@ -18,14 +19,14 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #18181a;
-    --panel: #212124;
-    --ink: #ececee;
-    --muted: #9a9aa2;
-    --line: #34343a;
-    --accent: #7aa7d6;
-    --accent-ink: #101418;
-    --pick: #26303b;
+    color-scheme: dark;
+    --bg: #101010;
+    --panel: #1a1a1a;
+    --ink: #f2f1ed;
+    --muted: #a3a3a0;
+    --line: #2c2c2c;
+    --bad: #ff6a5d;
+    --pick: #262626;
   }
 }
 
@@ -40,37 +41,40 @@ code, .mono { font-family: Consolas, 'Cascadia Mono', monospace; }
 .right { text-align: right; }
 .error { color: var(--bad); }
 .error.inline { margin-left: 8px; font-size: 12px; }
-.note { background: var(--pick); border-left: 3px solid var(--accent); padding: 8px 12px; border-radius: 4px; }
+.note { background: var(--pick); border-left: 3px solid var(--ink); padding: 8px 12px; border-radius: 4px; }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 
-.app { display: grid; grid-template-columns: 200px 1fr; height: 100vh; }
-.sidebar { background: var(--panel); border-right: 1px solid var(--line); padding: 16px 10px; display: flex; flex-direction: column; gap: 4px; }
-.brand { font-weight: 700; font-size: 18px; padding: 4px 10px 16px; }
-.nav { text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 6px; color: var(--ink); cursor: pointer; }
-.nav:hover { background: var(--pick); }
-.nav.active { background: var(--accent); color: var(--accent-ink); }
-.sidecar { margin-top: auto; font-size: 12px; color: var(--muted); padding: 8px 10px; }
-.sidecar .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); margin-right: 4px; }
-.sidecar.ready .dot { background: var(--ok); }
-.sidecar.failed .dot { background: var(--bad); }
-.rule { font-size: 11px; color: var(--muted); padding: 0 10px 4px; }
+.app { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+.top { padding: 18px 28px 0; border-bottom: 1px solid var(--line); }
+/* The opening: the logo is drawn large in the middle, above a veil that hides the app until it is ready. */
+.veil { position: fixed; inset: 0; z-index: 10; background: var(--bg); }
+.brand { position: relative; z-index: 11; width: max-content; height: 40px; }
+.brand svg { display: block; height: 100%; overflow: visible; fill: var(--ink); transform-origin: 0 0; }
+.brand .ire { fill: var(--red); }
+.menu { display: flex; align-items: center; gap: 26px; margin-top: 14px; }
+.nav { border: none; border-bottom: 3px solid transparent; border-radius: 0; margin-bottom: -1px; padding: 8px 0 10px; background: none; color: var(--muted); font-size: 15px; font-weight: 500; }
+.nav:hover { color: var(--ink); }
+.nav[aria-current] { color: var(--ink); font-weight: 650; border-bottom-color: var(--red); }
+.sidecar { margin-left: auto; font-size: 12px; color: var(--muted); }
+.sidecar.failed { color: var(--bad); }
 
-.content { overflow: auto; padding: 20px 24px; }
+.content { overflow: auto; padding: 22px 28px; }
 .screen-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .waiting { max-width: 560px; margin: 80px auto; }
 
 button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; border-radius: 6px; cursor: pointer; }
-button:hover:not(:disabled) { border-color: var(--accent); }
+button:hover:not(:disabled):not(.nav) { border-color: var(--ink); }
 button:disabled { opacity: 0.5; cursor: default; }
-button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.primary { background: var(--red); color: var(--on-red); border-color: var(--red); font-weight: 650; }
 button.danger { color: var(--bad); }
-button.link { border: none; background: none; color: var(--accent); padding: 0; text-decoration: underline; }
+button.link { border: none; background: none; color: var(--ink); padding: 0; text-decoration: underline; }
 .busy { display: inline-flex; align-items: center; }
 input.num { width: 56px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
 textarea { width: 100%; min-height: 70px; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
 
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .tab { padding: 5px 10px; }
-.tab.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.tab.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
@@ -86,12 +90,12 @@ textarea { width: 100%; min-height: 70px; font: inherit; padding: 8px; border: 1
 .log { margin: 6px 0 0; max-height: 120px; overflow: auto; font-size: 11px; background: var(--bg); padding: 6px; border-radius: 4px; white-space: pre-wrap; }
 
 .pill { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: var(--line); margin-left: 4px; }
-.pill.ok, .pill.have { background: #d8f0e1; color: var(--ok); }
-.pill.failed, .pill.missing { background: #f8dcda; color: var(--bad); }
-.pill.running, .pill.adjacent, .pill.warn { background: #f6e9cf; color: var(--warn); }
+.pill.ok, .pill.have { background: var(--ink); color: var(--bg); }
+.pill.failed, .pill.warn { background: color-mix(in srgb, var(--red) 16%, var(--panel)); color: var(--bad); }
+.pill.missing { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
 
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: start; }
-.split-side { position: sticky; top: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; max-height: calc(100vh - 40px); overflow: auto; }
+.split-side { position: sticky; top: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; max-height: calc(100vh - 160px); overflow: auto; }
 .detail h2 { margin-top: 0; }
 .actions, .file-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .description { white-space: pre-wrap; font-size: 13px; line-height: 1.45; color: var(--ink); max-height: 420px; overflow: auto; }
@@ -108,9 +112,9 @@ textarea { width: 100%; min-height: 70px; font: inherit; padding: 8px; border: 1
 .profile-row.entry + .profile-row.entry { margin-top: 0; }
 .buttons { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .note.profile-row { margin-bottom: 12px; }
-.rescore { margin-bottom: 12px; border-left-color: var(--warn); }
+.rescore { margin-bottom: 12px; border-left-color: var(--red); }
 .rescore .profile-row { margin-top: 6px; }
-.said { background: color-mix(in srgb, var(--ok) 16%, var(--panel)); border-left-color: var(--ok); position: sticky; top: 0; z-index: 1; margin-bottom: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / 12%); }
+.said { background: var(--ink); color: var(--bg); position: sticky; top: 0; z-index: 1; margin-bottom: 12px; box-shadow: 0 2px 8px rgb(0 0 0 / 12%); }
 .profile-edit { max-width: 980px; }
 .profile-edit .batch > h2 { margin-top: 0; }
 .profile-text { min-height: 320px; font-size: 13px; line-height: 1.5; resize: vertical; }
@@ -122,6 +126,6 @@ select { font: inherit; padding: 5px; border: 1px solid var(--line); border-radi
 .set-line > input { grid-column: 1 / -1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
 .notes { display: block; margin: 12px 0 8px; border-top: 1px solid var(--line); padding-top: 10px; }
 .notes textarea { display: block; width: 100%; margin-top: 4px; font: inherit; }
-.warn { color: var(--warn); }
+.warn { color: var(--bad); }
 .change { border-top: 1px solid var(--line); padding: 8px 0; line-height: 1.45; }
 .change > div { display: grid; grid-template-columns: 52px 1fr; gap: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }

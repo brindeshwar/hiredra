@@ -103,7 +103,7 @@ export function PipelineScreen({ api }: ScreenProps) {
                       title="How many jobs"
                     />
                   )}
-                  <Busy kind="primary" onClick={() => start(stage)} disabled={run?.state === 'running'}>
+                  <Busy onClick={() => start(stage)} disabled={run?.state === 'running'}>
                     Run
                   </Busy>
                 </td>

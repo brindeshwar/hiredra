@@ -1,13 +1,15 @@
-// The shell: a sidebar built from the screen registry, the sidecar's state, and the current screen.
+// The shell: the logo, the menu built from the screen registry, the sidecar's state, and the current screen.
 
 import { useEffect, useMemo, useState } from 'react'
 import { makeApi } from './api'
+import { Brand } from './Brand'
 import { SCREENS } from './screens'
 
 export function App() {
   const api = useMemo(() => makeApi(window.hiredra), [])
   const [screen, setScreen] = useState<{ id: string; arg?: string }>({ id: SCREENS[0].id })
   const [sidecar, setSidecar] = useState<{ state: string; detail: string }>({ state: 'starting', detail: '' })
+  const [opening, setOpening] = useState(true)
 
   useEffect(() => {
     window.hiredra.sidecarStatus().then(setSidecar).catch(() => {})
@@ -20,19 +22,20 @@ export function App() {
 
   return (
     <div className="app">
-      <nav className="sidebar">
-        <div className="brand">Hiredra</div>
-        {SCREENS.map((s) => (
-          <button key={s.id} className={s.id === current.id ? 'nav active' : 'nav'} onClick={() => go(s.id)} title={s.hint}>
-            {s.title}
-          </button>
-        ))}
-        <div className={`sidecar ${sidecar.state}`} title={sidecar.detail}>
-          <span className="dot" /> service {sidecar.state}
-        </div>
-        <div className="rule">Prepares only. You submit.</div>
-      </nav>
-      <main className="content">
+      <header className="top">
+        <Brand started={sidecar.state !== 'starting'} onDone={() => setOpening(false)} />
+        <nav className="menu" inert={opening}>
+          {SCREENS.map((s) => (
+            <button key={s.id} className="nav" aria-current={s.id === current.id ? 'page' : undefined} onClick={() => go(s.id)} title={s.hint}>
+              {s.title}
+            </button>
+          ))}
+          <span className={`sidecar ${sidecar.state}`} title={sidecar.detail}>
+            {sidecar.state === 'ready' ? 'Prepares only. You submit.' : `Service ${sidecar.state}`}
+          </span>
+        </nav>
+      </header>
+      <main className="content" inert={opening}>
         {sidecar.state === 'ready' ? (
           <Screen key={`${current.id}:${screen.arg ?? ''}`} api={api} go={go} arg={screen.arg} />
         ) : (

@@ -1,6 +1,6 @@
 // The main process: one window, the sidecar, and the only bridge between the two.
 
-import { app, BrowserWindow, ipcMain, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme, session, shell, type IpcMainInvokeEvent } from 'electron'
 import { join, resolve } from 'node:path'
 import { Sidecar } from './sidecar'
 import {
@@ -10,6 +10,7 @@ import {
   isAllowedCall,
   isAllowedPermission,
   isSafeExternal,
+  isTheme,
   packetFilePath,
   windowOptions
 } from './security'
@@ -30,7 +31,7 @@ function fromApp(event: IpcMainInvokeEvent): boolean {
 }
 
 function createWindow(): void {
-  win = new BrowserWindow(windowOptions(join(__dirname, '../preload/index.cjs')))
+  win = new BrowserWindow(windowOptions(join(__dirname, '../preload/index.cjs'), join(app.getAppPath(), 'brand', 'hydra.ico')))
   win.once('ready-to-show', () => win?.show())
   // Never navigate away from the app, never open a second window: links go to the system browser, checked.
   win.webContents.on('will-navigate', (e) => e.preventDefault())
@@ -41,6 +42,9 @@ function createWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 }
+
+// Windows shows our icon in the taskbar, not Electron's, only for an app that names itself.
+app.setAppUserModelId('hiredra')
 
 app.whenReady().then(() => {
   // Deny every permission except writing to the clipboard (the Copy buttons on the Apply screen).
@@ -80,6 +84,11 @@ app.whenReady().then(() => {
     if (!fromApp(event)) throw new Error('refused: not the app')
     if (!isSafeExternal(url)) throw new Error('refused: not an http(s) link')
     await shell.openExternal(url)
+  })
+  ipcMain.handle('hiredra:theme', (event, theme: unknown) => {
+    if (!fromApp(event)) throw new Error('refused: not the app')
+    if (!isTheme(theme)) throw new Error('refused: not a theme')
+    nativeTheme.themeSource = theme
   })
 
   createWindow()

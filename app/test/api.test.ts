@@ -12,7 +12,8 @@ function fakeBridge() {
     onSidecarStatus: () => () => {},
     openExport: async () => {},
     openPacketFile: async () => {},
-    openExternal: async () => {}
+    openExternal: async () => {},
+    setTheme: async () => {}
   }
   return { bridge, calls }
 }

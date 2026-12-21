@@ -6,7 +6,7 @@
 import { resolve, sep } from 'node:path'
 
 /** The options every app window is created with. A test reads these and checks each flag. */
-export function windowOptions(preloadPath: string) {
+export function windowOptions(preloadPath: string, iconPath: string) {
   return {
     width: 1360,
     height: 860,
@@ -14,6 +14,7 @@ export function windowOptions(preloadPath: string) {
     minHeight: 640,
     show: false,
     title: 'Hiredra',
+    icon: iconPath,
     autoHideMenuBar: true,
     webPreferences: {
       preload: preloadPath,
@@ -64,6 +65,11 @@ export function isSafeExternal(url: string): boolean {
   } catch {
     return false
   }
+}
+
+/** The looks the page may ask for; `system` follows the computer. */
+export function isTheme(theme: unknown): theme is 'system' | 'light' | 'dark' {
+  return theme === 'system' || theme === 'light' || theme === 'dark'
 }
 
 /** The files a packet may contain; nothing else is ever opened. */
