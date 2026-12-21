@@ -1,8 +1,10 @@
-// Pipeline: one row per stage with a Run button and its live log; the job counts and today's model use.
+// Pipeline: the one Run button on top; below it one row per stage with its own button and live log, the job counts and
+// today's model use.
 
 import { useEffect, useState } from 'react'
 import { STAGES, type Run, type Stage } from '../api'
 import { Busy, ErrorLine, fmtWhen, useLoad } from '../ui'
+import { RunBox } from './RunBox'
 import type { ScreenProps } from './index'
 
 const ABOUT: Record<Stage, string> = {
@@ -55,6 +57,7 @@ export function PipelineScreen({ api }: ScreenProps) {
         <h1>Pipeline</h1>
         <button onClick={status.reload}>Refresh</button>
       </header>
+      <RunBox api={api} />
       <ErrorLine error={status.error} />
       <div className="cards">
         {STATUS_ORDER.filter((s) => jobs[s] !== undefined).map((s) => (

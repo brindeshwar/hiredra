@@ -935,7 +935,7 @@ def status_counts(conn: Conn) -> dict[str, int]:
 # ─────────────────────────────────────────────────────────────────────────────
 def open_run(conn: Conn, run_id: str, *, kind: str, config_name: str | None) -> str:
     """Insert the ``running`` row. Returns ``started_at`` (the caller often wants it)."""
-    if kind != "scoring":  # the schema also allows 'backfill' (old rows) and 'crawl' (the sourcing unit)
+    if kind not in ("scoring", "whole"):  # the schema also allows 'backfill' (old rows) and 'crawl' (unused)
         raise ValueError(f"unknown run kind {kind!r}")
     now = _now()
     conn.execute(

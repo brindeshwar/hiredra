@@ -10,32 +10,6 @@
                 }
             }
         ],
-        "./hiredra/api/runs.py": [
-            {
-                "code": "reportOptionalIterable",
-                "range": {
-                    "startColumn": 20,
-                    "endColumn": 38,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportOptionalMemberAccess",
-                "range": {
-                    "startColumn": 32,
-                    "endColumn": 38,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportOptionalMemberAccess",
-                "range": {
-                    "startColumn": 36,
-                    "endColumn": 40,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./hiredra/autofill/__main__.py": [
             {
                 "code": "reportOptionalMemberAccess",

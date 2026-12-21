@@ -14,5 +14,5 @@ max_skills_per_category: 12
 banned_phrases: [full-stack, full stack, fullstack]
 
 # Which jobs get a packet.
-max_waiting: 20                  # at most this many packets wait for the owner's review
+first_page: 25                   # a run makes packets for this many of the best jobs it found (#82)
 unchecked_days: 14               # a job that can't be looked up (Indeed, LinkedIn) must have been seen this recently

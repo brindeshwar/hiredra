@@ -190,6 +190,7 @@ class _Board:
     open: int = 0  # its tasks on the belt or in flight
     jobs: list = field(default_factory=list)
     seconds: float = 0.0  # the work time of its tasks, summed
+    estimate: float = 0.0  # the time its last crawl took
     failed: CompanyOutcome | None = None
 
 
@@ -292,12 +293,24 @@ def run(
         trips: queue.SimpleQueue = queue.SimpleQueue()
 
         last_checkpoint = [0.0]
+        progress: dict = {}  # the belt's latest word for the app, saved with the checkpoints
+        n_boards = len(companies_done | {progress_key(e) for e in companies})
         throttle = config.pacing.workers > 1  # the belt saves its progress every _CHECKPOINT_EVERY_S, not per board
 
         def checkpoint(force: bool = False) -> None:
             if force or not throttle or clock() - last_checkpoint[0] >= _CHECKPOINT_EVERY_S:
-                run_store.checkpoint(handle.run_id, companies_done=companies_done, jobspy_done=jobspy_done)
+                run_store.checkpoint(
+                    handle.run_id, companies_done=companies_done, jobspy_done=jobspy_done,
+                    progress=progress and progress | {"done": len(companies_done), "total": n_boards},
+                )  # fmt: skip
                 last_checkpoint[0] = clock()
+
+        def tell(now_reading: list[str], seconds_left: float) -> None:
+            """On the belt's thread: what it is reading and the time left, saved at the next checkpoint."""
+            first = not progress  # nothing is read yet: the first board's own checkpoint saves it
+            progress.update(reading=now_reading, seconds_left=round(seconds_left))
+            if not first:
+                writer.submit(checkpoint)
 
         def record(i: int, entry: CompanyEntry, result: tuple) -> None:
             """On the one writer (the main thread, or the belt's writer thread): the board's jobs to the sink, its
@@ -369,7 +382,7 @@ def run(
                     lambda i, entry, result: writer.submit(lambda: record(i, entry, result)),
                     None if jobspy_done else (jobspy_source or JobSpySource(config.jobspy)),
                     seen, seen_many, sleep, clock, writer.check, writer.pending,
-                    lambda result: writer.submit(lambda: save_jobspy(result)),
+                    lambda result: writer.submit(lambda: save_jobspy(result)), tell,
                 )  # fmt: skip
             finally:
                 writer.close()  # the boards finished are saved, a stop's too
@@ -470,10 +483,11 @@ def _run_belt(
     check: Callable[[], None] = lambda: None,
     pending_writes: Callable[[], int] = lambda: 0,
     on_jobspy: Callable[[Any], None] = lambda result: None,
+    tell: Callable[[list[str], float], None] = lambda reading, seconds_left: None,
 ) -> Any:
     """Run the boards (and JobSpy, when given) on the conveyor belt; each board is handed to ``record`` as it completes
     (the writer's, never waited on). ``check`` raises the writer's failure. Returns JobSpy's result (or the exception it
-    raised), ``None`` when it was not run."""
+    raised), ``None`` when it was not run. ``tell`` hears what is being read and the seconds left, now and then."""
     rules = config.belt
     finished = [0]  # boards handed to the writer
     hand_over = record
@@ -508,7 +522,23 @@ def _run_belt(
         board.ctx = replace(ctx, incomplete=board.notes.append, pace=paces[line].wait if line in paces else None)
         boards.append(board)
     belt = Belt(width, host_cap)
-    estimates = [(b.line, float((b.entry.extra or {}).get("last_seconds") or _UNKNOWN_SECONDS), b) for b in boards]
+    to_read: dict[str, float] = {}  # per line, the seconds its boards took last time, less what is read of them now
+    for b in boards:
+        b.estimate = float((b.entry.extra or {}).get("last_seconds") or _UNKNOWN_SECONDS)
+        to_read[b.line] = to_read.get(b.line, 0.0) + b.estimate
+
+    def read(b: _Board, seconds: float) -> None:
+        done = min(seconds, b.estimate)
+        b.estimate -= done
+        to_read[b.line] -= done
+
+    def seconds_left() -> float:
+        """The slowest line's, at its width: that is what a search's length hangs on (#82, replayed on three crawls)."""
+        others = max(4, workers - sum(width.values()))
+        slowest = max((s / width.get(line, others) for line, s in to_read.items()), default=0.0)
+        return max(slowest, sum(to_read.values()) / workers)
+
+    estimates = [(b.line, b.estimate, b) for b in boards]
     for key, board in lay_out(estimates, width, workers):
         board.key = key
         kind = "list" if board.provider is not None and hasattr(board.provider, "list_chunk") else "board"
@@ -547,6 +577,7 @@ def _run_belt(
             record(b.i, b.entry, (b.provider, None, b.failed, b.notes, b.seconds))
         else:
             record(b.i, b.entry, (b.provider, b.jobs, None, b.notes, b.seconds))
+        read(b, b.estimate)
 
     def fail(b: _Board, err: BaseException) -> None:
         if b.failed is None:
@@ -604,6 +635,7 @@ def _run_belt(
         if task.kind == "jobspy":
             return value
         b.seconds += seconds
+        read(b, seconds)
         b.open -= 1
         if status == "err" and isinstance(value, _Interrupted):  # a details chunk: keep what it read
             b.jobs.extend(value.jobs)
@@ -624,6 +656,7 @@ def _run_belt(
             else:
                 result = (b.provider, value, None, b.notes, b.seconds)
             record(b.i, b.entry, result)
+            read(b, b.estimate)
             return None
         if status == "err":
             fail(b, value)
@@ -652,6 +685,7 @@ def _run_belt(
     last_done = warned = started = clock()
     status_every = rules.status_minutes * 60.0
     next_status = started + status_every
+    next_tell = started
     total = len(boards)
 
     def status(now: float) -> None:
@@ -696,6 +730,10 @@ def _run_belt(
                         finish(task.board)
                     continue
                 running[pool.submit(work, task)] = task
+            if now >= next_tell:
+                names = [t.board.entry.name if t.board else "Indeed and LinkedIn" for t in running.values()]
+                tell(list(dict.fromkeys(reversed(names)))[:3], seconds_left())  # the newest first
+                next_tell = now + _CHECKPOINT_EVERY_S
             if not running and backed_up and len(belt):
                 # Only the writer is busy: wait for it, not for a task. Not a stall, so the watchdog restarts.
                 sleep(0.2)

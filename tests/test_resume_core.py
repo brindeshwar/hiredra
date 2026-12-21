@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
 from docx import Document
 from pydantic import ValidationError
 
-from hiredra.resume import build
+from hiredra.resume import build, pdf
 from hiredra.resume.__main__ import main as resume_main
 from hiredra.resume.claims import Gate
 from hiredra.resume.payload import Candidate, CoverLetter, CvPayload, Experience, Project
@@ -162,3 +163,52 @@ def test_cli_sample_and_render_write_the_files(tmp_path, monkeypatch, capsys):
     payload.write_text(_payload().model_dump_json(), encoding="utf-8")
     assert resume_main(["render", str(payload), "--out", str(tmp_path / "r")]) == 0
     assert (tmp_path / "r" / "cv.docx").exists()
+
+
+def test_word_is_started_once_and_closed_at_the_end(tmp_path, monkeypatch):
+    started = []
+
+    class FakeWord:
+        alive = True
+
+        def __init__(self):
+            started.append(self)
+            self.closed = False
+
+        def convert(self, src, dst, timeout):
+            if src.name == "bad.docx":
+                raise OSError("the file is damaged")
+            dst.write_bytes(b"%PDF")
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(pdf, "_Word", FakeWord)
+    monkeypatch.setattr(pdf, "converter", lambda: "word")
+    with pdf.word_kept_open():
+        assert pdf.to_pdf(tmp_path / "a.docx").exists() and pdf.to_pdf(tmp_path / "b.docx").exists()
+        with pytest.raises(pdf.PdfUnavailable, match="the file is damaged"):
+            pdf.to_pdf(tmp_path / "bad.docx")
+        assert len(started) == 1 and not started[0].closed
+    assert started[0].closed
+    pdf.to_pdf(tmp_path / "c.docx")  # outside: a Word of its own, closed at once
+    assert len(started) == 2 and started[1].closed
+
+
+def test_a_word_that_answers_with_an_error_or_stops_is_told(monkeypatch):
+    def word(code):
+        monkeypatch.setattr(pdf, "_WORD_LOOP", code)
+        monkeypatch.setattr(
+            pdf.subprocess, "Popen", lambda cmd, **kw: real([sys.executable, "-u", "-c", cmd[-1]], **kw)
+        )
+        return pdf._Word()
+
+    real = pdf.subprocess.Popen
+    good = word("import sys\nfor line in sys.stdin: print('error no file' if 'x' in line else 'ok')")
+    good.convert(Path("a"), Path("b"), 20)
+    with pytest.raises(OSError, match="no file"):
+        good.convert(Path("x"), Path("b"), 20)
+    good.close()
+    assert not good.alive
+    with pytest.raises(OSError, match="Word stopped: no licence"):
+        word("import sys; sys.stdin.readline(); print('no licence')").convert(Path("a"), Path("b"), 20)

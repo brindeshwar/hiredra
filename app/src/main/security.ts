@@ -107,8 +107,8 @@ export function exportFilePath(exportsRoot: string, name: string): string | null
 
 /** The sidecar routes the renderer may call, by method. Anything else is refused in the main process. */
 const ROUTES: Record<string, RegExp[]> = {
-  GET: [/^\/status$/, /^\/jobs(\?.*)?$/, /^\/jobs\/.+$/, /^\/runs(\/[a-f0-9]+)?$/, /^\/packets\/.+$/, /^\/batches(\/.+)?$/, /^\/apply\/.+$/, /^\/profile(\/history|\/rescore|\/prompt\/[a-z]+(\?name=[^&#]+)?)?$/],
-  POST: [/^\/jobs\/.+\/(release|reject)$/, /^\/runs\/[a-z]+$/, /^\/batches$/, /^\/apply\/.+\/(scan|decision)$/, /^\/profile\/(check|save|restore|export|links)$/]
+  GET: [/^\/status$/, /^\/jobs(\?.*)?$/, /^\/jobs\/.+$/, /^\/run$/, /^\/runs(\/[a-f0-9]+)?$/, /^\/packets\/.+$/, /^\/batches(\/.+)?$/, /^\/apply\/.+$/, /^\/profile(\/history|\/rescore|\/prompt\/[a-z]+(\?name=[^&#]+)?)?$/],
+  POST: [/^\/jobs\/.+\/(release|reject)$/, /^\/run(\/stop)?$/, /^\/runs\/[a-z]+$/, /^\/batches$/, /^\/apply\/.+\/(scan|decision)$/, /^\/profile\/(check|save|restore|export|links)$/]
 }
 
 export function isAllowedCall(method: string, path: string): boolean {

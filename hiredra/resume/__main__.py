@@ -6,6 +6,7 @@
     python -m hiredra.resume sample [--out DIR]          # a résumé straight from the profile, no model call
     python -m hiredra.resume render PAYLOAD.json         # render a payload file (the contract in payload.py)
     python -m hiredra.resume packets --top N [--dry-run] # packets for the N best scored jobs
+    python -m hiredra.resume packets --new               # the best jobs of the latest run from the app (#82)
     python -m hiredra.resume packets --job JOB_KEY       # one job
 
 Every résumé is an editable ``cv.docx`` plus a ``cv.pdf`` fitted to one page. Output goes under ``data/packets/``
@@ -102,40 +103,42 @@ def _packets(args) -> int:
     from itertools import islice
 
     from hiredra.graph.config import load_graph_config
-    from hiredra.liveness import BoardCheck
+    from hiredra.liveness import JUST_LISTED, BoardCheck
     from hiredra.lock import LockHeld, RunLock
     from hiredra.models import load_models
     from hiredra.quota import DailyQuotaExceeded
     from hiredra.resume import packet
     from hiredra.resume.llm import Caller
+    from hiredra.resume.pdf import word_kept_open
     from hiredra.resume.settings import load_resume_config, load_skill_display
     from hiredra.scoring.score import load_weights
     from hiredra.storage import connect, init_db
 
     cfg, display = load_resume_config(), load_skill_display()
     conn = connect(args.db)
-    boards = BoardCheck()
+    boards = BoardCheck(trust=JUST_LISTED)
     try:
         init_db(conn)
+        top = 1 if args.job else args.top
         if args.job:
-            jobs, top = [args.job], 1
+            jobs = [args.job]
         else:
-            jobs = packet.candidates(conn, load_weights(load_graph_config()).apply_line, cfg.unchecked_days)
-            top = args.top
+            apply_line = load_weights(load_graph_config()).apply_line
+            if args.new:
+                since = packet.new_since(conn)
+                if since is None:
+                    print("NOTHING MADE: there was no run from the app yet")
+                    return 0
+                jobs = packet.first_page(conn, apply_line, since, cfg.first_page)
+            else:
+                jobs = packet.candidates(conn, apply_line, cfg.unchecked_days)
         model = load_models().writing
         usage = model.meter(conn)
-        print(f"{len(jobs)} job(s) may get a packet; {model.name} {model.model}; today: {usage.summary()}", flush=True)
+        print(f"{model.name} {model.model}; today: {usage.summary()}", flush=True)
         if args.dry_run:
-            for job_id in jobs[:top]:
+            for job_id in islice(jobs, top):
                 print(f"  would look up, then build: {job_id}")
             return 0
-        if not args.job:
-            waiting = packet.waiting(conn)
-            top = min(top, cfg.max_waiting - waiting)
-            if top <= 0:
-                print(f"NOTHING MADE: {waiting} packets wait for your review (at most {cfg.max_waiting})")
-                return 0
-            print(f"making up to {top}: {waiting} wait for your review, at most {cfg.max_waiting}", flush=True)
         try:
             library = read_library(args.profile)
         except (ProfileError, FileNotFoundError) as exc:
@@ -144,8 +147,8 @@ def _packets(args) -> int:
         profile = profile_text(library)
         gate = packet.build_gate(conn, profile)
         caller = Caller(conn, model, usage=usage)
-        built = flagged = 0
-        with RunLock("llm", what="resume packets", kind="model", url=args.db):
+        built = flagged = failed = 0
+        with RunLock("llm", what="resume packets", kind="model", url=args.db), word_kept_open():
             rebuild = args.rebuild and bool(args.job)
             todo = ((j, None) for j in jobs) if rebuild else packet.open_jobs(
                 conn, jobs, boards, cfg.unchecked_days, asked=bool(args.job))  # fmt: skip
@@ -157,12 +160,18 @@ def _packets(args) -> int:
                 except DailyQuotaExceeded as exc:
                     print(f"STOPPED (daily budget): {str(exc).splitlines()[0]}")
                     break
+                except Exception as exc:  # noqa: BLE001 -- one job's trouble must not keep the others from theirs
+                    if args.job:
+                        raise
+                    failed += 1
+                    print(f"  {job_id}: NOT MADE: {type(exc).__name__}: {(str(exc).splitlines() or [''])[0][:200]}")
+                    continue
                 built += 1
                 flagged += bool(r.flags)
                 print(f"  {job_id}: {r.pages or '?'} page(s), {r.calls} call(s)"
                       + (f", flags: {', '.join(r.flags)}" if r.flags else ""), flush=True)  # fmt: skip
-        print(f"built {built} packet(s), {flagged} flagged; files under {args.out}")
-        return 0
+        print(f"built {built} packet(s), {flagged} flagged, {failed} not made; files under {args.out}")
+        return 1 if failed else 0
     except LockHeld as exc:
         print(f"NOT RUN: {exc}")
         return 4
@@ -189,6 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     k = sub.add_parser("packets", help="packets for scored jobs: résumé chosen by code, cover letter by the model")
     pick = k.add_mutually_exclusive_group(required=True)
     pick.add_argument("--top", type=int, help="the N best open jobs at or above the apply line, or released")
+    pick.add_argument("--new", action="store_true", help="the best jobs of the latest run from the app")
     pick.add_argument("--job", help="one job key")
     k.add_argument("--dry-run", action="store_true", help="list the jobs; no model call")
     k.add_argument("--rebuild", action="store_true", help="with --job: remake the packet of a tailored job")

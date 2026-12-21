@@ -15,6 +15,12 @@ in PowerShell), or put `uv run` in front of each one.
 
 ## 1. One pipeline run, in order
 
+**In the app: the Run button** (Pipeline screen). It does all the steps below in rounds (`hiredra/api/whole.py`): while the
+crawl goes on, about every 15 minutes the postings saved so far go through steps 2 to 6 and the best 25 new jobs get their
+packets (`python -m hiredra.resume packets --new`); one more round and the audit follow the crawl's end. Stop, or closing the app,
+keeps everything finished, and Run goes on from there when the run is less than 20 hours old. A stage that fails is
+named in the box and tried again in the next round. The rest of this section is the same run by hand.
+
 | # | Command | What it does | Lock | Cost |
 |---|---|---|---|---|
 | 1 | `python -m hiredra.sourcing crawl` | Reads every board that is due (section 2) on the conveyor belt of tasks; saves new and re-seen postings | `sourcing` | No LLM. About 2.5 h when every board is due (16,604 boards, 2026-11-28/29) |
@@ -50,10 +56,8 @@ once: it re-scores every scored job against the merged skills (no API).
 ## 2. Cadence
 
 **The cadence is the user's choice** (the person using the app; decision OD21):
-- In the desktop app, the user either runs the whole pass (steps 1 to 7) with one button, or sets a
-  schedule for it in the app. Scheduling lives in the app, never in an operating-system scheduled
-  task (decision #43).
-- Until the app has these controls, the pass is run by hand with the commands in section 1.
+- In the desktop app, the user runs the whole pass (steps 1 to 7) with one button. A schedule set in the app is
+  planned. Scheduling lives in the app, never in an operating-system scheduled task (decision #43).
 - A suggested rhythm: once a day when the machine is on, and at least once a week.
 
 **Why daily works:** the crawl reads only the boards that are due.

@@ -303,9 +303,7 @@ def test_a_packet_writes_its_files_records_artifacts_and_tailors_the_job(pg_url,
     assert get_job(conn, job_id)["status"] == "tailored"
     kinds = {a["kind"] for a in artifacts_for(conn, job_id)}
     assert kinds == {"cv_docx", "cover_docx", "choice", "payload", "claims"}
-    assert (
-        packet.candidates(conn, 1.0, 14) == [] and packet.waiting(conn) == 1
-    )  # a job with a packet is not picked again
+    assert packet.candidates(conn, 1.0, 14) == []  # a job with a packet is not picked again
     conn.close()
 
 
@@ -383,27 +381,62 @@ def test_each_job_is_looked_up_just_before_its_packet(pg_url):
     conn.close()
 
 
-def test_packets_stop_at_the_review_limit_and_carry_the_label(pg_url, tmp_path, monkeypatch, capsys):
-    from hiredra import liveness
-    from hiredra.resume import settings
-
-    conn = connect(pg_url)
-    init_db(conn)
-    keys = _jobs(conn, 4)
-    conn.execute("UPDATE jobs SET status = 'queued' WHERE job_key = %s", (keys[0],))
-    monkeypatch.setattr(settings, "load_resume_config", lambda: replace(CFG, max_waiting=2))
-    monkeypatch.setattr(liveness, "BoardCheck", lambda: FakeBoards(_2="unclear"))
-    built = []
-
+def _fake_build(monkeypatch, tmp_path, built, broken=()):
     def build(conn, job_id, *, label, **_):
+        if job_id in broken:
+            raise ValueError("no good")
         built.append((job_id, label))
         conn.execute("UPDATE jobs SET status = 'tailored' WHERE job_key = %s", (job_id,))
         return packet.PacketResult(job_id, tmp_path, 1, [label] if label else [])
 
     monkeypatch.setattr(packet, "build_packet", build)
-    args = ["packets", "--top", "3", "--db", pg_url, "--profile", str(LIBRARY)]
-    assert resume_main(args) == 0  # three asked for, one of two places free
-    assert [k for k, _ in built] == [keys[1]] and built[0][1].startswith("not checked")
-    assert resume_main(args) == 0 and len(built) == 1
-    assert "NOTHING MADE: 2 packets wait" in capsys.readouterr().out
+
+
+def test_packets_carry_the_label_and_one_that_fails_does_not_stop_the_rest(pg_url, tmp_path, monkeypatch, capsys):
+    from hiredra import liveness
+
+    conn = connect(pg_url)
+    init_db(conn)
+    keys = _jobs(conn, 4)
+    monkeypatch.setattr(liveness, "BoardCheck", lambda **kw: FakeBoards(_2="unclear"))
+    built = []
+    _fake_build(monkeypatch, tmp_path, built, broken=keys[:1])
+    assert resume_main(["packets", "--top", "3", "--db", pg_url, "--profile", str(LIBRARY)]) == 1
+    assert [k for k, _ in built] == [keys[1], keys[2]] and built[0][1].startswith("not checked")
+    assert f"{keys[0]}: NOT MADE: ValueError: no good" in capsys.readouterr().out
+    conn.close()
+
+
+def test_a_run_makes_packets_for_the_best_new_jobs_only(pg_url, tmp_path, monkeypatch, capsys):
+    from hiredra import liveness
+    from hiredra.resume import settings
+    from hiredra.storage import set_status
+
+    conn = connect(pg_url)
+    init_db(conn)
+    old, done, gone, third, fourth, fifth, below = keys = _jobs(conn, 7)
+    args = ["packets", "--new", "--db", pg_url, "--profile", str(LIBRARY)]
+    assert resume_main(args) == 0 and "no run from the app yet" in capsys.readouterr().out
+    conn.execute("INSERT INTO runs (run_id, kind, started_at) VALUES ('W1', 'whole', now() - interval '1 hour')")
+    for key in keys[1:]:  # scored for the first time since that run began
+        conn.execute("UPDATE jobs SET status = 'extracted' WHERE job_key = %s", (key,))
+        set_status(conn, key, "scored")
+    conn.execute("UPDATE jobs SET status = 'tailored' WHERE job_key = %s", (done,))
+    conn.execute("UPDATE jobs SET score = 0.2 WHERE job_key = %s", (below,))
+    since = packet.new_since(conn)
+    assert since is not None
+    assert packet.new_jobs(conn, 1.0, since) == [
+        (done, True),
+        (gone, False),
+        (third, False),
+        (fourth, False),
+        (fifth, False),
+    ]
+    monkeypatch.setattr(settings, "load_resume_config", lambda: replace(CFG, first_page=3))
+    monkeypatch.setattr(liveness, "BoardCheck", lambda **kw: FakeBoards(_3="gone"))
+    built = []
+    _fake_build(monkeypatch, tmp_path, built)
+    assert resume_main(args) == 0  # a page of 3: one has its packet, the closed one's place goes to the next best
+    assert [k for k, _ in built] == [third, fourth] and get_job(conn, old)["status"] == "scored"
+    assert resume_main(args) == 0 and len(built) == 2  # the page is full
     conn.close()

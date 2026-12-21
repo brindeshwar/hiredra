@@ -84,9 +84,35 @@ def candidates(conn, apply_line: float | None, unchecked_days: int) -> list[str]
     return [r[0] for r in rows]
 
 
-def waiting(conn) -> int:
-    """Packets the owner has not decided on yet (F7)."""
-    return conn.execute("SELECT count(*) FROM jobs WHERE status IN ('tailored', 'queued')").fetchone()[0]
+def new_since(conn) -> datetime | None:
+    """When the latest run from the app's Run button began: what was scored after it is new to the owner (#82)."""
+    row = conn.execute("SELECT max(started_at) FROM runs WHERE kind = 'whole'").fetchone()
+    return row[0]
+
+
+def new_jobs(conn, apply_line: float | None, since: datetime) -> list[tuple[str, bool]]:
+    """``(job, has a packet)`` for the good jobs first scored after ``since`` that the owner has not decided on, best
+    first. A re-score of an older job does not make it new."""
+    rows = conn.execute(
+        "SELECT j.job_key, j.status <> 'scored' FROM jobs j WHERE j.status IN ('scored', 'tailored', 'queued') "
+        "AND j.closed_at IS NULL AND (j.released_at IS NOT NULL OR (j.review_reason IS NULL AND j.score >= %s)) "
+        "AND EXISTS (SELECT 1 FROM job_events e WHERE e.job_id = j.id AND e.kind = 'status' "
+        "            AND e.from_status = 'extracted' AND e.to_status = 'scored' AND e.at >= %s) "
+        "ORDER BY j.score DESC, j.job_key",
+        (apply_line, since),
+    )
+    return [(r[0], r[1]) for r in rows]
+
+
+def first_page(conn, apply_line: float | None, since: datetime, size: int) -> Iterator[str]:
+    """The jobs among the best ``size`` new ones that still need a packet, best first. Asked again after each one, so
+    when a job turns out closed the next best takes its place."""
+    tried: set[str] = set()
+    while job := next(
+        (j for j, ready in new_jobs(conn, apply_line, since)[:size] if not ready and j not in tried), None
+    ):
+        tried.add(job)
+        yield job
 
 
 def open_jobs(conn, jobs: Iterable[str], boards: BoardCheck, unchecked_days: int, *, asked: bool = False,

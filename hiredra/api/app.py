@@ -21,8 +21,10 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from hiredra.api.runs import Runs
+from hiredra.api.whole import WholeRun
 from hiredra.autofill import batch
 from hiredra.graph import overlay
+from hiredra.graph.config import load_graph_config
 from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, parse_skills
 from hiredra.resume import edit
 from hiredra.resume.library import read_library
@@ -30,6 +32,7 @@ from hiredra.resume.packet import PACKETS_DIR, folder_name
 from hiredra.resume.page import write_general
 from hiredra.resume.prompts import KINDS, prompt
 from hiredra.resume.settings import load_resume_config, load_skill_display
+from hiredra.scoring.score import load_weights
 from hiredra.storage import artifacts_for, connect, get_job, release_job, set_status, status_counts
 
 VIEWS = {
@@ -92,14 +95,16 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
     if not token:
         raise ValueError("the API needs a token")
     run_table = runs or Runs()
+    whole = WholeRun(run_table, db_url)
 
     @asynccontextmanager
     async def lifespan(_app):
         yield
+        whole.stop()  # first, or it would start its next stage
         run_table.stop_all()  # the app quit: no stage keeps running without it
 
     app = FastAPI(title="Hiredra sidecar", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
-    app.state.runs = run_table
+    app.state.runs, app.state.whole = run_table, whole
 
     def auth(authorization: str = Header(default="")) -> None:
         if not secrets.compare_digest(authorization, f"Bearer {token}"):
@@ -262,11 +267,32 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
             overlay.answer_links(body.same, links_path)
         return {"ok": True}
 
+    @app.get("/run", dependencies=[Depends(auth)])
+    def whole_run(conn=Depends(db)):
+        """The run from the one button: how far it is, the good new jobs, what went wrong."""
+        return jsonable_encoder(whole.view(conn, load_weights(load_graph_config()).apply_line))
+
+    @app.post("/run", dependencies=[Depends(auth)])
+    def start_whole_run():
+        try:
+            whole.start()
+        except RuntimeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return {"ok": True}
+
+    @app.post("/run/stop", dependencies=[Depends(auth)])
+    def stop_whole_run():
+        whole.stop()
+        return {"ok": True}
+
     @app.post("/runs/{stage}", dependencies=[Depends(auth)])
     def start_run(stage: str, body: StartRun | None = None):
-        stages = sorted(s for s in app.state.runs.stages if s != "scan")  # scan is per job: /apply/{key}/scan
+        # scan is per job: /apply/{key}/scan; new-packets is the whole run's
+        stages = sorted(s for s in app.state.runs.stages if s not in ("scan", "new-packets"))
         if stage not in stages:
             raise HTTPException(status_code=404, detail=f"stage must be one of {stages}")
+        if whole.running:
+            raise HTTPException(status_code=409, detail="the run is going: stop it first, or wait until it is done")
         try:
             run = app.state.runs.start(stage, top=(body or StartRun()).top)
         except RuntimeError as exc:

@@ -19,7 +19,7 @@ from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
-#: stage -> the command after ``python``. ``{top}`` is filled from the request (packets only).
+#: stage -> the command after ``python``. ``{top}`` is filled from the request.
 STAGES: dict[str, list[str]] = {
     "find": ["-m", "hiredra.sourcing", "crawl"],
     "filter": ["-m", "hiredra.filter"],
@@ -30,6 +30,7 @@ STAGES: dict[str, list[str]] = {
     "rescore": ["-m", "hiredra.rescore"],
     "audit": ["-m", "hiredra.graph", "audit"],
     "packets": ["-m", "hiredra.resume", "packets", "--top", "{top}"],
+    "new-packets": ["-m", "hiredra.resume", "packets", "--new"],
     "forms": ["-m", "hiredra.autofill", "scan", "--tailored"],
     "scan": ["-m", "hiredra.autofill", "scan", "--job", "{job}", "--no-drafts"],
 }
@@ -44,6 +45,7 @@ class Run:
     log: deque = field(default_factory=lambda: deque(maxlen=200))
     exit_code: int | None = None
     finished_at: str | None = None
+    done: threading.Event = field(default_factory=threading.Event)
 
     @property
     def state(self) -> str:
@@ -70,9 +72,10 @@ class Runs:
     def active(self, stage: str) -> Run | None:
         return next((r for r in self._runs.values() if r.stage == stage and r.state == "running"), None)
 
-    def start(self, stage: str, **params) -> Run:
-        """Start ``stage``. KeyError for an unknown stage, RuntimeError if that stage is already running here."""
-        args = [a.format(**{k: str(v) for k, v in params.items()}) for a in self.stages[stage]]
+    def start(self, stage: str, *more: str, **params) -> Run:
+        """Start ``stage`` (``more``: arguments added to its command). KeyError for an unknown stage, RuntimeError if
+        that stage is already running here."""
+        args = [a.format(**{k: str(v) for k, v in params.items()}) for a in self.stages[stage]] + list(more)
         with self._lock:
             if self.active(stage):
                 raise RuntimeError(f"{stage} is already running")
@@ -86,10 +89,13 @@ class Runs:
         return run
 
     def _follow(self, run: Run) -> None:
+        assert run.process is not None and run.process.stdout is not None
         for line in run.process.stdout:
             run.log.append(line.rstrip())
-        run.exit_code = run.process.wait()
+        code = run.process.wait()
         run.finished_at = _now()
+        run.exit_code = code
+        run.done.set()
 
     def get(self, run_id: str) -> Run | None:
         return self._runs.get(run_id)
@@ -97,10 +103,13 @@ class Runs:
     def all(self) -> list[Run]:
         return sorted(self._runs.values(), key=lambda r: r.started_at, reverse=True)
 
+    def stop(self, run: Run) -> None:
+        if run.state == "running" and run.process is not None:
+            run.process.terminate()
+
     def stop_all(self) -> None:
-        for r in self._runs.values():
-            if r.state == "running" and r.process is not None:
-                r.process.terminate()
+        for r in self.all():
+            self.stop(r)
 
 
 def _now() -> str:
