@@ -105,8 +105,16 @@ app.on('web-contents-created', (_e, contents) => {
 })
 
 app.on('window-all-closed', () => {
-  sidecar.stop()
   if (process.platform !== 'darwin') app.quit()
 })
 
-app.on('before-quit', () => sidecar.stop())
+// The service is stopped before the app is gone; the quit goes on once it is.
+let stopped = false
+app.on('will-quit', (e) => {
+  if (stopped) return
+  e.preventDefault()
+  void sidecar.stop().finally(() => {
+    stopped = true
+    app.quit()
+  })
+})

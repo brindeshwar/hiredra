@@ -1087,3 +1087,40 @@ def test_a_platform_limited_per_data_centre_gets_a_line_and_a_share_per_data_cen
     )  # fmt: skip
     assert peak == {"wd1": 2, "wd5": 2}  # each data centre its own share of 2, side by side: 4 at once in all
     assert [c.status for c in report.companies] == ["ok"] * 12
+
+
+def test_the_app_is_told_what_is_being_read_and_the_time_left(ctx):
+    # #82: the slowest line sets the time left, each board counted at its last time, what is read of it taken off
+    release, told = threading.Event(), []
+
+    class Store(FakeRunStore):
+        def checkpoint(self, run_id, **kw):
+            super().checkpoint(run_id, **kw)
+            told.append(kw.get("progress"))
+            if len(told) >= 3:
+                release.set()
+
+    class Held(FakeProvider):
+        def fetch(self, entry, ctx):
+            if entry.name == "Long":
+                assert release.wait(10)
+            return []
+
+    ticks = iter(range(0, 10**6, 20))  # each look at the clock 20 s later
+    last = {"Long": 1200, "Short": 60, "Other": 400}
+    run(
+        _config(pacing=Pacing(workers=8), belt=BeltConfig(platforms={"slow": Platform(limit=1000.0, at_once=2)})),
+        companies=[CompanyEntry(name=n, provider="fast" if n == "Other" else "slow", extra={"last_seconds": s})
+                   for n, s in last.items()],
+        sink_factory=lambda r: RecordingSink(),
+        run_store=Store(),
+        ctx=ctx,
+        registry=(Held("slow"), Held("fast")),
+        jobspy_source=FakeJobSpySource(),
+        clock=lambda: next(ticks),
+    )  # fmt: skip
+    said = [p for p in told if p]
+    # (1200 + 60) / 2 at once, or 1200 / 2 when the short one was read before the first save
+    assert said[0]["total"] == 3 and said[0]["seconds_left"] in (630, 600)
+    assert set(said[0]["reading"]) <= {"Long", "Short", "Other", "Indeed and LinkedIn"}
+    assert said[-1]["done"] == 3

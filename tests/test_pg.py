@@ -24,6 +24,7 @@ def test_migrate_applies_each_migration_once(db_url):
             "0007_skill_description_source",
             "0008_artifacts",
             "0009_batches",
+            "0010_whole_run",
         ]
         assert pg.migrate(conn) == []  # idempotent: nothing pending the second time
         tables = {r[0] for r in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}

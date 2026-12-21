@@ -37,6 +37,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
 
 from hiredra.sourcing.http import HttpClient, HttpConfig, HTTPError
 from hiredra.sourcing.provider import CompanyEntry, FetchContext, Provider
@@ -44,6 +45,9 @@ from hiredra.sourcing.registry import REGISTRY
 from hiredra.storage import add_note, iter_jobs, set_status
 
 GONE = "liveness: gone"  # the drop reason; a job listed again later is reopened (``upsert_job``)
+#: A job its board listed this recently is open: the board is not read again (in the rounds of #82 the search is
+#: reading the same boards at that moment, and a board may be asked by one reader at a time).
+JUST_LISTED = timedelta(hours=6)
 
 
 @dataclass
@@ -61,9 +65,11 @@ class BoardCheck:
 
     The listing alone answers that. Every posting counts as stored, so a board that needs one request per job for its
     details spends none here and no posting is left out behind the detail budget, where it would read as gone
-    (2026-11-10)."""
+    (2026-11-10). ``trust``: a job listed within this time is open without a read."""
 
-    def __init__(self, ctx: FetchContext | None = None, registry: Sequence[Provider] = REGISTRY) -> None:
+    def __init__(self, ctx: FetchContext | None = None, registry: Sequence[Provider] = REGISTRY, *,
+                 trust: timedelta | None = None) -> None:  # fmt: skip
+        self._listed_since = datetime.now(UTC) - trust if trust else None
         self._own_http = HttpClient(HttpConfig()) if ctx is None else None
         base = ctx or FetchContext(http=self._own_http)  # type: ignore[arg-type]
         self._ctx = replace(base, seen=lambda job_id: True)
@@ -91,6 +97,8 @@ class BoardCheck:
         board_url = provider.board_url(entry)  # reuse: the same resolver fetch() already used
         if board_url is None:
             return "no board"
+        if self._listed_since and job["last_seen_at"] >= self._listed_since:
+            return "open"
         key = f"{provider.name}:{board_url}"
         if key not in self._boards:
             self._boards[key] = self._read(provider, entry)
@@ -122,10 +130,11 @@ class BoardCheck:
             self._own_http.close()
 
 
-def check_liveness(conn, ctx: FetchContext | None = None, registry: Sequence[Provider] = REGISTRY) -> LivenessStats:
-    """Re-verify every 'filtered' job is still live, one fetch per board."""
+def check_liveness(conn, ctx: FetchContext | None = None, registry: Sequence[Provider] = REGISTRY, *,
+                   trust: timedelta | None = None) -> LivenessStats:  # fmt: skip
+    """Re-verify every 'filtered' job is still live, one fetch per board (``trust``: see ``BoardCheck``)."""
     stats = LivenessStats()
-    boards = BoardCheck(ctx, registry)
+    boards = BoardCheck(ctx, registry, trust=trust)
     try:
         for job in list(iter_jobs(conn, status="filtered")):
             stats.checked += 1

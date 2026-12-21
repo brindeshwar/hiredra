@@ -48,7 +48,9 @@ class BoardResult:
 
 class RunStore(Protocol):
     def begin(self, kind: str, config_name: str | None, *, resume: bool) -> RunHandle: ...
-    def checkpoint(self, run_id: str, *, companies_done: set[str], jobspy_done: bool) -> None: ...
+    def checkpoint(
+        self, run_id: str, *, companies_done: set[str], jobspy_done: bool, progress: dict | None = None
+    ) -> None: ...
     def finish(self, run_id: str, *, status: str, stats: SinkStats, report_json: str) -> None: ...
     def load_cooldowns(self) -> dict[str, float]: ...
     def save_cooldown(self, key: str, until: float, reason: str | None) -> None: ...
@@ -85,12 +87,13 @@ class PgRunStore:
         started_at = db.open_run(self._conn, run_id, kind=kind, config_name=config_name)
         return RunHandle(run_id=run_id, started_at=started_at)
 
-    def checkpoint(self, run_id: str, *, companies_done: set[str], jobspy_done: bool) -> None:
-        db.checkpoint_run(
-            self._conn,
-            run_id,
-            detail=json.dumps({"companies_done": sorted(companies_done), "jobspy_done": jobspy_done}),
-        )
+    def checkpoint(
+        self, run_id: str, *, companies_done: set[str], jobspy_done: bool, progress: dict | None = None
+    ) -> None:
+        detail: dict = {"companies_done": sorted(companies_done), "jobspy_done": jobspy_done}
+        if progress:
+            detail["progress"] = progress  # for the app: boards read, what is being read now, the time left
+        db.checkpoint_run(self._conn, run_id, detail=json.dumps(detail))
 
     def finish(self, run_id: str, *, status: str, stats: SinkStats, report_json: str) -> None:
         db.finish_run(
@@ -130,6 +133,7 @@ class FakeRunStore:
         self.swept = 0
         self.begun: list[tuple[str, str | None, bool]] = []
         self.checkpoints: list[dict] = []
+        self.progress: dict | None = None
         self.finished: list[dict] = []
         self.saved_cooldowns: list[tuple[str, float, str | None]] = []
         self.board_results: list[BoardResult] = []
@@ -142,8 +146,9 @@ class FakeRunStore:
             self.swept += 1
         return RunHandle(run_id="TESTRUN-0000")
 
-    def checkpoint(self, run_id, *, companies_done, jobspy_done):
+    def checkpoint(self, run_id, *, companies_done, jobspy_done, progress=None):
         self.checkpoints.append({"run_id": run_id, "companies_done": set(companies_done), "jobspy_done": jobspy_done})
+        self.progress = progress
 
     def finish(self, run_id, *, status, stats, report_json):
         self.finished.append({"run_id": run_id, "status": status, "stats": stats})

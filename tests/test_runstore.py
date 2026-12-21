@@ -62,6 +62,8 @@ def test_checkpoint_writes_progress_json(conn):
     store.checkpoint(h.run_id, companies_done={"B", "A"}, jobspy_done=True)
     detail = conn.execute("SELECT detail FROM runs WHERE run_id=%s", (h.run_id,)).fetchone()[0]
     assert detail == {"companies_done": ["A", "B"], "jobspy_done": True}
+    store.checkpoint(h.run_id, companies_done={"A"}, jobspy_done=True, progress={"done": 1})
+    assert conn.execute("SELECT detail->'progress' FROM runs WHERE run_id=%s", (h.run_id,)).fetchone()[0] == {"done": 1}
 
 
 def test_finish_records_stats_and_status(conn):

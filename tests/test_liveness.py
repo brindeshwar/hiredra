@@ -284,3 +284,17 @@ def test_a_partial_listing_never_calls_a_job_gone(ctx, pg_url):
         assert stats.ambiguous == 1 and stats.gone == 0
     assert get_job(conn, job_id)["status"] == "filtered"
     conn.close()
+
+
+def test_a_job_just_listed_is_open_without_reading_its_board_again(ctx, pg_url):
+    # #82: in the rounds the search is reading the same boards at that moment
+    conn = connect(pg_url)
+    init_db(conn)
+    fresh = _filtered_job(conn, job_id="greenhouse:t1", url="https://fake.example/t1")
+    provider = _FakeLivenessProvider("greenhouse", jobs=[])
+    stats = liveness.check_liveness(conn, ctx=ctx, registry=[provider], trust=liveness.JUST_LISTED)
+    assert (stats.live, provider.fetch_calls) == (1, 0)
+    conn.execute("UPDATE jobs SET last_seen_at = now() - interval '7 hours' WHERE job_key = %s", (fresh,))
+    stats = liveness.check_liveness(conn, ctx=ctx, registry=[provider], trust=liveness.JUST_LISTED)
+    assert (stats.ambiguous, provider.fetch_calls) == (1, 1)
+    conn.close()

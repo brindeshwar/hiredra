@@ -95,8 +95,14 @@ export class Sidecar {
     return data
   }
 
-  stop(): void {
+  /** Ends the run in order first: a step that is told to stop lets go of what it opened (a hidden Word). */
+  async stop(): Promise<void> {
+    if (this.stopping) return
     this.stopping = true
+    if (this.status.state === 'ready') {
+      const stopped = this.call('POST', '/run/stop').catch(() => {})
+      await Promise.race([stopped, new Promise((r) => setTimeout(r, 5000))])
+    }
     // Windows ends only the process it is told to: a job search started from the app would go on unseen, so the
     // whole tree is ended. Everything finished so far is saved, and the next run goes on from there.
     if (process.platform === 'win32' && this.child?.pid) {

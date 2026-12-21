@@ -36,6 +36,22 @@ export type Run = {
   log: string[]
 }
 
+/** The run from the one button. `stopped`: the next start goes on with it when `goes_on`. */
+export type WholeRun = {
+  state: 'never' | 'running' | 'stopped' | 'done'
+  goes_on?: boolean
+  started_at?: string
+  finished_at?: string | null
+  searching?: boolean
+  search?: { done: number; total: number; reading: string[]; seconds_left: number } | null
+  step?: string | null
+  rounds?: number
+  seconds_left?: number | null
+  good?: number
+  ready?: number
+  problems?: Record<string, string>
+}
+
 export type Status = {
   jobs: Record<string, number>
   usage: { provider: string; model: string; calls: number; exhausted: boolean }[]
@@ -120,6 +136,9 @@ export function makeApi(bridge: Bridge) {
     events: (key: string) => get<{ kind: string; at: string; detail: string | null }[]>(`/jobs/${keyPath(key)}/events`),
     release: (key: string) => post<{ ok: boolean }>(`/jobs/${keyPath(key)}/release`),
     reject: (key: string, reason = 'rejected') => post<{ ok: boolean }>(`/jobs/${keyPath(key)}/reject`, { reason }),
+    wholeRun: () => get<WholeRun>('/run'),
+    startWholeRun: () => post<{ ok: boolean }>('/run'),
+    stopWholeRun: () => post<{ ok: boolean }>('/run/stop'),
     runs: () => get<Run[]>('/runs'),
     run: (id: string) => get<Run>(`/runs/${id}`),
     startRun: (stage: Stage, top?: number) => post<Run>(`/runs/${stage}`, top === undefined ? undefined : { top }),

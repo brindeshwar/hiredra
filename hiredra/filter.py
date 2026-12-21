@@ -28,7 +28,7 @@ from pathlib import Path
 
 import yaml
 
-from hiredra.liveness import check_liveness
+from hiredra.liveness import JUST_LISTED, check_liveness
 from hiredra.location import eligibility, parse
 from hiredra.storage import (
     add_note,
@@ -643,7 +643,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         init_db(conn)
         stats = run_funnel(conn, config)
-        liveness = check_liveness(conn)
+        liveness = check_liveness(conn, trust=JUST_LISTED)
     finally:
         conn.close()
 

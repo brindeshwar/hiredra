@@ -77,6 +77,9 @@ textarea { width: 100%; min-height: 70px; font: inherit; padding: 8px; border: 1
 .tab.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.run-box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; display: flex; gap: 20px; align-items: center; justify-content: space-between; }
+.run-box p { margin: 0 0 4px; }
+.run-box .run-now { font-size: 16px; font-weight: 650; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .card-num { font-size: 20px; font-weight: 600; }
 .card-label { color: var(--muted); font-size: 12px; }

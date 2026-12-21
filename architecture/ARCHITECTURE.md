@@ -1,10 +1,10 @@
 # Hiredra architecture
 
 What exists today: sourcing, the filter funnel, LLM skill extraction, the skill graph, and scoring with
-calibrated thresholds and weights. The later stages (tailoring, autofill, the human gate, outreach,
-tracking) are designed; first versions of tailoring, the desktop app and form preparation are being
-built on a branch, and are marked so. The pipeline is Python; the desktop app will be TypeScript
-(Electron + React) and talks to the pipeline through a local API.
+calibrated thresholds and weights; packets (a one-page résumé and a cover letter per job); and the desktop
+app that runs it all. Form preparation has a first version; outreach and tracking are designed. The
+pipeline is Python; the desktop app is TypeScript (Electron + React) and talks to the pipeline through a
+local API.
 
 ## Stages and data flow
 
@@ -19,7 +19,7 @@ skill_vocab (graph) <── Graph sync <─────────────�
         └──────────── frozen during ──────> Score (CODE) ──> score + features (scored)
                                                   │
                                                   v
-                     ranked list, review list ──> [Tailor -> Autofill -> human gate]   (planned)
+                     ranked list, review list ──> Packets ──> [Autofill -> human gate]   (first version)
 ```
 
 - **One database** (Postgres 17 + pgvector, local) holds everything: jobs and each job's stage, the
@@ -28,6 +28,13 @@ skill_vocab (graph) <── Graph sync <─────────────�
 - **A job's status machine:** `fetched -> filtered -> extracted -> scored -> tailored -> queued ->
   applied -> outcome`, or `dropped` at any point, with the reason. Every change is a `job_events` row,
   so a job's history can be replayed.
+
+## The run in rounds
+
+One button in the app starts the whole run (`hiredra/api/whole.py`). The search goes on in the background; about every
+15 minutes a round takes what it has saved through filter, extract, graph sync, describe, score and packets, each
+its own process, so the first jobs are listed while the search still reads. One more round and the graph audit follow
+the search. Every stage saves as it goes, so a stop loses nothing and the next start goes on from there.
 
 ## Source
 
@@ -116,10 +123,15 @@ score = w_domain * domain_fit + w_skills * coverage - w_gap * gap_distance
   order.
 - Every score stores its features, so a future model can learn the weights from real outcomes.
 
+## Packets
+
+- **The résumé** is chosen by code from lines the owner approved, word for word, and fitted to one page: an editable Word
+  file plus a PDF. No model writes a bullet.
+- **The cover letter** is written by a model and may only state facts from the profile; a code claim gate checks it.
+- **Which jobs:** the 25 best new jobs of a run, best first. A job found closed on its board never gets one.
+
 ## Planned stages
 
-- **Tailor:** a CV and cover letter that may only state facts from the owner's profile, checked by a
-  code claim gate and a critic, written as an editable Word file plus a PDF.
 - **Autofill:** reads the form, fills only verified facts, leaves a pause list for the human, and may
   click Next but never Submit.
 - **The human gate:** batches of 10 in the desktop app's Apply workspace, reviewed and submitted by

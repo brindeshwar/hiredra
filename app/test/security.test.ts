@@ -65,6 +65,8 @@ describe('what the page may do', () => {
     expect(isAllowedCall('GET', '/jobs/workday:acme:/job/x')).toBe(true)
     expect(isAllowedCall('POST', '/jobs/greenhouse:1/release')).toBe(true)
     expect(isAllowedCall('POST', '/runs/packets')).toBe(true)
+    expect(['GET /run', 'POST /run', 'POST /run/stop'].every((r) => isAllowedCall(...(r.split(' ') as [string, string])))).toBe(true)
+    expect(isAllowedCall('POST', '/run/other')).toBe(false)
     expect(isAllowedCall('POST', '/apply/greenhouse:1/decision')).toBe(true)
     for (const path of ['/profile', '/profile/history', '/profile/rescore', '/profile/prompt/job', '/profile/prompt/job?name=Example%20Labs']) expect(isAllowedCall('GET', path)).toBe(true)
     for (const path of ['check', 'save', 'restore', 'export', 'links']) expect(isAllowedCall('POST', `/profile/${path}`)).toBe(true)
