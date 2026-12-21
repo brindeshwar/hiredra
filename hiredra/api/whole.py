@@ -71,9 +71,17 @@ class WholeRun:
             try:
                 db.init_db(conn)
                 old = db.unfinished_run(conn, KIND, None)
-                goes_on = old is not None and _young(old["started_at"])
+                goes_on, resume = old is not None and _young(old["started_at"]), False
                 if old is not None and goes_on:
                     self._run_id, self._state = old["run_id"], dict(old["detail"] or {})
+                    # its own search only: a stop can come before that began, and an older one may lie unfinished
+                    resume = (
+                        conn.execute(
+                            "SELECT 1 FROM runs WHERE kind = 'scoring' AND finished_at IS NULL AND started_at >= %s LIMIT 1",
+                            (old["started_at"],),
+                        ).fetchone()
+                        is not None
+                    )
                 else:
                     db.sweep_stale_runs(conn, KIND, None)
                     self._run_id, self._state = db.new_run_id(), {}
@@ -82,7 +90,7 @@ class WholeRun:
                 conn.close()
             self._stopping.clear()
             self._active, self._find, self._step, self._last_round_s = [], None, None, 0.0
-            self._thread = threading.Thread(target=self._go, args=(goes_on,), name="whole-run", daemon=True)
+            self._thread = threading.Thread(target=self._go, args=(goes_on, resume), name="whole-run", daemon=True)
             self._thread.start()
 
     def stop(self, wait_s: float = 10.0) -> None:
@@ -94,10 +102,10 @@ class WholeRun:
             self._thread.join(wait_s)
 
     # ── the run's own thread ────────────────────────────────────────────────────────────────────
-    def _go(self, goes_on: bool) -> None:
+    def _go(self, goes_on: bool, resume: bool) -> None:
         try:
             if not self._state.get("search_done"):
-                self._search(goes_on)
+                self._search(goes_on, resume)
             self._round()
             self._stage(LAST)
         except Exception as exc:  # noqa: BLE001 -- said in the app; a thread's traceback would be seen by nobody
@@ -108,8 +116,8 @@ class WholeRun:
             self._write(lambda conn: db.finish_run(conn, self._run_id, status=status))
         self._step = None
 
-    def _search(self, goes_on: bool) -> None:
-        self._find = search = self._begin(SEARCH, *(["--resume"] if goes_on else []))
+    def _search(self, goes_on: bool, resume: bool) -> None:
+        self._find = search = self._begin(SEARCH, *(["--resume"] if resume else []))
         wait_s = 0.0 if goes_on else self.every_s  # a stop may have left jobs found but not yet looked at
         while search is not None and not self._stopping.is_set():
             if search.done.wait(wait_s):

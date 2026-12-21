@@ -142,16 +142,16 @@ and comparing every table's row count. It keeps the newest 8 dated folders.
 ## 7. Later stages
 
 The résumé and cover letter, the Apply workspace and the desktop app are on `main` since 2026-12-03 (a first,
-functional version; see `BUILD_REPORT.md`). They are not part of the routine run yet: the packets are being reworked
-for quality first.
+functional version; see `BUILD_REPORT.md`). The packets are part of the app's run; the cover letters are still being reworked.
 - **Packets:** `python -m hiredra.resume packets --top N`. It takes the `llm` lock, so it never overlaps extraction or
   describe; run it after them.
   It takes open jobs at or above the apply line, or released by the owner, best first, and looks each one up on its
   company's board just before its packet is made: a closed one is dropped. A job that can't be looked up (Indeed,
-  LinkedIn, a board that refuses) must have been seen in the last 14 days, and its packet says "not checked". At most
-  20 packets wait for review (`config/resume.yml`).
+  LinkedIn, a board that refuses) must have been seen in the last 14 days, and its packet says "not checked".
+  `packets --new` takes the best 25 jobs of the latest run from the app (`first_page` in `config/resume.yml`).
 - **Form answers:** `python -m hiredra.autofill scan --tailored`, also under the `llm` lock, then
   `python -m hiredra.autofill batch` to queue up to 10 for review. Nothing is ever submitted.
 - **Everything in order:** `python -m hiredra.e2e` runs every stage and stops at the first that fails (a held lock
   stops it with exit code 4).
-- **The desktop app's Pipeline screen** runs the same steps in the same order, under the same locks.
+- **The desktop app's Pipeline screen** has the Run button for everything (section 1) and a button for each step, under the
+  same locks.

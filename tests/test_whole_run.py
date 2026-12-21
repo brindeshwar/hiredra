@@ -108,11 +108,25 @@ def test_stop_ends_the_processes_and_the_next_start_goes_on(make, conn, tmp_path
     view = run.view(conn, 1.0)
     assert view["state"] == "stopped" and view["goes_on"] and said() == ["find"]
 
+    conn.execute("INSERT INTO runs (run_id, kind, started_at) VALUES ('S', 'scoring', now())")  # what a search writes
     again = build()  # the app was opened again
     again.start()
     _until(lambda: not again.running)
     assert "find --resume" in said() and again.view(conn, 1.0)["state"] == "done"
     assert conn.execute("SELECT count(*) FROM runs WHERE kind = 'whole'").fetchone()[0] == 1
+
+
+def test_a_stop_before_the_search_began_never_goes_on_with_an_older_search(make, conn):
+    build, said = make
+    conn.execute("INSERT INTO runs (run_id, kind, started_at) VALUES ('OLD', 'scoring', now() - interval '2 days')")
+    run = build(find="import time; time.sleep(60)")
+    run.start()
+    _until(lambda: said() == ["find"])
+    run.stop()
+    again = build()
+    again.start()
+    _until(lambda: not again.running)
+    assert said().count("find") == 2 and "find --resume" not in said()
 
 
 def test_a_stop_after_the_search_never_searches_again(make, conn):
@@ -152,6 +166,39 @@ def test_the_search_tells_how_far_it_is(make, conn):
     )
     view = run.view(conn, 1.0)
     assert view["search"]["reading"] == ["Acme"] and view["seconds_left"] == 600
+
+
+def test_the_box_shows_what_a_real_search_saves(make, conn, pg_url):
+    from hiredra.sourcing.http import HttpClient, HttpConfig
+    from hiredra.sourcing.orchestrator import run as search
+    from hiredra.sourcing.provider import CompanyEntry, FetchContext
+    from hiredra.sourcing.runstore import PgRunStore
+    from tests.test_orchestrator import BeltConfig, FakeJobSpySource, FakeProvider, Pacing, RecordingSink, _config
+
+    build, _ = make
+    whole = build(find="import time; time.sleep(60)")
+    whole.start()
+    seen: list[dict] = []
+
+    class Looks(PgRunStore):
+        def checkpoint(self, run_id, **kw):
+            super().checkpoint(run_id, **kw)
+            seen.append(whole.view(conn, 1.0))
+
+    store, ctx = connect(pg_url), FetchContext(http=HttpClient(HttpConfig()))
+    try:
+        search(
+            _config(pacing=Pacing(workers=2), belt=BeltConfig()),
+            companies=[CompanyEntry(name=n, provider="p", extra={"last_seconds": 400}) for n in ("Acme", "Globex")],
+            sink_factory=lambda r: RecordingSink(), run_store=Looks(store), ctx=ctx, registry=(FakeProvider("p"),),
+            jobspy_source=FakeJobSpySource(),
+        )  # fmt: skip
+    finally:
+        ctx.http.close()
+        store.close()
+    said = [v["search"] for v in seen if v["search"]]
+    assert said and said[-1]["total"] == 2 and said[-1]["done"] == 2
+    assert set(said[0]["reading"]) <= {"Acme", "Globex", "Indeed and LinkedIn"} and said[0]["seconds_left"] == 400
 
 
 def test_the_app_starts_stops_and_reads_it(make, pg_url, conn, tmp_path):

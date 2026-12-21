@@ -118,8 +118,9 @@ forms only.
 ## Desktop app
 
 `app/` is an Electron + React desktop app over the same pipeline. It starts the Python service itself
-(`python -m hiredra.api`, local only, with a fresh token each launch) and shows the pipeline, the jobs, the tailored
-packets, the batches and the Apply screen. It prepares; you submit.
+(`python -m hiredra.api`, local only, with a fresh token each launch). Its Run button does the whole run in rounds, so the
+first jobs are listed while the search still reads; it also shows the jobs, the tailored packets, the batches and the
+Apply screen, and keeps your profile. It prepares; you submit.
 
 ```bash
 cd app
