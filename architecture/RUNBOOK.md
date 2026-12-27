@@ -152,8 +152,10 @@ functional version; see `BUILD_REPORT.md`). The packets are part of the app's ru
   `packets --wanted` makes only the packets of jobs opened on the Run screen (and the 5 after one opened in New);
   every packet run takes those first (the `packet_wants` table).
 - **Check if still open:** `python -m hiredra.runlist check` looks every job in the Run screen's Earlier list up on its
-  company board and takes the closed ones off; Indeed and LinkedIn postings have no board to look on. GET only. Slow
-  boards (large Oracle sites, about 90 s each) make it take a while.
+  company board and takes the closed ones off; Indeed and LinkedIn postings have no board to look on. GET only. It reads
+  16 boards at once, each platform within the crawl's share of its limit; a board gets 2 minutes and the check stops
+  starting new ones after 5, and their jobs count as could not be looked up, never as closed. 640 jobs on 336 boards
+  took 6 minutes (2026-12-28).
 - **Form answers:** `python -m hiredra.autofill scan --tailored`, also under the `llm` lock, then
   `python -m hiredra.autofill batch` to queue up to 10 for review. Nothing is ever submitted.
 - **Everything in order:** `python -m hiredra.e2e` runs every stage and stops at the first that fails (a held lock

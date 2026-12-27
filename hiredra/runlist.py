@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
@@ -101,16 +102,26 @@ def earlier_jobs(conn, apply_line: float | None, since: datetime | None) -> list
 
 #: boards read at once; a thread waiting for its site's turn costs nothing
 WORKERS = 16
+#: seconds one board may take: a few list thousands of postings (Eightfold's largest took over 6 minutes), and the
+#: jobs on a board that runs out of time count as "could not be looked up", never as closed
+WITHIN = 120.0
+#: seconds after which a board still waiting for its turn is not read: the whole check stays within a few minutes
+START_BY = 300.0
+#: requests a second one board read makes: 2 in flight, about a second each; Eightfold and Phenom keep their own pace of
+#: about one a second outside the crawl (``FetchContext.pace``)
+BOARD_RATE = {"eightfold": 1.0, "phenom": 1.0}
 
 
 def check(conn, boards, jobs: list[str], say=print, *, workers: int = WORKERS,
-          at_once: dict[str, int] | None = None) -> dict:  # fmt: skip
+          at_once: dict[str, int] | None = None, within: float | None = WITHIN,
+          start_by: float | None = START_BY) -> dict:  # fmt: skip
     """Look each job up on its board. A job gone from it is dropped (and reopened if it is listed again later, as
     everywhere). One whose board can't be read stays: an error is never taken as a closed job.
 
     The boards are read ``workers`` at a time, at most ``at_once[platform]`` of one platform (2 when not named), and the
-    HTTP client keeps each site's own limit and cooldown, as in the crawl. A board's jobs are settled as soon as it is
-    read, here, on this thread: the database connection is never shared."""
+    HTTP client keeps each site's own limit and cooldown, as in the crawl. A board may take ``within`` seconds, and one
+    still waiting for its turn ``start_by`` seconds after the start is not read; their jobs count as could not be
+    looked up, never as closed. A board's jobs are settled as soon as it is read, here, on this thread: the database connection is never shared."""
     from hiredra.liveness import GONE
     from hiredra.storage import get_job, set_status
 
@@ -143,22 +154,28 @@ def check(conn, boards, jobs: list[str], say=print, *, workers: int = WORKERS,
     caps = at_once or {}
     turns = {p.name: threading.BoundedSemaphore(caps.get(p.name, 2)) for p, _, _ in waiting.values()}
 
-    def read(board: str, provider, entry) -> str:
+    began = time.monotonic()
+
+    def read(board: str, provider, entry) -> None:
         with turns[provider.name]:
-            boards.read(board, provider, entry)
-        return board
+            if start_by is not None and time.monotonic() - began > start_by:
+                boards.skip(board)
+                return
+            boards.read(board, provider, entry, within=within)
 
     with ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="check") as pool:
-        futures = [pool.submit(read, board, p, e) for board, (p, e, _) in waiting.items()]
+        futures = {pool.submit(read, board, p, e): board for board, (p, e, _) in waiting.items()}
         for future in as_completed(futures):
-            for key, job in waiting[future.result()][2]:
-                settle(key, job)
+            failed = future.exception() is not None  # one board's error never stops the check: its jobs stay
+            for key, job in waiting[futures[future]][2]:
+                settle(key, None if failed else job)
     return counts
 
 
 def platform_turns(cfg) -> dict[str, int]:
-    """How many boards of one platform may be read at once: the belt's share of its ``at_once`` (``fill``)."""
-    return {name: max(1, int(p.at_once * cfg.fill)) for name, p in cfg.platforms.items()}
+    """How many boards of one platform the belt holds to a rate may be read at once: its share of the measured limit
+    (``limit`` x ``fill``) over what one board read asks (``BOARD_RATE``), at least one."""
+    return {name: max(1, round(p.limit * cfg.fill / BOARD_RATE.get(name, 2.0))) for name, p in cfg.platforms.items()}
 
 
 def main(argv: list[str] | None = None) -> int:

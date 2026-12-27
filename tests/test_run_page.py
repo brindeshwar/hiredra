@@ -166,7 +166,7 @@ class ManyBoards:
 
     def __init__(self, states, platform_of, pause=0.15):
         self.states, self.platform_of, self.pause = states, platform_of, pause
-        self.now, self.most, self.lock = {}, {}, threading.Lock()
+        self.now, self.most, self.lock, self.skipped = {}, {}, threading.Lock(), []
 
     def board(self, job):
         if job["job_id"] not in self.platform_of:
@@ -174,7 +174,7 @@ class ManyBoards:
         name = self.platform_of[job["job_id"]]
         return f"{name}:{job['job_id']}", type("P", (), {"name": name})(), None
 
-    def read(self, key, provider, entry):
+    def read(self, key, provider, entry, within=None):
         with self.lock:
             self.now[provider.name] = self.now.get(provider.name, 0) + 1
             self.most[provider.name] = max(self.most.get(provider.name, 0), self.now[provider.name])
@@ -182,9 +182,14 @@ class ManyBoards:
         with self.lock:
             self.now[provider.name] -= 1
 
+    def skip(self, key):
+        self.skipped.append(key)
+
     def state(self, job):
         found = self.board(job)
-        return found if isinstance(found, str) else self.states.get(job["job_id"], "open")
+        if isinstance(found, str):
+            return found
+        return "unclear" if found[0] in self.skipped else self.states.get(job["job_id"], "open")
 
 
 def test_check_takes_the_closed_jobs_off_and_keeps_the_unclear_ones(conn):
@@ -194,6 +199,27 @@ def test_check_takes_the_closed_jobs_off_and_keeps_the_unclear_ones(conn):
     got = runlist.check(conn, boards, keys, say=lambda s, **_: lines.append(s))
     assert got == {"open": 1, "closed": 1, "unclear": 2} and lines == ["checked 4 of 4"]  # no board: unclear
     assert [get_job(conn, k)["status"] for k in keys] == ["dropped", "scored", "scored", "scored"]
+
+
+def test_a_board_still_waiting_when_time_is_up_is_not_read(conn):
+    keys = _jobs(conn, 4)
+    boards = ManyBoards({}, dict.fromkeys(keys, "workday"), pause=0.2)
+    got = runlist.check(conn, boards, keys, say=lambda *_, **__: None, at_once={"workday": 1}, start_by=0.3)
+    assert len(boards.skipped) == 2 and got == {"open": 2, "closed": 0, "unclear": 2}  # never read, never closed
+
+
+def test_one_board_that_fails_never_stops_the_check(conn):
+    broken, fine = keys = _jobs(conn, 2)
+    boards = ManyBoards({}, {broken: "workday", fine: "lever"}, pause=0)
+    real = boards.read
+
+    def read(key, provider, entry, within=None):
+        if provider.name == "workday":
+            raise RuntimeError("unexpected")
+        real(key, provider, entry)
+
+    boards.read = read
+    assert runlist.check(conn, boards, keys, say=lambda *_, **__: None) == {"open": 1, "closed": 0, "unclear": 1}
 
 
 def test_check_reads_many_sites_at_once_within_each_platforms_share(conn):
@@ -212,7 +238,8 @@ def test_each_platform_gets_the_belts_share_of_its_at_once():
     from hiredra.sourcing.config import load_run_config
 
     turns = runlist.platform_turns(load_run_config("config/scoring.yml").belt)
-    assert turns["workday"] == 6 and turns["eightfold"] == 3 and turns["phenom"] == 1
+    # 6/s at 2 requests a second a board; 2.2/s and 0.6/s at the one a second Eightfold and Phenom keep
+    assert turns == {"workday": 3, "eightfold": 2, "phenom": 1}
 
 
 # ── the routes ──────────────────────────────────────────────────────────────────────────────────

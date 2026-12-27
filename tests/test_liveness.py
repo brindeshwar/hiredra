@@ -298,3 +298,41 @@ def test_a_job_just_listed_is_open_without_reading_its_board_again(ctx, pg_url):
     stats = liveness.check_liveness(conn, ctx=ctx, registry=[provider], trust=liveness.JUST_LISTED)
     assert (stats.ambiguous, provider.fetch_calls) == (1, 1)
     conn.close()
+
+
+class _SlowBoard(_FakeLivenessProvider):
+    """A board read page by page through the context's client, ``pages`` pages of ``pause`` seconds each."""
+
+    def __init__(self, pages, pause):
+        super().__init__("greenhouse", jobs=[])
+        self.pages, self.pause, self.read = pages, pause, 0
+
+    def fetch(self, entry, ctx):
+        import time
+
+        for _ in range(self.pages):
+            assert ctx.http.config.timeout > 0  # an attribute passes through untouched
+            ctx.http.sleep_a_page()
+            self.read += 1
+            time.sleep(self.pause)
+        return []
+
+
+class _PageClient:
+    config = HttpConfig()
+
+    def sleep_a_page(self):
+        return None
+
+
+def test_a_board_that_takes_too_long_counts_as_unclear_never_closed():
+    from datetime import UTC, datetime, timedelta
+
+    board = _SlowBoard(pages=50, pause=0.05)
+    check = liveness.BoardCheck(FetchContext(http=_PageClient()), registry=[board])  # type: ignore[arg-type]
+    job = {"job_id": "greenhouse:j1", "source": "greenhouse", "url": "https://x/j1", "company": "Acme",
+           "company_slug": None, "last_seen_at": datetime.now(UTC) - timedelta(days=1)}  # fmt: skip
+    found = check.board(job)
+    assert not isinstance(found, str)
+    check.read(*found, within=0.3)
+    assert check.state(job) == "unclear" and 3 <= board.read < 50  # stopped at the first request past the limit
