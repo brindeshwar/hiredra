@@ -35,11 +35,12 @@ layer reopens it to 'filtered' (``upsert_job``).
 
 from __future__ import annotations
 
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
-from hiredra.sourcing.http import HttpClient, HttpConfig, HTTPError
+from hiredra.sourcing.http import FetchError, HttpClient, HttpConfig, HTTPError
 from hiredra.sourcing.provider import CompanyEntry, FetchContext, Provider
 from hiredra.sourcing.registry import REGISTRY
 from hiredra.storage import add_note, iter_jobs, set_status
@@ -58,6 +59,29 @@ class LivenessStats:
     gone: int = 0  # dropped: absent from a fresh listing, or the whole board 404'd
     unchecked: int = 0  # no board mechanism for this job (JobSpy, or an unresolvable board) -- kept, noted
     ambiguous: int = 0  # board recheck inconclusive (blocked/timeout/other error) -- kept, unchanged
+
+
+class TimeLimit(FetchError):
+    """A board took longer than the check allows: it counts as unclear, never as closed."""
+
+
+class _Deadline:
+    """The HTTP client for one board read, refusing any request after ``until``; everything else passes through."""
+
+    def __init__(self, http: HttpClient, until: float) -> None:
+        self._http, self._until = http, until
+
+    def __getattr__(self, name: str):
+        thing = getattr(self._http, name)
+        if not callable(thing):
+            return thing
+
+        def call(*args, **kwargs):
+            if time.monotonic() > self._until:
+                raise TimeLimit("the board took longer than the check allows")
+            return thing(*args, **kwargs)
+
+        return call
 
 
 class BoardCheck:
@@ -81,9 +105,9 @@ class BoardCheck:
     def boards_read(self) -> int:
         return len(self._boards)
 
-    def state(self, job: dict) -> str:
-        """``open``; ``gone``; ``unclear`` (a block, an error, an empty or partial listing: never evidence of death);
-        ``no board`` (Indeed and LinkedIn postings, and a board that can't be resolved)."""
+    def board(self, job: dict) -> tuple[str, Provider, CompanyEntry] | str:
+        """The board to read for ``job`` (its key, and what reads it), or the state when nothing needs reading:
+        ``no board``, or ``open`` for a job listed within ``trust``. Lets a caller read many boards at once."""
         provider = self._providers.get(job["source"])
         slug = job.get("company_slug")
         if provider is None or not (job["url"] or slug):
@@ -99,9 +123,32 @@ class BoardCheck:
             return "no board"
         if self._listed_since and job["last_seen_at"] >= self._listed_since:
             return "open"
-        key = f"{provider.name}:{board_url}"
+        return f"{provider.name}:{board_url}", provider, entry
+
+    def read(self, key: str, provider: Provider, entry: CompanyEntry, *, within: float | None = None) -> None:
+        """Read a board once. Safe from several threads: the HTTP client keeps each site's own limits. ``within``:
+        seconds the read may take; a longer one stops at its next request and counts as unclear."""
         if key not in self._boards:
-            self._boards[key] = self._read(provider, entry)
+            ctx = (
+                None
+                if within is None
+                else replace(self._ctx, http=_Deadline(self._ctx.http, time.monotonic() + within))
+            )
+            listing = self._read(provider, entry, ctx)
+            self._boards[key] = listing
+
+    def skip(self, key: str) -> None:
+        """Leave a board unread: its jobs count as unclear."""
+        self._boards.setdefault(key, None)
+
+    def state(self, job: dict) -> str:
+        """``open``; ``gone``; ``unclear`` (a block, an error, an empty or partial listing: never evidence of death);
+        ``no board`` (Indeed and LinkedIn postings, and a board that can't be resolved)."""
+        found = self.board(job)
+        if isinstance(found, str):
+            return found
+        key, provider, entry = found
+        self.read(key, provider, entry)
         listing = self._boards[key]
         if listing is None:
             return "unclear"
@@ -110,10 +157,12 @@ class BoardCheck:
             return "open"
         return "gone" if whole else "unclear"
 
-    def _read(self, provider: Provider, entry: CompanyEntry) -> tuple[set[str], bool] | None:
+    def _read(
+        self, provider: Provider, entry: CompanyEntry, ctx: FetchContext | None = None
+    ) -> tuple[set[str], bool] | None:
         partial: list[str] = []
         try:
-            jobs = provider.fetch(entry, replace(self._ctx, incomplete=partial.append))
+            jobs = provider.fetch(entry, replace(ctx or self._ctx, incomplete=partial.append))
         except HTTPError as err:
             return (set(), True) if err.status == 404 else None  # 404: the whole board is gone
         except Exception:  # noqa: BLE001 -- Blocked/other FetchError/anything unexpected: never a drop signal

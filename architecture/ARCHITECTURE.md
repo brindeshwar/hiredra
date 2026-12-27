@@ -36,6 +36,10 @@ One button in the app starts the whole run (`hiredra/api/whole.py`). The search 
 its own process, so the first jobs are listed while the search still reads. One more round and the graph audit follow
 the search. Every stage saves as it goes, so a stop loses nothing and the next start goes on from there.
 
+The Run screen lists what the latest run found (New) and every other good job (Earlier), 25 a page, best first
+(`hiredra/runlist.py`). The list never moves by itself. A job opened without its résumé and letter goes on a waiting list
+in the database (`packet_wants`), with the next five in New; whichever packet process runs takes those first.
+
 ## Source
 
 - **Providers.** One small module per job platform: Workday, Greenhouse, Lever, Ashby, Oracle,

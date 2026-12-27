@@ -67,6 +67,12 @@ describe('what the page may do', () => {
     expect(isAllowedCall('POST', '/runs/packets')).toBe(true)
     expect(['GET /run', 'POST /run', 'POST /run/stop'].every((r) => isAllowedCall(...(r.split(' ') as [string, string])))).toBe(true)
     expect(isAllowedCall('POST', '/run/other')).toBe(false)
+    const page = ['GET /run/jobs?section=new&page=0&found=any', 'GET /run/check', 'POST /run/check', 'POST /jobs/greenhouse:1/open',
+      'POST /jobs/greenhouse:1/decide', 'POST /jobs/greenhouse:1/back', 'POST /jobs/greenhouse:1/wrong-line',
+      'GET /jobs/greenhouse:1/why', 'GET /packets/greenhouse:1/thumbnail', 'POST /packets/greenhouse:1/letter']
+    expect(page.every((r) => isAllowedCall(...(r.split(' ') as [string, string])))).toBe(true)
+    expect(isAllowedCall('GET', '/run/jobs?section=new;drop')).toBe(false)
+    expect(isAllowedCall('POST', '/packets/greenhouse:1/cv.pdf')).toBe(false)
     expect(isAllowedCall('POST', '/apply/greenhouse:1/decision')).toBe(true)
     for (const path of ['/profile', '/profile/history', '/profile/rescore', '/profile/prompt/job', '/profile/prompt/job?name=Example%20Labs']) expect(isAllowedCall('GET', path)).toBe(true)
     for (const path of ['check', 'save', 'restore', 'export', 'links']) expect(isAllowedCall('POST', `/profile/${path}`)).toBe(true)

@@ -119,3 +119,19 @@ def test_the_server_refuses_to_start_without_a_token(monkeypatch, capsys):
     assert api_main([]) == 2 and "HIREDRA_API_TOKEN" in capsys.readouterr().err
     with pytest.raises(ValueError):
         create_app(token="")
+
+
+def test_the_api_brings_the_database_up_to_date_when_it_starts(pg_url, capsys):
+    from hiredra.api.__main__ import bring_up_to_date
+
+    conn = connect(pg_url)
+    init_db(conn)
+    conn.execute("DROP TABLE packet_wants")
+    conn.execute("DELETE FROM schema_migrations WHERE version = '0011_packet_wants'")
+    conn.commit()
+    assert bring_up_to_date(pg_url)
+    assert conn.execute("SELECT to_regclass('packet_wants') IS NOT NULL").fetchone()[0]
+    conn.close()
+    # a database that can't be reached is said, and the API starts anyway
+    assert not bring_up_to_date("postgresql://nobody@127.0.0.1:9/none?connect_timeout=2")
+    assert "database not brought up to date" in capsys.readouterr().err

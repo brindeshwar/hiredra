@@ -6,15 +6,19 @@ moves them to ``queued``. A job is never in two open batches. A batch closes whe
 Decisions are the human's own (the status machine, plan contract 3.2). Code never decides that an application was
 sent:
 
-- ``applied``: only from ``queued``, and only with the confirmation text the site showed, typed or pasted by the human;
+- ``applied``: from ``scored``, ``tailored`` or ``queued`` (the Run page needs no batch first, #84), and only with a
+  short note of what the site showed after the human submitted ("thank-you page", "got the email");
+- ``skipped``: from the same, to ``dropped`` (``gate: skipped``, with the reason); ``bring_back`` undoes it;
 - ``not_yet``: stays ``queued`` (a note records it);
 - ``deferred``: back to ``tailored``, out of the batch;
-- ``skipped`` / ``closed``: ``dropped`` (``gate: skipped`` / ``closed``).
+- ``closed``: ``dropped`` (``closed``), from ``queued``.
 """
 
 from __future__ import annotations
 
 from hiredra.storage import add_note, set_status
+
+SKIPPED = "gate: skipped"
 
 BATCH_SIZE = 10
 DECISIONS = ("applied", "not_yet", "deferred", "skipped", "closed")
@@ -73,7 +77,7 @@ def list_batches(conn) -> list[dict]:
     return [get_batch(conn, b) for b in ids]
 
 
-def decide(conn, job_key: str, decision: str, confirmation: str = "") -> dict:
+def decide(conn, job_key: str, decision: str, confirmation: str = "", reason: str = "") -> dict:
     """Record the human's decision. ValueError when it is not allowed from the job's current state."""
     if decision not in DECISIONS:
         raise ValueError(f"decision must be one of {DECISIONS}")
@@ -85,13 +89,14 @@ def decide(conn, job_key: str, decision: str, confirmation: str = "") -> dict:
     if row is None:
         raise KeyError(job_key)
     status, batch_id = row["status"], row["batch_id"]
-    if status != "queued":
+    anywhere = decision in ("applied", "skipped")
+    if status != "queued" and not (anywhere and status in ("scored", "tailored")):
         raise ValueError(f"only a queued job takes a decision (this one is {status}); put it in a batch first")
     with conn.transaction():
         if decision == "applied":
             text = " ".join(confirmation.split())
-            if len(text) < 5:
-                raise ValueError("'applied' needs the confirmation text the site showed after you submitted")
+            if len(text) < 3:
+                raise ValueError("'applied' needs a short note of what the site showed after you submitted")
             set_status(conn, job_key, "applied", detail=f"confirmed: {text[:160]}")
         elif decision == "not_yet":
             add_note(conn, job_key, "gate: not yet")
@@ -99,7 +104,9 @@ def decide(conn, job_key: str, decision: str, confirmation: str = "") -> dict:
         elif decision == "deferred":
             set_status(conn, job_key, "tailored", detail="gate: deferred")
         else:
-            set_status(conn, job_key, "dropped", detail="gate: skipped" if decision == "skipped" else "closed")
+            why = " ".join(reason.split())[:160]
+            skipped = f"{SKIPPED}: {why}" if why else SKIPPED
+            set_status(conn, job_key, "dropped", detail=skipped if decision == "skipped" else "closed")
         if batch_id:
             conn.execute(
                 "UPDATE batch_items SET decision = %s, decided_at = now() WHERE batch_id = %s "
@@ -113,6 +120,22 @@ def decide(conn, job_key: str, decision: str, confirmation: str = "") -> dict:
             )
     return {"job_id": job_key, "status": conn.execute("SELECT status FROM jobs WHERE job_key = %s", (job_key,)).fetchone()[0],
             "decision": decision}  # fmt: skip
+
+
+def bring_back(conn, job_key: str) -> dict:
+    """Undo a skip: the job goes back to where it was, ``tailored`` when its résumé is made, else ``scored``."""
+    row = conn.execute(
+        "SELECT j.status, j.status_detail, EXISTS (SELECT 1 FROM artifacts a WHERE a.job_id = j.id AND a.kind = 'cv_docx') "
+        "FROM jobs j WHERE j.job_key = %s",
+        (job_key,),
+    ).fetchone()
+    if row is None:
+        raise KeyError(job_key)
+    if row[0] != "dropped" or not (row[1] or "").startswith(SKIPPED):
+        raise ValueError(f"only a skipped job can be brought back (this one is {row[0]})")
+    to = "tailored" if row[2] else "scored"
+    set_status(conn, job_key, to, detail="brought back")
+    return {"job_id": job_key, "status": to}
 
 
 def record_attention(conn, job_key: str, fields: list[dict]) -> int:

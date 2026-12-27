@@ -31,6 +31,8 @@ STAGES: dict[str, list[str]] = {
     "audit": ["-m", "hiredra.graph", "audit"],
     "packets": ["-m", "hiredra.resume", "packets", "--top", "{top}"],
     "new-packets": ["-m", "hiredra.resume", "packets", "--new"],
+    "wanted-packets": ["-m", "hiredra.resume", "packets", "--wanted"],
+    "open-check": ["-m", "hiredra.runlist", "check"],
     "forms": ["-m", "hiredra.autofill", "scan", "--tailored"],
     "scan": ["-m", "hiredra.autofill", "scan", "--job", "{job}", "--no-drafts"],
 }

@@ -25,12 +25,13 @@ def test_migrate_applies_each_migration_once(db_url):
             "0008_artifacts",
             "0009_batches",
             "0010_whole_run",
+            "0011_packet_wants",
         ]
         assert pg.migrate(conn) == []  # idempotent: nothing pending the second time
         tables = {r[0] for r in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
     assert tables >= {
         "schema_migrations", "companies", "company_slug_aliases", "boards", "board_health", "runs", "board_crawls",
-        "jobs", "job_skills", "job_events", "skill_vocab", "skill_alias", "api_usage", "cooldowns",
+        "jobs", "job_skills", "job_events", "skill_vocab", "skill_alias", "api_usage", "cooldowns", "packet_wants",
     }  # fmt: skip
 
 

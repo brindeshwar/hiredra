@@ -20,6 +20,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from hiredra.api.runpage import add_run_page
 from hiredra.api.runs import Runs
 from hiredra.api.whole import WholeRun
 from hiredra.autofill import batch
@@ -122,6 +123,9 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
         if job is None:
             raise HTTPException(status_code=404, detail="no such job")
         return job
+
+    # first: its "/jobs/{key}/why" and "/packets/{key}/letter" would otherwise be read as job keys by the routes below
+    add_run_page(app, auth=auth, db=db, whole=whole, packets_dir=packets_dir)
 
     @app.get("/health")
     def health():
@@ -287,8 +291,9 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
 
     @app.post("/runs/{stage}", dependencies=[Depends(auth)])
     def start_run(stage: str, body: StartRun | None = None):
-        # scan is per job: /apply/{key}/scan; new-packets is the whole run's
-        stages = sorted(s for s in app.state.runs.stages if s not in ("scan", "new-packets"))
+        # scan is per job: /apply/{key}/scan; new-packets is the whole run's; the Run page has its own routes
+        own = ("scan", "new-packets", "wanted-packets", "open-check")
+        stages = sorted(s for s in app.state.runs.stages if s not in own)
         if stage not in stages:
             raise HTTPException(status_code=404, detail=f"stage must be one of {stages}")
         if whole.running:

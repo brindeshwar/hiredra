@@ -11,6 +11,7 @@
   --on-red: #0b0b0b;
   --bad: #c4241a;
   --pick: #e6e6e3;
+  --ready: #1c9a3c;
   font-family: 'Archivo Variable', 'Segoe UI', system-ui, sans-serif;
   font-size: 14px;
   color: var(--ink);
@@ -27,6 +28,7 @@
     --line: #2c2c2c;
     --bad: #ff6a5d;
     --pick: #262626;
+    --ready: #3fcb62;
   }
 }
 
@@ -132,3 +134,51 @@ select { font: inherit; padding: 5px; border: 1px solid var(--line); border-radi
 .warn { color: var(--bad); }
 .change { border-top: 1px solid var(--line); padding: 8px 0; line-height: 1.45; }
 .change > div { display: grid; grid-template-columns: 52px 1fr; gap: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* The Run page and the opened job (#83, #84). Rows, not boxes; the score lines up; the only colours are red and the dot. */
+.run-page .run-box { margin-bottom: 18px; }
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.found { font-size: 13px; color: var(--muted); }
+.check-line { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.refresh-note { margin: 0 0 10px; }
+.jobs { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.jobs li { display: grid; grid-template-columns: minmax(0, 1fr) auto 10px 64px; align-items: center; gap: 14px;
+  padding: 9px 4px; border-bottom: 1px solid var(--line); }
+.jobs li.picked { background: var(--pick); }
+.job-name { display: flex; flex-direction: column; min-width: 0; }
+.job-title, .job-name .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.job-title { font-weight: 600; }
+.pct { font-variant-numeric: tabular-nums; text-align: right; }
+.dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--line); }
+.dot.ready { background: var(--ready); box-shadow: none; }
+.show { justify-self: end; min-width: 64px; display: inline-flex; justify-content: center; }
+.spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--ink);
+  border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-top-color: var(--muted); } }
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; }
+.run-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(440px, 1.2fr); gap: 22px; align-items: start; }
+.opened { position: sticky; top: 0; max-height: calc(100vh - 150px); overflow: auto; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; }
+.opened-head { display: flex; justify-content: space-between; gap: 12px; }
+.opened-head h2 { margin: 0 0 2px; }
+.opened-head p { margin: 0; }
+button.close { border: none; background: none; font-size: 22px; line-height: 1; padding: 0 4px; color: var(--muted); }
+button.close:hover { color: var(--ink); }
+.score { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; margin: 10px 0 0; }
+.decided { margin: 10px 0; }
+.ask { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+.ask input { flex: 1; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.tab-body { margin-top: 14px; }
+.jd { font-size: 13.5px; line-height: 1.5; }
+.jd h3 { margin: 14px 0 4px; }
+.jd h3:first-child { margin-top: 0; }
+.jd p { margin: 0 0 8px; }
+.jd ul { margin: 0 0 8px; padding-left: 20px; }
+.why { margin: 0; padding-left: 18px; line-height: 1.7; }
+.making { display: flex; align-items: center; gap: 8px; }
+.thumb { display: block; width: 260px; border: 1px solid var(--line); background: #fff; }
+.lines { list-style: none; padding: 0; margin: 0; }
+.lines li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.letter p { margin: 0 0 10px; line-height: 1.5; }
+.letter-edit { min-height: 280px; line-height: 1.5; }
