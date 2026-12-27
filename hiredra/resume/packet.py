@@ -92,16 +92,60 @@ def new_since(conn) -> datetime | None:
 
 def new_jobs(conn, apply_line: float | None, since: datetime) -> list[tuple[str, bool]]:
     """``(job, has a packet)`` for the good jobs first scored after ``since`` that the owner has not decided on, best
-    first. A re-score of an older job does not make it new."""
+    first: the New list of the Run page (``hiredra.runlist``). A re-score of an older job does not make it new."""
+    from hiredra.runlist import FIRST_SCORED, GOOD
+
     rows = conn.execute(
-        "SELECT j.job_key, j.status <> 'scored' FROM jobs j WHERE j.status IN ('scored', 'tailored', 'queued') "
-        "AND j.closed_at IS NULL AND (j.released_at IS NOT NULL OR (j.review_reason IS NULL AND j.score >= %s)) "
-        "AND EXISTS (SELECT 1 FROM job_events e WHERE e.job_id = j.id AND e.kind = 'status' "
-        "            AND e.from_status = 'extracted' AND e.to_status = 'scored' AND e.at >= %s) "
-        "ORDER BY j.score DESC, j.job_key",
-        (apply_line, since),
+        f"SELECT j.job_key, j.status <> 'scored' FROM jobs j WHERE {GOOD} AND {FIRST_SCORED} "
+        "ORDER BY j.score DESC NULLS LAST, j.job_key",
+        {"line": apply_line, "since": since},
     )
     return [(r[0], r[1]) for r in rows]
+
+
+def want(conn, jobs: Iterable[str], *, ahead: bool = False) -> int:
+    """Put jobs on the list waiting for a packet (#84): the one the owner opened, or the next ones (``ahead``). A job
+    opened that was already waiting as one ahead moves up. Returns how many are waiting now."""
+    with conn.transaction():
+        for key in jobs:
+            conn.execute(
+                "INSERT INTO packet_wants (job_id, ahead) SELECT id, %s FROM jobs WHERE job_key = %s "
+                "ON CONFLICT (job_id) DO UPDATE SET ahead = packet_wants.ahead AND EXCLUDED.ahead, "
+                "asked_at = CASE WHEN EXCLUDED.ahead THEN packet_wants.asked_at ELSE now() END",
+                (ahead, key),
+            )
+    return conn.execute("SELECT count(*) FROM packet_wants").fetchone()[0]
+
+
+def take_wanted(conn) -> tuple[str, bool] | None:
+    """The next job waiting for a packet, taken off the list: ``(job, opened by the owner)``. Opened ones first, then
+    the ones ahead, each in the order asked."""
+    with conn.transaction():
+        row = conn.execute(
+            "DELETE FROM packet_wants WHERE job_id = (SELECT job_id FROM packet_wants ORDER BY ahead, asked_at "
+            "LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING job_id, ahead"
+        ).fetchone()
+        if row is None:
+            return None
+        key = conn.execute("SELECT job_key FROM jobs WHERE id = %s", (row[0],)).fetchone()[0]
+    return key, not row[1]
+
+
+def wanted_first(conn, jobs: Iterable[str], asked: set[str]) -> Iterator[str]:
+    """The waiting jobs before each next one of ``jobs``, so a job the owner opens is made next even while a run's
+    packets are being made. A job opened by the owner is added to ``asked``."""
+    rest = iter(jobs)
+    while True:
+        if (w := take_wanted(conn)) is not None:
+            key, opened = w
+            if opened:
+                asked.add(key)
+            yield key
+            continue
+        key = next(rest, None)
+        if key is None:
+            return
+        yield key
 
 
 def first_page(conn, apply_line: float | None, since: datetime, size: int) -> Iterator[str]:
@@ -115,7 +159,7 @@ def first_page(conn, apply_line: float | None, since: datetime, size: int) -> It
         yield job
 
 
-def open_jobs(conn, jobs: Iterable[str], boards: BoardCheck, unchecked_days: int, *, asked: bool = False,
+def open_jobs(conn, jobs: Iterable[str], boards: BoardCheck, unchecked_days: int, *, asked: bool | set[str] = False,
               say: Callable[[str], None] = print) -> Iterator[tuple[str, str | None]]:  # fmt: skip
     """``(job, label)`` for each job that may get a packet now, looked up as it is asked for. A job gone from its
     board is dropped. One that can't be checked passes only when seen within ``unchecked_days``, released, or
@@ -134,7 +178,7 @@ def open_jobs(conn, jobs: Iterable[str], boards: BoardCheck, unchecked_days: int
             say(f"  {job_id}: closed, no résumé")
         elif state == "open":
             yield job_id, None
-        elif asked or job["released_at"] or seen >= oldest:
+        elif (asked is True or (isinstance(asked, set) and job_id in asked)) or job["released_at"] or seen >= oldest:
             yield job_id, f"not checked (last seen {seen:%d %b %Y})"
         else:
             say(f"  {job_id}: could not be checked and last seen {seen:%d %b %Y}, left for later")
@@ -201,6 +245,7 @@ def build_packet(
     (folder / "choice.json").write_text(json.dumps(chosen, indent=1, ensure_ascii=False), encoding="utf-8")
     (folder / "payload.json").write_text(payload.model_dump_json(indent=1), encoding="utf-8")
     (folder / "claims.json").write_text(json.dumps({"cover": cover_claims}, indent=1), encoding="utf-8")
+    (folder / "letter.json").write_text(letter.model_dump_json(indent=1), encoding="utf-8")  # what the app edits
 
     model = caller.model.model
     with conn.transaction():

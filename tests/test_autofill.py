@@ -217,7 +217,7 @@ def test_decisions_follow_the_status_machine_and_close_the_batch(pg_url):
     init_db(conn)
     a, b, c, d = (_tailored(conn, n, score=n) for n in range(1, 5))
     batch.make_batch(conn)
-    with pytest.raises(ValueError, match="confirmation"):
+    with pytest.raises(ValueError, match="short note"):
         batch.decide(conn, a, "applied", "")
     assert batch.decide(conn, a, "applied", "Thanks! Your application was received.")["status"] == "applied"
     assert get_job(conn, a)["status_detail"].startswith("confirmed: Thanks!")
@@ -262,9 +262,9 @@ def test_api_batches_apply_view_and_decisions(pg_url, tmp_path):
     assert view["fields"][0]["value"] == "cv.pdf"  # a file name, never a path on this machine
     assert (
         client.post(
-            f"/apply/{key}/decision", json={"decision": "applied", "confirmation": "ok ok"}, headers=auth
+            f"/apply/{key}/decision", json={"decision": "not_yet"}, headers=auth
         ).status_code
-        == 409
+        == 409  # a batch decision needs a batch; applied and skipped do not (#84)
     )
     made = client.post("/batches", json={"min": 1}, headers=auth).json()
     assert (

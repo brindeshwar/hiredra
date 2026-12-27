@@ -139,6 +139,9 @@ class WholeRun:
             self._save()
 
     def _stage(self, stage: str) -> None:
+        if stage == "new-packets":  # the packets for jobs the owner opened go first; they hold the same model lock
+            while (other := self.runs.active("wanted-packets")) and not self._stopping.is_set():
+                other.done.wait(1.0)
         run = self._begin(stage)
         if run is None:
             return

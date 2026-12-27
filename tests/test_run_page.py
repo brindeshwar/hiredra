@@ -1,0 +1,247 @@
+"""The Run page and the opened job (decisions #82, #83, #84): New and Earlier, the jobs waiting for a packet, the owner's
+decisions, why a job fits, "Check if still open", and the routes the app calls."""
+
+from __future__ import annotations
+
+import json
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from hiredra import runlist, why
+from hiredra.api.app import create_app
+from hiredra.api.runs import Runs
+from hiredra.autofill import batch
+from hiredra.resume import packet
+from hiredra.resume.__main__ import main as resume_main
+from hiredra.storage import connect, get_events, get_job, init_db, set_status
+from tests.test_resume_tailoring import LIBRARY, FakeBoards, _fake_build, _jobs
+
+TOKEN = "t" * 32
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+
+
+def _run_began(conn, *new):
+    """A run from the Run button began an hour ago, and ``new`` were first scored after it."""
+    conn.execute("INSERT INTO runs (run_id, kind, started_at) VALUES ('W1', 'whole', now() - interval '1 hour')")
+    for key in new:
+        conn.execute("UPDATE jobs SET status = 'extracted' WHERE job_key = %s", (key,))
+        set_status(conn, key, "scored")
+    return packet.new_since(conn)
+
+
+@pytest.fixture()
+def conn(pg_url):
+    c = connect(pg_url)
+    init_db(c)
+    yield c
+    c.close()
+
+
+def keys_of(got):
+    return [j["job_id"] for j in got["items"]]
+
+
+def test_new_is_what_the_latest_run_scored_and_earlier_the_rest(conn):
+    old, older, new1, new2, below = keys = _jobs(conn, 5)
+    conn.execute("UPDATE jobs SET score = 0.2 WHERE job_key = %s", (below,))
+    assert runlist.page(conn, "new", 1.0, None)["total"] == 0  # no run yet: everything is Earlier
+    assert keys_of(runlist.page(conn, "earlier", 1.0, None)) == keys[:4]
+    since = _run_began(conn, new1, new2, below)
+    conn.execute("UPDATE jobs SET status = 'tailored' WHERE job_key = %s", (new2,))
+    conn.execute("UPDATE jobs SET first_seen_at = now() - interval '5 days' WHERE job_key = %s", (older,))
+    new = runlist.page(conn, "new", 1.0, since)
+    assert keys_of(new) == [new1, new2] and [j["ready"] for j in new["items"]] == [False, True]
+    assert keys_of(runlist.page(conn, "earlier", 1.0, since)) == [old, older]
+    assert keys_of(runlist.page(conn, "earlier", 1.0, since, found="3d")) == [old]  # found 5 days ago
+    assert keys_of(runlist.page(conn, "earlier", 1.0, since, found="7d")) == [old, older]
+    set_status(conn, new1, "applied")  # decided: off both lists
+    assert keys_of(runlist.page(conn, "new", 1.0, since)) == [new2]
+    two = runlist.page(conn, "earlier", 1.0, since, size=1, number=1)
+    assert two["total"] == 2 and keys_of(two) == [older]
+    with pytest.raises(ValueError):
+        runlist.page(conn, "earlier", 1.0, since, found="1y")
+
+
+def test_the_next_five_in_new_without_a_package_are_made_ahead(conn):
+    earlier, *new = _jobs(conn, 9)
+    since = _run_began(conn, *new)
+    conn.execute("UPDATE jobs SET status = 'tailored' WHERE job_key = %s", (new[2],))
+    assert runlist.ahead_of(conn, new[0], 1.0, since) == [new[1], *new[3:7]]
+    assert runlist.ahead_of(conn, new[6], 1.0, since) == [new[7]]
+    assert runlist.ahead_of(conn, earlier, 1.0, since) == []  # in Earlier only the job opened gets one
+
+
+def test_a_job_opened_waits_before_the_ones_ahead(conn):
+    a, b, c = _jobs(conn, 3)
+    assert packet.want(conn, [b, c], ahead=True) == 2
+    packet.want(conn, [a])
+    packet.want(conn, [c])  # opened after it waited as one ahead: it moves up
+    assert packet.take_wanted(conn) == (a, True)
+    assert packet.take_wanted(conn) == (c, True)
+    assert packet.take_wanted(conn) == (b, False)
+    assert packet.take_wanted(conn) is None
+    packet.want(conn, [b], ahead=True)
+    asked: set[str] = set()
+    jobs = packet.wanted_first(conn, iter([a]), asked)
+    assert next(jobs) == b and asked == set()  # made ahead: not asked for by name
+    packet.want(conn, [c])
+    assert list(jobs) == [c, a] and asked == {c}
+
+
+def test_a_packet_run_makes_the_opened_job_first(pg_url, conn, tmp_path, monkeypatch):
+    from hiredra import liveness
+
+    first, second, opened = _jobs(conn, 3)
+    monkeypatch.setattr(liveness, "BoardCheck", lambda **kw: FakeBoards())
+    built = []
+    _fake_build(monkeypatch, tmp_path, built)
+    args = ["packets", "--wanted", "--db", pg_url, "--profile", str(LIBRARY)]
+    assert resume_main(args) == 0 and built == []  # nothing waits
+    packet.want(conn, [opened])
+    assert resume_main(["packets", "--top", "2", "--db", pg_url, "--profile", str(LIBRARY)]) == 0
+    assert [k for k, _ in built] == [opened, first]
+
+
+def test_applied_and_skipped_need_no_batch_and_a_skip_can_be_undone(conn):
+    scored, tailored, queued = _jobs(conn, 3)
+    conn.execute("UPDATE jobs SET status = 'tailored' WHERE job_key = %s", (tailored,))
+    conn.execute("INSERT INTO artifacts (job_id, kind, path, sha256) SELECT id, 'cv_docx', 'x', 'x' FROM jobs WHERE job_key = %s",
+                 (tailored,))  # fmt: skip
+    with pytest.raises(ValueError, match="short note"):
+        batch.decide(conn, scored, "applied", "  ")
+    assert batch.decide(conn, scored, "applied", "got the email")["status"] == "applied"
+    assert batch.decide(conn, tailored, "skipped", reason="  wants  Go ")["status"] == "dropped"
+    assert get_job(conn, tailored)["status_detail"] == "gate: skipped: wants Go"
+    assert batch.bring_back(conn, tailored) == {"job_id": tailored, "status": "tailored"}
+    with pytest.raises(ValueError, match="only a skipped job"):
+        batch.bring_back(conn, scored)
+    with pytest.raises(ValueError, match="put it in a batch"):
+        batch.decide(conn, queued, "not_yet")  # the batch decisions still need a batch
+
+
+def test_why_it_fits_says_it_in_plain_lines():
+    job = {
+        "score_features": {"domain_bucket": "agent_llm", "skills": [
+            {"skill": "python", "req": "required", "nearest": "python", "band": "have"},
+            {"skill": "fastapi", "req": "required", "nearest": "fastapi", "band": "have"},
+            {"skill": "kubernetes", "req": "required", "nearest": "docker", "band": "adjacent"},
+            {"skill": "go", "req": "good_to_have", "nearest": "rust", "band": "missing"},
+        ]},
+        "years_required": 2,
+    }  # fmt: skip
+    steps = {"agent_llm": 1.0, "backend": 0.5, "other": 0.0}
+    assert why.reasons(job, steps)["lines"] == [
+        "In your field: AI agents and LLMs",
+        "You have 2 of the 4 skills",
+        "Close: kubernetes (you have docker)",
+        "Missing: go (nice to have)",
+        "Asks 2 years",
+    ]
+    assert why.field_line("backend", steps) == "Near your field: backend"
+    assert why.field_line("other", steps) == "Not your field: outside software"
+    assert why.reasons({"score_features": None, "years_required": 0}, steps)["lines"] == ["Asks no experience"]
+
+
+def test_check_takes_the_closed_jobs_off_and_keeps_the_unclear_ones(conn):
+    gone, fine, unclear = keys = _jobs(conn, 3)
+    lines = []
+    got = runlist.check(conn, FakeBoards(_1="gone", _3="unclear"), keys, say=lambda s, **_: lines.append(s))
+    assert got == {"open": 1, "closed": 1, "unclear": 1} and lines == ["checked 3 of 3"]
+    assert [get_job(conn, k)["status"] for k in keys] == ["dropped", "scored", "scored"]
+
+
+# ── the routes ──────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture()
+def api(pg_url, tmp_path, conn):
+    stages = {"wanted-packets": ["-c", "print('made')"], "open-check": ["-c", "print('CHECKED 0')"]}
+    client = TestClient(create_app(token=TOKEN, db_url=pg_url, runs=Runs(stages), packets_dir=tmp_path))
+    yield client, tmp_path
+    client.app.state.runs.stop_all()
+
+
+def _wait(client, stage):
+    for _ in range(100):
+        runs = [r for r in client.app.state.runs.all() if r.stage == stage]
+        if runs and runs[0].state != "running":
+            return runs[0]
+        time.sleep(0.05)
+    raise AssertionError(f"{stage} did not finish")
+
+
+def test_opening_a_job_puts_it_and_the_next_ones_on_the_waiting_list(api, conn):
+    client, _ = api
+    earlier, *new = _jobs(conn, 4)
+    _run_began(conn, *new)
+    got = client.get("/run/jobs?section=new", headers=AUTH).json()
+    assert [j["job_id"] for j in got["items"]] == new and got["making"] is False
+    r = client.post(f"/jobs/{new[0]}/open", headers=AUTH).json()
+    assert r == {"making": True, "ahead": 2}
+    waiting = {row[0]: row[1] for row in conn.execute(
+        "SELECT j.job_key, w.ahead FROM packet_wants w JOIN jobs j ON j.id = w.job_id")}  # fmt: skip
+    assert waiting == {new[0]: False, new[1]: True, new[2]: True}
+    assert _wait(client, "wanted-packets").state == "ok"
+    assert client.post(f"/jobs/{earlier}/open", headers=AUTH).json()["ahead"] == 0
+    assert client.get("/run/jobs?section=later", headers=AUTH).status_code == 400
+
+
+def test_the_owner_decides_and_can_undo_a_skip(api, conn):
+    client, _ = api
+    job, other = _jobs(conn, 2)
+    r = client.post(f"/jobs/{job}/decide", json={"decision": "skipped", "reason": "too far"}, headers=AUTH)
+    assert r.status_code == 200 and get_job(conn, job)["status"] == "dropped"
+    assert client.post(f"/jobs/{job}/back", headers=AUTH).json()["status"] == "scored"
+    assert client.post(f"/jobs/{other}/decide", json={"decision": "applied"}, headers=AUTH).status_code == 409
+    assert client.post(f"/jobs/{other}/decide", json={"decision": "deferred"}, headers=AUTH).status_code == 400
+    assert client.post("/jobs/nope:1/decide", json={"decision": "skipped"}, headers=AUTH).status_code == 404
+
+
+def test_why_lines_letter_and_a_wrong_line(api, conn, monkeypatch):
+    from hiredra.resume import build
+
+    client, root = api
+    (job,) = _jobs(conn, 1)
+    assert client.get(f"/jobs/{job}/why", headers=AUTH).json()["lines"][:2] == [
+        "Near your field: backend", "You have 2 of the 2 skills"]  # fmt: skip
+    folder = root / packet.folder_name(job)
+    folder.mkdir()
+    assert client.get(f"/packets/{job}/letter", headers=AUTH).status_code == 404
+    assert client.get(f"/packets/{job}/thumbnail", headers=AUTH).status_code == 404
+    letter = {
+        "candidate": {"name": "A Person"},
+        "company": "Acme",
+        "role": "AI Engineer",
+        "paragraphs": ["One.", "Two."],
+    }
+    (folder / "letter.json").write_text(json.dumps(letter), encoding="utf-8")
+    choice = {"jobs": [{"name": "Acme", "lines": [{"point": "p1", "text": "Built **FastAPI** services"}]}]}
+    (folder / "choice.json").write_text(json.dumps(choice), encoding="utf-8")
+    got = client.get(f"/packets/{job}/letter", headers=AUTH).json()
+    assert got["text"] == "One.\n\nTwo." and got["edited"] is False and got["name"] == "A Person"
+    written = []
+    monkeypatch.setattr(build, "write_cover", lambda letter, out: written.append(letter) or build.Rendered(
+        out / "cover.docx", None, None, build.Layout(), note="no converter"))  # fmt: skip
+    r = client.post(f"/packets/{job}/letter", json={"text": "My own words.\n\n  Second   one. \n\n"}, headers=AUTH)
+    assert r.json() == {"ok": True, "pdf": False, "note": "no converter"}
+    assert written[0].paragraphs == ["My own words.", "Second one."]
+    assert client.get(f"/packets/{job}/letter", headers=AUTH).json()["edited"] is True
+    assert client.post(f"/packets/{job}/letter", json={"text": " \n "}, headers=AUTH).status_code == 400
+    lines = client.get(f"/packets/{job}/lines", headers=AUTH).json()
+    assert lines == [{"entry": "Acme", "point": "p1", "text": "Built FastAPI services"}]
+    assert client.post(f"/jobs/{job}/wrong-line", json=lines[0], headers=AUTH).json() == {"ok": True}
+    notes = [e["detail"] for e in get_events(conn, job) if e["kind"] == "note"]
+    assert "wrong line: Acme: p1: Built FastAPI services" in notes and "packet: letter edited by the owner" in notes
+
+
+def test_the_open_check_runs_on_its_own_and_not_during_the_run(api):
+    client, _ = api
+    r = client.post("/run/check", headers=AUTH)
+    assert r.status_code == 200 and r.json()["stage"] == "open-check"
+    assert _wait(client, "open-check").state == "ok"
+    assert client.get("/run/check", headers=AUTH).json()["log"] == ["CHECKED 0"]
+    client.app.state.whole._thread = type("Alive", (), {"is_alive": lambda self: True})()
+    assert client.post("/run/check", headers=AUTH).status_code == 409
+    client.app.state.whole._thread = None
