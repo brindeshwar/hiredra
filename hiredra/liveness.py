@@ -81,9 +81,9 @@ class BoardCheck:
     def boards_read(self) -> int:
         return len(self._boards)
 
-    def state(self, job: dict) -> str:
-        """``open``; ``gone``; ``unclear`` (a block, an error, an empty or partial listing: never evidence of death);
-        ``no board`` (Indeed and LinkedIn postings, and a board that can't be resolved)."""
+    def board(self, job: dict) -> tuple[str, Provider, CompanyEntry] | str:
+        """The board to read for ``job`` (its key, and what reads it), or the state when nothing needs reading:
+        ``no board``, or ``open`` for a job listed within ``trust``. Lets a caller read many boards at once."""
         provider = self._providers.get(job["source"])
         slug = job.get("company_slug")
         if provider is None or not (job["url"] or slug):
@@ -99,9 +99,22 @@ class BoardCheck:
             return "no board"
         if self._listed_since and job["last_seen_at"] >= self._listed_since:
             return "open"
-        key = f"{provider.name}:{board_url}"
+        return f"{provider.name}:{board_url}", provider, entry
+
+    def read(self, key: str, provider: Provider, entry: CompanyEntry) -> None:
+        """Read a board once. Safe from several threads: the HTTP client keeps each site's own limits."""
         if key not in self._boards:
-            self._boards[key] = self._read(provider, entry)
+            listing = self._read(provider, entry)
+            self._boards[key] = listing
+
+    def state(self, job: dict) -> str:
+        """``open``; ``gone``; ``unclear`` (a block, an error, an empty or partial listing: never evidence of death);
+        ``no board`` (Indeed and LinkedIn postings, and a board that can't be resolved)."""
+        found = self.board(job)
+        if isinstance(found, str):
+            return found
+        key, provider, entry = found
+        self.read(key, provider, entry)
         listing = self._boards[key]
         if listing is None:
             return "unclear"

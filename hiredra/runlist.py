@@ -16,7 +16,10 @@ from __future__ import annotations
 
 import argparse
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
+from pathlib import Path
 
 GOOD = (
     "j.status IN ('scored', 'tailored', 'queued') AND j.closed_at IS NULL "
@@ -96,15 +99,26 @@ def earlier_jobs(conn, apply_line: float | None, since: datetime | None) -> list
     return [r[0] for r in rows]
 
 
-def check(conn, boards, jobs: list[str], say=print) -> dict:
+#: boards read at once; a thread waiting for its site's turn costs nothing
+WORKERS = 16
+
+
+def check(conn, boards, jobs: list[str], say=print, *, workers: int = WORKERS,
+          at_once: dict[str, int] | None = None) -> dict:  # fmt: skip
     """Look each job up on its board. A job gone from it is dropped (and reopened if it is listed again later, as
-    everywhere). One whose board can't be read stays: an error is never taken as a closed job."""
+    everywhere). One whose board can't be read stays: an error is never taken as a closed job.
+
+    The boards are read ``workers`` at a time, at most ``at_once[platform]`` of one platform (2 when not named), and the
+    HTTP client keeps each site's own limit and cooldown, as in the crawl. A board's jobs are settled as soon as it is
+    read, here, on this thread: the database connection is never shared."""
     from hiredra.liveness import GONE
     from hiredra.storage import get_job, set_status
 
     counts = {"open": 0, "closed": 0, "unclear": 0}
-    for i, key in enumerate(jobs, 1):
-        job = get_job(conn, key)
+    done = 0
+
+    def settle(key: str, job: dict | None) -> None:
+        nonlocal done
         state = boards.state(job) if job else "unclear"
         if state == "gone":
             set_status(conn, key, "dropped", detail=GONE)
@@ -113,9 +127,38 @@ def check(conn, boards, jobs: list[str], say=print) -> dict:
             counts["open"] += 1
         else:
             counts["unclear"] += 1
-        if i % 25 == 0 or i == len(jobs):
-            say(f"checked {i} of {len(jobs)}", flush=True)
+        done += 1
+        if done % 25 == 0 or done == len(jobs):
+            say(f"checked {done} of {len(jobs)}", flush=True)
+
+    waiting: dict[str, tuple] = {}  # board key -> (provider, entry, [(job key, job)])
+    for key in jobs:
+        job = get_job(conn, key)
+        found = boards.board(job) if job else "unclear"
+        if isinstance(found, str):
+            settle(key, job)
+        else:
+            board, provider, entry = found
+            waiting.setdefault(board, (provider, entry, []))[2].append((key, job))
+    caps = at_once or {}
+    turns = {p.name: threading.BoundedSemaphore(caps.get(p.name, 2)) for p, _, _ in waiting.values()}
+
+    def read(board: str, provider, entry) -> str:
+        with turns[provider.name]:
+            boards.read(board, provider, entry)
+        return board
+
+    with ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="check") as pool:
+        futures = [pool.submit(read, board, p, e) for board, (p, e, _) in waiting.items()]
+        for future in as_completed(futures):
+            for key, job in waiting[future.result()][2]:
+                settle(key, job)
     return counts
+
+
+def platform_turns(cfg) -> dict[str, int]:
+    """How many boards of one platform may be read at once: the belt's share of its ``at_once`` (``fill``)."""
+    return {name: max(1, int(p.at_once * cfg.fill)) for name, p in cfg.platforms.items()}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -129,21 +172,26 @@ def main(argv: list[str] | None = None) -> int:
     from hiredra.liveness import JUST_LISTED, BoardCheck
     from hiredra.resume.packet import new_since
     from hiredra.scoring.score import load_weights
+    from hiredra.sourcing.config import load_run_config
+    from hiredra.sourcing.http import HttpClient
+    from hiredra.sourcing.provider import FetchContext
     from hiredra.storage import connect, init_db
 
+    run = load_run_config(Path(__file__).resolve().parents[1] / "config" / "scoring.yml")
     conn = connect(args.db)
-    boards = BoardCheck(trust=JUST_LISTED)
+    http = HttpClient(run.http)  # the crawl's own per-site limits
+    boards = BoardCheck(FetchContext(http=http), trust=JUST_LISTED)
     try:
         init_db(conn)
         apply_line = load_weights(load_graph_config()).apply_line
         jobs = earlier_jobs(conn, apply_line, new_since(conn))
         print(f"{len(jobs)} job(s) in Earlier have a company board to look on", flush=True)
-        n = check(conn, boards, jobs)
+        n = check(conn, boards, jobs, at_once=platform_turns(run.belt))
         print(f"CHECKED {len(jobs)}: {n['closed']} closed and taken off, {n['open']} open, "
               f"{n['unclear']} could not be looked up")  # fmt: skip
         return 0
     finally:
-        boards.close()
+        http.close()
         conn.close()
 
 

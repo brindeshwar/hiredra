@@ -4,6 +4,7 @@ decisions, why a job fits, "Check if still open", and the routes the app calls."
 from __future__ import annotations
 
 import json
+import threading
 import time
 
 import pytest
@@ -160,12 +161,58 @@ def test_why_it_fits_says_it_in_plain_lines():
     assert why.reasons({"score_features": None, "years_required": 0}, steps)["lines"] == ["Asks no experience"]
 
 
+class ManyBoards:
+    """Boards by job, read with a pause, counting how many of each platform are read at the same moment."""
+
+    def __init__(self, states, platform_of, pause=0.15):
+        self.states, self.platform_of, self.pause = states, platform_of, pause
+        self.now, self.most, self.lock = {}, {}, threading.Lock()
+
+    def board(self, job):
+        if job["job_id"] not in self.platform_of:
+            return "no board"
+        name = self.platform_of[job["job_id"]]
+        return f"{name}:{job['job_id']}", type("P", (), {"name": name})(), None
+
+    def read(self, key, provider, entry):
+        with self.lock:
+            self.now[provider.name] = self.now.get(provider.name, 0) + 1
+            self.most[provider.name] = max(self.most.get(provider.name, 0), self.now[provider.name])
+        time.sleep(self.pause)
+        with self.lock:
+            self.now[provider.name] -= 1
+
+    def state(self, job):
+        found = self.board(job)
+        return found if isinstance(found, str) else self.states.get(job["job_id"], "open")
+
+
 def test_check_takes_the_closed_jobs_off_and_keeps_the_unclear_ones(conn):
-    gone, fine, unclear = keys = _jobs(conn, 3)
+    gone, fine, unclear, indeed = keys = _jobs(conn, 4)
+    boards = ManyBoards({gone: "gone", unclear: "unclear"}, {gone: "workday", fine: "workday", unclear: "lever"})
     lines = []
-    got = runlist.check(conn, FakeBoards(_1="gone", _3="unclear"), keys, say=lambda s, **_: lines.append(s))
-    assert got == {"open": 1, "closed": 1, "unclear": 1} and lines == ["checked 3 of 3"]
-    assert [get_job(conn, k)["status"] for k in keys] == ["dropped", "scored", "scored"]
+    got = runlist.check(conn, boards, keys, say=lambda s, **_: lines.append(s))
+    assert got == {"open": 1, "closed": 1, "unclear": 2} and lines == ["checked 4 of 4"]  # no board: unclear
+    assert [get_job(conn, k)["status"] for k in keys] == ["dropped", "scored", "scored", "scored"]
+
+
+def test_check_reads_many_sites_at_once_within_each_platforms_share(conn):
+    keys = _jobs(conn, 12)
+    platform_of = {k: ("workday" if i < 6 else "lever") for i, k in enumerate(keys)}
+    boards = ManyBoards({}, platform_of)
+    t0 = time.time()
+    got = runlist.check(conn, boards, keys, say=lambda *_, **__: None, workers=16, at_once={"workday": 2})
+    took = time.time() - t0
+    assert got["open"] == 12
+    assert boards.most == {"workday": 2, "lever": 2}  # lever not named: 2
+    assert took < 12 * 0.15 / 2  # one at a time would take 1.8 s
+
+
+def test_each_platform_gets_the_belts_share_of_its_at_once():
+    from hiredra.sourcing.config import load_run_config
+
+    turns = runlist.platform_turns(load_run_config("config/scoring.yml").belt)
+    assert turns["workday"] == 6 and turns["eightfold"] == 3 and turns["phenom"] == 1
 
 
 # ── the routes ──────────────────────────────────────────────────────────────────────────────────
