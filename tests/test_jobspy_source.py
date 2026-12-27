@@ -295,3 +295,22 @@ def test_fetch_to_persist(ctx, pg_url):
     stored = db.get_job(conn, "jobspy-indeed:in-abc")
     assert stored["source"] == "jobspy-indeed" and stored["status"] == "fetched"
     conn.close()
+
+
+def test_jobspy_linkedin_apply_link_pattern_works_with_the_regex_installed():
+    # pyproject.toml overrides JobSpy's regex cap (for transformers 5.25); this is the one pattern JobSpy uses it for.
+    # In a process of its own, as the crawl runs it: JobSpy's TLS client loads a Go library that crashes inside pytest.
+    import importlib.util
+    import subprocess
+    import sys
+
+    if importlib.util.find_spec("jobspy") is None:  # looked up, not imported
+        pytest.skip("python-jobspy is not installed")
+    code = (
+        "from jobspy.linkedin import LinkedIn\n"
+        "page = '\"https://www.linkedin.com/jobs/view/externalApply/1?url=https%3A%2F%2Fjobs.example.com%2F7\"'\n"
+        "print(LinkedIn().job_url_direct_regex.search(page).group())\n"
+    )
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-500:]
+    assert done.stdout.strip() == "https%3A%2F%2Fjobs.example.com%2F7"
