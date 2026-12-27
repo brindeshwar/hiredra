@@ -297,7 +297,10 @@ def test_a_packet_writes_its_files_records_artifacts_and_tailors_the_job(pg_url,
     r = packet.build_packet(conn, job_id, profile=p, library=read_library(LIBRARY),
                             gate=gate, caller=caller, display=DISPLAY, cfg=CFG, out_root=tmp_path / "packets")  # fmt: skip
     files = sorted(x.name for x in r.folder.iterdir())
-    assert files == ["choice.json", "claims.json", "cover.docx", "cv.docx", "letter.json", "payload.json"] and "no_pdf" in r.flags
+    assert (
+        files == ["choice.json", "claims.json", "cover.docx", "cv.docx", "letter.json", "payload.json"]
+        and "no_pdf" in r.flags
+    )
     assert r.calls == 1 and [stage for stage, _ in caller.prompts] == ["cover"]  # the résumé needs no model call
     assert "**FastAPI**" in (r.folder / "payload.json").read_text(encoding="utf-8")  # the approved line, bolded
     assert get_job(conn, job_id)["status"] == "tailored"

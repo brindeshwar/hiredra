@@ -4,6 +4,7 @@
 import type { ComponentType } from 'react'
 import type { Api } from '../api'
 import { PipelineScreen } from './Pipeline'
+import { RunScreen } from './RunPage'
 import { JobsScreen } from './Jobs'
 import { PacketsScreen } from './Packets'
 import { BatchesScreen } from './Batches'
@@ -16,6 +17,7 @@ export type ScreenProps = { api: Api; go: (id: string, arg?: string) => void; ar
 export type Screen = { id: string; title: string; hint: string; component: ComponentType<ScreenProps> }
 
 export const SCREENS: Screen[] = [
+  { id: 'run', title: 'Run', hint: 'The run, and the jobs it found', component: RunScreen },
   { id: 'pipeline', title: 'Pipeline', hint: 'Run the stages, see counts and quota', component: PipelineScreen },
   { id: 'jobs', title: 'Jobs', hint: 'Ranked, review and the rest', component: JobsScreen },
   { id: 'packets', title: 'Packets', hint: 'Tailored resumes and cover letters', component: PacketsScreen },

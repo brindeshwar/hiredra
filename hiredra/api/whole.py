@@ -35,7 +35,7 @@ KIND = "whole"
 _WHY = ("NOT RUN", "STOPPED", "NOT MADE")
 
 
-def _last_word(run: Run) -> str:
+def last_word(run: Run) -> str:
     """The line that says why a stage failed, else its last one."""
     lines = [x.strip() for x in run.log if x.strip()]
     said = [x for x in lines if any(w in x for w in _WHY)] or lines
@@ -162,7 +162,7 @@ class WholeRun:
 
     def _judge(self, run: Run) -> None:
         if run.exit_code:
-            self._problem(run.stage, _last_word(run))
+            self._problem(run.stage, last_word(run))
         elif self._state.get("problems", {}).pop(run.stage, None):
             self._save()
 

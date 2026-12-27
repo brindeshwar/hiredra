@@ -58,7 +58,7 @@ def page(conn, section: str, apply_line: float | None, since: datetime | None, *
     total = conn.execute(f"SELECT count(*) FROM jobs j WHERE {where}", params).fetchone()[0]
     rows = conn.execute(
         "SELECT j.job_key AS job_id, j.title, j.company, j.location, j.score, j.status IN ('tailored', 'queued') AS ready, "
-        "EXISTS (SELECT 1 FROM packet_wants w WHERE w.job_id = j.id) AS making, j.board_id IS NOT NULL AS checkable, "
+        "j.status = 'scored' AND EXISTS (SELECT 1 FROM packet_wants w WHERE w.job_id = j.id) AS making, j.board_id IS NOT NULL AS checkable, "
         f"j.first_seen_at, j.last_seen_at FROM jobs j WHERE {where} "
         "ORDER BY j.score DESC NULLS LAST, j.job_key LIMIT %(size)s OFFSET %(offset)s",
         params | {"size": size, "offset": max(0, number) * size},
@@ -66,21 +66,24 @@ def page(conn, section: str, apply_line: float | None, since: datetime | None, *
     return {"section": section, "total": total, "items": [dict(r) for r in rows]}
 
 
-def ahead_of(conn, job_key: str, apply_line: float | None, since: datetime | None, n: int = AHEAD) -> list[str]:
+def ahead_of(conn, job_key: str, apply_line: float | None, since: datetime | None, n: int = AHEAD,
+             seen_days: int = 14) -> list[str]:  # fmt: skip
     """The next ``n`` jobs after ``job_key`` in New that have no résumé and letter yet. Empty when the job is not in
-    New: in Earlier a package is made only for the job opened (#82)."""
+    New: in Earlier a package is made only for the job opened (#82). A job not seen for ``seen_days`` is left out:
+    one that can't be looked up would only be left for later again; opening it makes its package."""
     where = _where("new", since, "any")
     if where is None:
         return []
     rows = conn.execute(
-        f"SELECT j.job_key, j.status FROM jobs j WHERE {where} ORDER BY j.score DESC NULLS LAST, j.job_key",
-        {"line": apply_line, "since": since},
+        f"SELECT j.job_key, j.status = 'scored' AND j.last_seen_at >= now() - make_interval(days => %(days)s) "
+        f"FROM jobs j WHERE {where} ORDER BY j.score DESC NULLS LAST, j.job_key",
+        {"line": apply_line, "since": since, "days": seen_days},
     ).fetchall()
     keys = [r[0] for r in rows]
     if job_key not in keys:
         return []
     later = rows[keys.index(job_key) + 1 :]
-    return [r[0] for r in later if r[1] == "scored"][:n]
+    return [r[0] for r in later if r[1]][:n]
 
 
 def earlier_jobs(conn, apply_line: float | None, since: datetime | None) -> list[str]:

@@ -261,9 +261,7 @@ def test_api_batches_apply_view_and_decisions(pg_url, tmp_path):
     view = client.get(f"/apply/{key}", headers=auth).json()
     assert view["fields"][0]["value"] == "cv.pdf"  # a file name, never a path on this machine
     assert (
-        client.post(
-            f"/apply/{key}/decision", json={"decision": "not_yet"}, headers=auth
-        ).status_code
+        client.post(f"/apply/{key}/decision", json={"decision": "not_yet"}, headers=auth).status_code
         == 409  # a batch decision needs a batch; applied and skipped do not (#84)
     )
     made = client.post("/batches", json={"min": 1}, headers=auth).json()

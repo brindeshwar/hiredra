@@ -16,6 +16,8 @@ import sys
 
 
 def _scan(args) -> int:
+    from contextlib import nullcontext
+
     from hiredra.autofill.facts import load_facts
     from hiredra.autofill.prepare import prepare_job
     from hiredra.lock import LockHeld, RunLock
@@ -40,7 +42,9 @@ def _scan(args) -> int:
         caller = None if args.no_drafts else Caller(conn, model, usage=model.meter(conn))
         gate, http = build_gate(conn, profile), HttpClient(HttpConfig())
         print(f"{len(jobs)} tailored job(s) to read", flush=True)
-        with RunLock("llm", what="form answers", kind="model", url=args.db):
+        # the model lock only when answers are drafted: reading a form alone never calls a model
+        lock = nullcontext() if caller is None else RunLock("llm", what="form answers", kind="model", url=args.db)
+        with lock:
             for job_id in jobs:
                 try:
                     r = prepare_job(conn, job_id, facts=facts, profile=profile, gate=gate, caller=caller, http=http,

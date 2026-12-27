@@ -18,6 +18,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -25,12 +26,14 @@ from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
 
 from hiredra import runlist, why
+from hiredra.api.whole import last_word
 from hiredra.autofill import batch
 from hiredra.graph.config import load_graph_config
-from hiredra.resume.packet import folder_name, new_since, want
+from hiredra.resume.packet import folder_name, new_since, want, wanted_open
 from hiredra.scoring.score import load_weights
 from hiredra.storage import add_note
 
+RETRY = timedelta(minutes=5)
 PACKET_STAGES = ("packets", "new-packets", "wanted-packets")
 #: Windows' own PDF reader draws the first page as a picture (no extra library); half a second a page
 _THUMB = Path(__file__).with_name("thumbnail.ps1")
@@ -50,6 +53,10 @@ class WrongLine(BaseModel):
     entry: str = ""
     point: str = ""
     text: str
+
+
+def _ago(iso: str) -> timedelta:
+    return datetime.now(UTC) - datetime.fromisoformat(iso)
 
 
 def plain(text: str) -> str:
@@ -89,18 +96,24 @@ def add_run_page(app: FastAPI, *, auth, db, whole, packets_dir: Path) -> None:
         job_id(conn, key)
         return packets_dir / folder_name(key)
 
-    def keep_making(conn) -> bool:
-        """Start a packet process for the waiting jobs when none runs. The run's own packet step takes them too, so
-        none is started while it is going or about to."""
+    def keep_making(conn, *, again: bool = False) -> tuple[bool, str | None]:
+        """Start a packet process for the waiting jobs when none runs: ``(making, problem)``. The run's own packet step
+        takes them too, so none is started while one goes. After a process that failed, none is started for
+        ``RETRY`` unless the owner opens a job (``again``): the problem is shown instead of trying every few seconds."""
         if any(runs.active(s) for s in PACKET_STAGES):
-            return True
-        if not conn.execute("SELECT 1 FROM packet_wants LIMIT 1").fetchone():
-            return False
+            return True, None
+        waiting = conn.execute("SELECT EXISTS (SELECT 1 FROM packet_wants)").fetchone()[0]
+        last = next((r for r in runs.all() if r.stage == "wanted-packets"), None)
+        problem = last_word(last) if last and last.state == "failed" and waiting else None
+        if not wanted_open(conn):
+            return waiting, problem
+        if problem and not again and last and last.finished_at and _ago(last.finished_at) < RETRY:
+            return False, problem
         try:
             runs.start("wanted-packets")
         except RuntimeError:
             pass  # started a moment ago by another request
-        return True
+        return True, None
 
     @app.get("/run/jobs", dependencies=[Depends(auth)])
     def run_jobs(section: str = "new", page: int = Query(0, ge=0), found: str = "any", conn=Depends(db)):
@@ -108,7 +121,7 @@ def add_run_page(app: FastAPI, *, auth, db, whole, packets_dir: Path) -> None:
             got = runlist.page(conn, section, apply_line(), new_since(conn), number=page, found=found)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        got["making"] = keep_making(conn)
+        got["making"], got["problem"] = keep_making(conn)
         return jsonable_encoder(got)
 
     @app.post("/run/check", dependencies=[Depends(auth)])
@@ -131,10 +144,14 @@ def add_run_page(app: FastAPI, *, auth, db, whole, packets_dir: Path) -> None:
         status = conn.execute("SELECT status FROM jobs WHERE job_key = %s", (job_key,)).fetchone()[0]
         if status == "scored":
             want(conn, [job_key])
-        ahead = runlist.ahead_of(conn, job_key, apply_line(), new_since(conn))
+        from hiredra.resume.settings import load_resume_config
+
+        days = load_resume_config().unchecked_days
+        ahead = runlist.ahead_of(conn, job_key, apply_line(), new_since(conn), seen_days=days)
         if ahead:
             want(conn, ahead, ahead=True)
-        return {"making": keep_making(conn), "ahead": len(ahead)}
+        making, problem = keep_making(conn, again=True)
+        return {"making": making, "ahead": len(ahead), "problem": problem}
 
     @app.post("/jobs/{job_key:path}/decide", dependencies=[Depends(auth)])
     def decide(job_key: str, body: Decide, conn=Depends(db)):

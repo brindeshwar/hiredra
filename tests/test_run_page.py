@@ -70,6 +70,8 @@ def test_the_next_five_in_new_without_a_package_are_made_ahead(conn):
     conn.execute("UPDATE jobs SET status = 'tailored' WHERE job_key = %s", (new[2],))
     assert runlist.ahead_of(conn, new[0], 1.0, since) == [new[1], *new[3:7]]
     assert runlist.ahead_of(conn, new[6], 1.0, since) == [new[7]]
+    conn.execute("UPDATE jobs SET last_seen_at = now() - interval '20 days' WHERE job_key = %s", (new[4],))
+    assert runlist.ahead_of(conn, new[0], 1.0, since) == [new[1], new[3], *new[5:8]]  # not seen for weeks: left out
     assert runlist.ahead_of(conn, earlier, 1.0, since) == []  # in Earlier only the job opened gets one
 
 
@@ -81,13 +83,27 @@ def test_a_job_opened_waits_before_the_ones_ahead(conn):
     assert packet.take_wanted(conn) == (a, True)
     assert packet.take_wanted(conn) == (c, True)
     assert packet.take_wanted(conn) == (b, False)
-    assert packet.take_wanted(conn) is None
+    assert packet.take_wanted(conn) is None and not packet.wanted_open(conn)
+    conn.execute("UPDATE packet_wants SET taken_at = now() - interval '20 minutes' WHERE job_id = "
+                 "(SELECT id FROM jobs WHERE job_key = %s)", (c,))  # fmt: skip
+    assert packet.wanted_open(conn) and packet.take_wanted(conn) == (c, True)  # its process died: taken again
+    conn.execute("DELETE FROM packet_wants")
+    packet.want(conn, [c, b], ahead=True)
+    assert packet.take_wanted(conn) == (b, False)  # ahead: best score first, whatever order they were asked in
+    conn.execute("DELETE FROM packet_wants")
     packet.want(conn, [b], ahead=True)
     asked: set[str] = set()
     jobs = packet.wanted_first(conn, iter([a]), asked)
     assert next(jobs) == b and asked == set()  # made ahead: not asked for by name
+
+    def waiting():
+        return {r[0] for r in conn.execute("SELECT j.job_key FROM packet_wants w JOIN jobs j ON j.id = w.job_id")}
+
+    assert waiting() == {b}  # still on the list while it is made: the app keeps its loading sign
     packet.want(conn, [c])
-    assert list(jobs) == [c, a] and asked == {c}
+    assert next(jobs) == c and waiting() == {c} and asked == {c}
+    jobs.close()  # the run ends: the last one taken leaves the list
+    assert waiting() == set()
 
 
 def test_a_packet_run_makes_the_opened_job_first(pg_url, conn, tmp_path, monkeypatch):
@@ -179,7 +195,7 @@ def test_opening_a_job_puts_it_and_the_next_ones_on_the_waiting_list(api, conn):
     got = client.get("/run/jobs?section=new", headers=AUTH).json()
     assert [j["job_id"] for j in got["items"]] == new and got["making"] is False
     r = client.post(f"/jobs/{new[0]}/open", headers=AUTH).json()
-    assert r == {"making": True, "ahead": 2}
+    assert r == {"making": True, "ahead": 2, "problem": None}
     waiting = {row[0]: row[1] for row in conn.execute(
         "SELECT j.job_key, w.ahead FROM packet_wants w JOIN jobs j ON j.id = w.job_id")}  # fmt: skip
     assert waiting == {new[0]: False, new[1]: True, new[2]: True}
@@ -245,3 +261,19 @@ def test_the_open_check_runs_on_its_own_and_not_during_the_run(api):
     client.app.state.whole._thread = type("Alive", (), {"is_alive": lambda self: True})()
     assert client.post("/run/check", headers=AUTH).status_code == 409
     client.app.state.whole._thread = None
+
+
+def test_a_failing_packet_process_is_not_started_again_and_again(pg_url, tmp_path, conn):
+    fails = {"wanted-packets": ["-c", "import sys; print('NOT RUN: the profile could not be read'); sys.exit(1)"]}
+    client = TestClient(create_app(token=TOKEN, db_url=pg_url, runs=Runs(fails), packets_dir=tmp_path))
+    try:
+        (job,) = _jobs(conn, 1)
+        assert client.post(f"/jobs/{job}/open", headers=AUTH).json()["making"] is True
+        _wait(client, "wanted-packets")
+        got = client.get("/run/jobs?section=earlier", headers=AUTH).json()
+        assert got["making"] is False and got["problem"] == "NOT RUN: the profile could not be read"
+        assert len(client.app.state.runs.all()) == 1  # not started again by the page asking
+        client.post(f"/jobs/{job}/open", headers=AUTH)  # opening a job tries again
+        assert len(client.app.state.runs.all()) == 2
+    finally:
+        client.app.state.runs.stop_all()

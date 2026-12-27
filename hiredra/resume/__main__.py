@@ -135,8 +135,7 @@ def _packets(args) -> int:
                 jobs = [] if since is None else packet.first_page(conn, apply_line, since, cfg.first_page)
             else:
                 jobs = packet.candidates(conn, apply_line, cfg.unchecked_days)
-        waiting = conn.execute("SELECT EXISTS (SELECT 1 FROM packet_wants)").fetchone()
-        if jobs == [] and not (waiting and waiting[0]):
+        if jobs == [] and not packet.wanted_open(conn):
             print("NOTHING MADE: no job waits for a résumé and letter")
             return 0
         asked: set[str] = set()
@@ -183,6 +182,9 @@ def _packets(args) -> int:
                 flagged += bool(r.flags)
                 print(f"  {job_id}: {r.pages or '?'} page(s), {r.calls} call(s)"
                       + (f", flags: {', '.join(r.flags)}" if r.flags else ""), flush=True)  # fmt: skip
+            close = getattr(jobs, "close", None)
+            if close:
+                close()  # the last job taken from the waiting list leaves it
         print(f"built {built} packet(s), {flagged} flagged, {failed} not made; files under {args.out}")
         return 1 if failed else 0
     except LockHeld as exc:

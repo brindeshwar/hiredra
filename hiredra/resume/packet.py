@@ -117,35 +117,60 @@ def want(conn, jobs: Iterable[str], *, ahead: bool = False) -> int:
     return conn.execute("SELECT count(*) FROM packet_wants").fetchone()[0]
 
 
+#: a packet takes a minute; a job taken longer ago than this was left by a process that died, and is taken again
+STALE = "15 minutes"
+
+
 def take_wanted(conn) -> tuple[str, bool] | None:
-    """The next job waiting for a packet, taken off the list: ``(job, opened by the owner)``. Opened ones first, then
-    the ones ahead, each in the order asked."""
-    with conn.transaction():
-        row = conn.execute(
-            "DELETE FROM packet_wants WHERE job_id = (SELECT job_id FROM packet_wants ORDER BY ahead, asked_at "
-            "LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING job_id, ahead"
-        ).fetchone()
-        if row is None:
-            return None
-        key = conn.execute("SELECT job_key FROM jobs WHERE id = %s", (row[0],)).fetchone()[0]
+    """The next job waiting for a packet, marked as being made: ``(job, opened by the owner)``. Opened ones first, in
+    the order opened; then the ones ahead, best score first."""
+    row = conn.execute(
+        "UPDATE packet_wants SET taken_at = now() WHERE job_id = (SELECT w.job_id FROM packet_wants w "
+        f"JOIN jobs j ON j.id = w.job_id WHERE w.taken_at IS NULL OR w.taken_at < now() - interval '{STALE}' "
+        "ORDER BY w.ahead, CASE WHEN w.ahead THEN NULL ELSE w.asked_at END, j.score DESC NULLS LAST, j.job_key "
+        "LIMIT 1 FOR UPDATE OF w SKIP LOCKED) RETURNING job_id, ahead"
+    ).fetchone()
+    if row is None:
+        return None
+    key = conn.execute("SELECT job_key FROM jobs WHERE id = %s", (row[0],)).fetchone()[0]
     return key, not row[1]
+
+
+def done_wanted(conn, job: str) -> None:
+    conn.execute("DELETE FROM packet_wants WHERE job_id = (SELECT id FROM jobs WHERE job_key = %s)", (job,))
+
+
+def wanted_open(conn) -> bool:
+    """Whether a job waits that no process is making."""
+    return bool(conn.execute(
+        f"SELECT EXISTS (SELECT 1 FROM packet_wants WHERE taken_at IS NULL OR taken_at < now() - interval '{STALE}')"
+    ).fetchone()[0])  # fmt: skip
 
 
 def wanted_first(conn, jobs: Iterable[str], asked: set[str]) -> Iterator[str]:
     """The waiting jobs before each next one of ``jobs``, so a job the owner opens is made next even while a run's
-    packets are being made. A job opened by the owner is added to ``asked``."""
+    packets are being made. A job opened by the owner is added to ``asked``. The one handed out stays on the list
+    until the next is asked for, or this ends: by then its packet is made, failed or not needed."""
     rest = iter(jobs)
-    while True:
-        if (w := take_wanted(conn)) is not None:
-            key, opened = w
-            if opened:
-                asked.add(key)
+    taken: str | None = None
+    try:
+        while True:
+            if taken is not None:
+                done_wanted(conn, taken)
+                taken = None
+            if (w := take_wanted(conn)) is not None:
+                taken, opened = w
+                if opened:
+                    asked.add(taken)
+                yield taken
+                continue
+            key = next(rest, None)
+            if key is None:
+                return
             yield key
-            continue
-        key = next(rest, None)
-        if key is None:
-            return
-        yield key
+    finally:
+        if taken is not None:
+            done_wanted(conn, taken)
 
 
 def first_page(conn, apply_line: float | None, since: datetime, size: int) -> Iterator[str]:

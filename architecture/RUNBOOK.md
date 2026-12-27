@@ -15,7 +15,7 @@ in PowerShell), or put `uv run` in front of each one.
 
 ## 1. One pipeline run, in order
 
-**In the app: the Run button** (Pipeline screen). It does all the steps below in rounds (`hiredra/api/whole.py`): while the
+**In the app: the Run button** (Run screen). It does all the steps below in rounds (`hiredra/api/whole.py`): while the
 crawl goes on, about every 15 minutes the postings saved so far go through steps 2 to 6 and the best 25 new jobs get their
 packets (`python -m hiredra.resume packets --new`); one more round and the audit follow the crawl's end. Stop, or closing the app,
 keeps everything finished, and Run goes on from there when the run is less than 20 hours old. A stage that fails is
@@ -149,9 +149,15 @@ functional version; see `BUILD_REPORT.md`). The packets are part of the app's ru
   company's board just before its packet is made: a closed one is dropped. A job that can't be looked up (Indeed,
   LinkedIn, a board that refuses) must have been seen in the last 14 days, and its packet says "not checked".
   `packets --new` takes the best 25 jobs of the latest run from the app (`first_page` in `config/resume.yml`).
+  `packets --wanted` makes only the packets of jobs opened on the Run screen (and the 5 after one opened in New);
+  every packet run takes those first (the `packet_wants` table).
+- **Check if still open:** `python -m hiredra.runlist check` looks every job in the Run screen's Earlier list up on its
+  company board and takes the closed ones off; Indeed and LinkedIn postings have no board to look on. GET only. Slow
+  boards (large Oracle sites, about 90 s each) make it take a while.
 - **Form answers:** `python -m hiredra.autofill scan --tailored`, also under the `llm` lock, then
   `python -m hiredra.autofill batch` to queue up to 10 for review. Nothing is ever submitted.
 - **Everything in order:** `python -m hiredra.e2e` runs every stage and stops at the first that fails (a held lock
   stops it with exit code 4).
-- **The desktop app's Pipeline screen** has the Run button for everything (section 1) and a button for each step, under the
-  same locks.
+- **The desktop app's Run screen** has the Run button for everything (section 1), the New and Earlier lists and the opened
+  job (résumé, letter, form answers, Mark applied, Skip). The Pipeline screen keeps a button for each step, under the same
+  locks.

@@ -24,6 +24,7 @@ export type JobDetail = JobRow & {
   domain_bucket: string | null
   legitimacy: string | null
   date_posted: string | null
+  status_detail: string | null
 }
 
 export type Run = {
@@ -51,6 +52,27 @@ export type WholeRun = {
   ready?: number
   problems?: Record<string, string>
 }
+
+/** One job of the Run page's lists. */
+export type RunJob = {
+  job_id: string
+  title: string | null
+  company: string | null
+  location: string | null
+  score: number | null
+  ready: boolean
+  making: boolean
+  checkable: boolean
+  first_seen_at: string
+  last_seen_at: string
+}
+export type Section = 'new' | 'earlier'
+export type Found = '24h' | '3d' | '7d' | 'any'
+export type RunPage = { section: Section; total: number; items: RunJob[]; making: boolean; problem: string | null }
+export type Why = { lines: string[]; have: string[] }
+export type ResumeLine = { entry: string; point: string; text: string }
+export type LetterText = { text: string; greeting: string; closing: string; name: string; edited: boolean }
+export type FormField = { label: string; class: string; category?: string; value?: string | null }
 
 export type Status = {
   jobs: Record<string, number>
@@ -143,6 +165,23 @@ export function makeApi(bridge: Bridge) {
     run: (id: string) => get<Run>(`/runs/${id}`),
     startRun: (stage: Stage, top?: number) => post<Run>(`/runs/${stage}`, top === undefined ? undefined : { top }),
     packet: (key: string) => get<Packet>(`/packets/${keyPath(key)}`),
+    runJobs: (section: Section, page: number, found: Found) =>
+      get<RunPage>(`/run/jobs?section=${section}&page=${page}&found=${found}`),
+    checkOpen: () => post<Run>('/run/check'),
+    lastCheck: () => get<Run | null>('/run/check'),
+    openJob: (key: string) => post<{ making: boolean; ahead: number; problem: string | null }>(`/jobs/${keyPath(key)}/open`),
+    decide: (key: string, decision: 'applied' | 'skipped', words = '') =>
+      post<{ status: string }>(`/jobs/${keyPath(key)}/decide`, decision === 'applied' ? { decision, confirmation: words } : { decision, reason: words }),
+    bringBack: (key: string) => post<{ status: string }>(`/jobs/${keyPath(key)}/back`),
+    why: (key: string) => get<Why>(`/jobs/${keyPath(key)}/why`),
+    thumbnail: (key: string) => get<{ png: string }>(`/packets/${keyPath(key)}/thumbnail`),
+    resumeLines: (key: string) => get<ResumeLine[]>(`/packets/${keyPath(key)}/lines`),
+    wrongLine: (key: string, line: ResumeLine) => post<{ ok: boolean }>(`/jobs/${keyPath(key)}/wrong-line`, line),
+    letter: (key: string) => get<LetterText>(`/packets/${keyPath(key)}/letter`),
+    saveLetter: (key: string, text: string) =>
+      post<{ ok: boolean; pdf: boolean; note: string | null }>(`/packets/${keyPath(key)}/letter`, { text }),
+    answers: (key: string) => get<{ fields: FormField[] }>(`/apply/${keyPath(key)}`),
+    readForm: (key: string) => post<Run>(`/apply/${keyPath(key)}/scan`),
     profile: () => get<Profile>('/profile'),
     /** With a name: the prompt that updates that entry, its saved text included. */
     profilePrompt: (kind: PromptKind, name?: string) =>
