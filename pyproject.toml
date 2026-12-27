@@ -60,6 +60,9 @@ embed = [
 [tool.uv]
 # Hiredra runs from the repo root (python -m hiredra.<stage>); it is not built or installed as a package.
 package = false
+# python-jobspy 1.1.x caps regex below 2025, and transformers 5.25 (a security fix, CVE-2026-145808) needs
+# 2025.10.22 or later. JobSpy uses regex for one pattern, the LinkedIn apply link (tests/test_jobspy_source.py).
+override-dependencies = ["regex>=2025.10.22"]
 
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }
