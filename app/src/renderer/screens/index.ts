@@ -16,5 +16,5 @@ export const SCREENS: Screen[] = [
   { id: 'home', title: 'Home', hint: 'Your applications', component: HomeScreen },
   { id: 'run', title: 'Run', hint: 'The run, and the jobs it found', component: RunScreen },
   { id: 'profile', title: 'Profile', hint: 'What every résumé and score is built from', component: ProfileScreen },
-  { id: 'settings', title: 'Settings', hint: 'How the app looks', component: SettingsScreen }
+  { id: 'settings', title: 'Settings', hint: 'The jobs you want, and how the app looks', component: SettingsScreen }
 ]

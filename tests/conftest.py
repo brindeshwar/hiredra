@@ -11,6 +11,12 @@ import pytest
 from hiredra.sourcing.http import HttpClient, HttpConfig
 
 
+@pytest.fixture(autouse=True)
+def _no_user_settings(tmp_path, monkeypatch):
+    """Tests never read the owner's data/settings.yml: each starts with no settings file (#90)."""
+    monkeypatch.setenv("HIREDRA_SETTINGS", str(tmp_path / "settings.yml"))
+
+
 @pytest.fixture()
 def http_factory():
     """Build HttpClient(s) wired to a MockTransport handler and a no-op sleep."""

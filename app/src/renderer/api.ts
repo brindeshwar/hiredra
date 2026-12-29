@@ -163,6 +163,28 @@ export type ProfileCheck = {
 export type RescoreNeeded = { needed: boolean; jobs: number; links: { token: string; node: string }[] }
 export type PromptKind = 'project' | 'job' | 'certification'
 
+export type FieldKey = 'agent_llm' | 'backend' | 'data' | 'ml' | 'generic_swe' | 'other'
+export type TitleLists = { keep: string[]; drop: string[]; off_field: string[]; off_field_unless: string[] }
+/** Where a list the run uses comes from: worked out from the roles, changed by hand, or the starting list. */
+export type SetFrom = 'roles' | 'hand' | 'start'
+export type Sets = {
+  indeed: { from: SetFrom; value: string[] }
+  linkedin: { from: SetFrom; value: string[] }
+  titles: { from: SetFrom; value: TitleLists | null }
+  fields: { from: SetFrom; value: Record<FieldKey, number> }
+}
+export type Site = 'indeed' | 'linkedin'
+export type RolesView = {
+  picked: { name: string; field: string | null }[]
+  related: { name: string; field: string | null; ticked: boolean }[]
+  posted: Record<Site, number>
+  sets: Sets
+  fields: Record<FieldKey, string>
+  caps: Record<Site, number>
+}
+export type RolesSave = { picked: string[]; also: string[]; posted: Record<Site, number>; by_hand: Partial<Record<keyof Sets, unknown>> }
+export type LibraryRole = { name: string; field: string; jobs: number }
+
 export type Bridge = {
   call: (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<unknown>
   sidecarStatus: () => Promise<{ state: string; detail: string }>
@@ -224,6 +246,10 @@ export function makeApi(bridge: Bridge) {
     takeBack: (key: string, id: number) => post<Application>(`/applications/${keyPath(key)}/take-back`, { id }),
     saveContact: (key: string, c: { name: string; about: string; link: string; id?: number }) =>
       post<Application>(`/applications/${keyPath(key)}/contacts`, c),
+    roles: () => get<RolesView>('/settings/roles'),
+    saveRoles: (body: RolesSave) => post<RolesView>('/settings/roles', body),
+    resetRoles: (what: keyof Sets | 'all') => post<RolesView>('/settings/roles/reset', { what }),
+    searchRoles: (q: string) => get<LibraryRole[]>(`/library/roles?q=${encodeURIComponent(q)}`),
     profile: () => get<Profile>('/profile'),
     /** With a name: the prompt that updates that entry, its saved text included. */
     profilePrompt: (kind: PromptKind, name?: string) =>

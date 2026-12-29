@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import csv
 from collections.abc import Mapping
-from dataclasses import MISSING, dataclass, fields
+from dataclasses import MISSING, dataclass, fields, replace
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -237,6 +237,30 @@ def _belt(raw: Any) -> BeltConfig:
                       status_minutes=belt.status_minutes, max_saves_waiting=belt.max_saves_waiting)  # fmt: skip
 
 
+def _with_roles(js: JobSpyConfig) -> JobSpyConfig:
+    """The searches and their "posted within" days from the user's Roles setting (``hiredra/settings.py``), where
+    it sets them; the run config's own where it does not."""
+    from hiredra import settings
+
+    data = settings.read()
+    if data.get("roles") is None:
+        return js
+    r = settings.roles(data)
+    use = settings.in_use(r)
+    _, indeed = use["indeed"]
+    _, linkedin = use["linkedin"]
+    default = replace(js.default_query, hours_old=r.posted["indeed"] * 24)
+    if indeed:
+        default = replace(default, search_terms=tuple(indeed))
+    out = replace(js, default_query=default)
+    if js.linkedin_query is not None:
+        li = replace(js.linkedin_query, hours_old=r.posted["linkedin"] * 24)
+        if linkedin:
+            li = replace(li, search_terms=tuple(linkedin))
+        out = replace(out, linkedin_query=li)
+    return out
+
+
 def load_run_config(path: str | Path) -> RunConfig:
     path = Path(path)
     doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
@@ -258,7 +282,7 @@ def load_run_config(path: str | Path) -> RunConfig:
         kind=kind,
         config_name=path.name,
         boards=_boards(doc.get("boards"), path),
-        jobspy=_build(JobSpyConfig, doc.get("jobspy"), "jobspy"),
+        jobspy=_with_roles(_build(JobSpyConfig, doc.get("jobspy"), "jobspy")),
         http=_build(HttpConfig, doc.get("http"), "http"),
         pacing=_build(Pacing, doc.get("pacing"), "pacing"),
         path2_enabled=bool(path2.get("enabled", False)),

@@ -1,16 +1,39 @@
-// Settings: for now only the look of the app.
+// Settings (#86): a menu of pages on the left. Each page is added here as it is built.
 
 import { useState } from 'react'
+import type { ScreenProps } from '.'
 import { savedTheme, setTheme, THEMES, type Theme } from '../theme'
+import { Roles } from './Roles'
+
+const PAGES = [
+  { id: 'roles', title: 'Roles' },
+  { id: 'look', title: 'Look' }
+] as const
+type Page = (typeof PAGES)[number]['id']
+
+export function SettingsScreen({ api }: ScreenProps) {
+  const [page, setPage] = useState<Page>('roles')
+  return (
+    <div className="settings">
+      <nav className="settings-menu" aria-label="Settings pages">
+        {PAGES.map((p) => (
+          <button key={p.id} aria-current={p.id === page ? 'page' : undefined} onClick={() => setPage(p.id)}>
+            {p.title}
+          </button>
+        ))}
+      </nav>
+      {page === 'roles' ? <Roles api={api} /> : <Look />}
+    </div>
+  )
+}
 
 const NAMES: Record<Theme, string> = { system: 'Same as computer', light: 'Light', dark: 'Dark' }
 
-export function SettingsScreen() {
+function Look() {
   const [theme, setChosen] = useState(savedTheme)
   return (
-    <div>
-      <div className="screen-head"><h1>Settings</h1></div>
-      <h2>Look</h2>
+    <div className="settings-page">
+      <h1>Look</h1>
       <div className="tabs">
         {THEMES.map((t) => (
           <button

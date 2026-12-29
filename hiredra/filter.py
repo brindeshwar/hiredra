@@ -23,7 +23,8 @@ import argparse
 import math
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
@@ -55,13 +56,16 @@ class FilterConfig:
     english_only: bool = True
     heading_senior_terms: tuple[str, ...] = ()
     senior_title_level: int | None = None  # drop "Software Engineer 3" / "SDE - L4" from this level up
+    roles: tuple[str, ...] = ()  # the Roles setting (#90): when set, the title check is by role, not by the word lists
 
 
 def load_filter_config(path: Path | str = DEFAULT_CONFIG_PATH) -> FilterConfig:
+    """The filter's lists from ``path``, with the user's Roles setting over them (``hiredra/settings.py``): the
+    title lists changed by hand, or the picked roles; with neither, the lists in ``path`` stand."""
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     location = data.get("location") or {}
     language = data.get("language") or {}
-    return FilterConfig(
+    config = FilterConfig(
         allow=tuple(data.get("allow") or ()),
         block=tuple(data.get("block") or ()),
         off_bucket=tuple(data.get("off_bucket") or ()),
@@ -74,6 +78,21 @@ def load_filter_config(path: Path | str = DEFAULT_CONFIG_PATH) -> FilterConfig:
         heading_senior_terms=tuple(data.get("heading_senior_terms") or ()),
         senior_title_level=data.get("senior_title_level"),
     )
+    from hiredra import settings
+
+    r = settings.load_roles()
+    source, titles = settings.in_use(r)["titles"]
+    if source == "hand":
+        return replace(
+            config,
+            allow=tuple(titles["keep"]),
+            block=tuple(titles["drop"]),
+            off_bucket=tuple(titles["off_field"]),
+            off_bucket_exempt=tuple(titles["off_field_unless"]),
+        )
+    if source == "roles":
+        return replace(config, roles=r.wanted)
+    return config
 
 
 def _contains_term(text: str, term: str) -> bool:
@@ -537,9 +556,23 @@ class RoleTypeResult:
     reason: str | None
 
 
+@lru_cache(maxsize=4)
+def _role_match(roles: tuple[str, ...]):
+    from hiredra.library import load
+
+    return load().roles(list(roles))
+
+
 def passes_role_type(title: str | None, config: FilterConfig) -> RoleTypeResult:
-    """Title only, no JD-body fallback. BLOCK wins if a title hits both. An OFF-BUCKET term (frontend, QA, ...)
+    """Title only, no JD-body fallback. With picked roles (``config.roles``), a title that is a library role is kept
+    when that role was picked, and a title that is no library role when it names a picked one. Otherwise the word
+    lists: BLOCK wins if a title hits both. An OFF-BUCKET term (frontend, QA, ...)
     drops the title too, unless it also names backend or full stack (``off_bucket_exempt``)."""
+    if config.roles:
+        keep, how, role = _role_match(config.roles).judge(title or "")
+        if keep:
+            return RoleTypeResult(True, None)
+        return RoleTypeResult(False, f"role '{role}' not picked" if how == "not picked" else "names no picked role")
     block_term = title_hits(title, config.block)
     if block_term:
         return RoleTypeResult(False, f"block term '{block_term}'")

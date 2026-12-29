@@ -79,6 +79,65 @@ impl Library {
             .map(|v| v.iter().take(limit).cloned().collect())
             .unwrap_or_default()
     }
+
+    /// A matcher for the roles a user picked (the Roles setting): see `Roles.judge`.
+    fn roles(&self, picked: Vec<String>) -> PyResult<Roles> {
+        let index = self
+            .inner
+            .indexes
+            .get("roles")
+            .ok_or_else(|| PyKeyError::new_err("roles"))?;
+        Ok(Roles {
+            inner: lib::titles::RoleMatch::new(index.entries(), &picked),
+        })
+    }
+
+    /// The named roles as (name, field, count of jobs); a name the library lacks is left out.
+    fn roles_info(&self, names: Vec<String>) -> PyResult<Vec<(String, String, u64)>> {
+        let index = self
+            .inner
+            .indexes
+            .get("roles")
+            .ok_or_else(|| PyKeyError::new_err("roles"))?;
+        let by: std::collections::HashMap<&str, &lib::Entry> = index
+            .entries()
+            .iter()
+            .map(|e| (e.name.as_str(), e))
+            .collect();
+        Ok(names
+            .iter()
+            .filter_map(|n| by.get(n.as_str()))
+            .map(|e| (e.name.clone(), e.group.clone(), e.count))
+            .collect())
+    }
+}
+
+/// The roles one user picked, checked against job titles.
+#[pyclass(frozen, module = "hiredra_library")]
+struct Roles {
+    inner: lib::titles::RoleMatch,
+}
+
+#[pymethods]
+impl Roles {
+    /// (keep, how, role) for a title. `how` is "picked" or "not picked" when the title is that library role,
+    /// "names" when it is no library role but names a picked one, and "none" otherwise (role is then "").
+    fn judge(&self, title: &str) -> (bool, &'static str, String) {
+        use lib::titles::Verdict;
+        let v = self.inner.judge(title);
+        let keep = v.keep();
+        match v {
+            Verdict::Picked(r) => (keep, "picked", r.to_owned()),
+            Verdict::NotPicked(r) => (keep, "not picked", r.to_owned()),
+            Verdict::Names(r) => (keep, "names", r.to_owned()),
+            Verdict::NoRole => (keep, "none", String::new()),
+        }
+    }
+
+    /// The library role a title is, if any.
+    fn role_of(&self, title: &str) -> Option<String> {
+        self.inner.role_of(title).map(str::to_owned)
+    }
 }
 
 /// The skill dictionary tagger, with the same rules as `hiredra/skilltag.py`.
@@ -106,5 +165,6 @@ impl Tagger {
 #[pymodule]
 fn hiredra_library(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Library>()?;
+    m.add_class::<Roles>()?;
     m.add_class::<Tagger>()
 }
