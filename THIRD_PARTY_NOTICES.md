@@ -18,6 +18,10 @@ for the data rows, to read their published data on the owner's machine.
 | [GeoNames](https://www.geonames.org/) (via freehire) | CC BY 4.0 | The `cities1000` place names and countries in `hiredra/geonames_cities.tsv` (freehire's export of it, unchanged). | `hiredra/geonames_cities.tsv` |
 | [open-jobs](https://github.com/elliottdehn/open-jobs) | CC0 1.0 | `tools/locparse.py`, ported to Python module `hiredra/location.py`, with its bare-city table copied as `hiredra/city_countries.json`. Its published job export: the `enrichment_json` skill fields (market skill vocabulary) and the per-ATS crawled postings. Its board roster `slugs.json`. | `hiredra/location.py`, `hiredra/city_countries.json`, `hiredra/graph/harvest.py`, `discovery/harvest.py`, `scripts/generate_company_list.py` |
 | [Archivo](https://github.com/Omnibus-Type/Archivo) (The Archivo Project Authors), packaged by [Fontsource](https://fontsource.org) | SIL Open Font License 1.1 | The desktop app's typeface, bundled unchanged from the npm package. The outlines of h, d, r and a are part of the logo. | `app/package.json`, `app/src/renderer/logo.ts` |
+| [proselint](https://github.com/amperser/proselint) | BSD 3-Clause | The words and phrases of three of its checks (`industrial_language/corporate_speak`, `jargon`, `commercialese`), copied as data into the résumé wording kind "buzzword". No code is copied or run. | `library/wording.tsv` |
+| [weasel-words](https://www.npmjs.com/package/weasel-words) (Brian Ford), used by write-good | MIT | Its list of weasel words, copied as data into the résumé wording kind "filler". No code is copied or run. | `library/wording.tsv` |
+| [no-cliches](https://github.com/duereg/no-cliches) (Matt Blair), used by write-good | MIT | Its list of clichés, copied as data into the résumé wording kind "filler". No code is copied or run. | `library/wording.tsv` |
+| [tz database](https://www.iana.org/time-zones) `iso3166.tab` (via the `tzdata` package) | Public domain | The two-letter country codes and names, with three names written out in full. | `library/countries.tsv` |
 
 Versions read: career-ops at commit `fe06051`, OpenJobs at `cdcc533`, open-jobs at `a2d88f4`, freehire at `8b55a65` (the skill dictionary at `0e715dfc`), ats-scrapers at `6b44a1b`.
 
@@ -100,6 +104,48 @@ Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Arch
 ```
 
 Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+
+### proselint (BSD 3-Clause)
+
+Copyright © 2014–2015, Jordan Suchow, Michael Pacer, and Lara A. Ross 
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+### weasel-words (MIT)
+
+Copyright (c) Brian Ford (author of the package, which ships no licence file; its package.json says MIT). The MIT License text is the same as no-cliches' below.
+
+### no-cliches (MIT)
+
+The MIT License (MIT)
+
+Copyright (c) 2021 Matt Blair
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### open-jobs (CC0 1.0 Universal)
 

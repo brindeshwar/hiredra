@@ -134,6 +134,27 @@ score = w_domain * domain_fit + w_skills * coverage - w_gap * gap_distance
 - **The cover letter** is written by a model and may only state facts from the profile; a code claim gate checks it.
 - **Which jobs:** the 25 best new jobs of a run, best first. A job found closed on its board never gets one.
 
+## The library (Rust)
+
+The search box and the word lists behind Settings (#88, #89): roles with their field and related roles, level
+words, senior phrases, résumé wording, places and countries. The folder `library/` holds plain tab-separated files;
+every number in them is counted from the jobs by `rust/library` (`build-library`), and the hand-chosen parts are a
+short list of candidate level words, the key words phrases are mined around, and `library/sources/wording.tsv`.
+
+- **Roles:** job titles with level words taken out ("Sr. Back-End Engineer" files under "backend engineer"), kept
+  when 20 or more jobs use them, written as most jobs write them. A role's field is the field the model gave its
+  jobs (5 or more read), or else the field whose skills are closest.
+- **Related roles:** roles alike by the skills their jobs ask for (cosine of idf-weighted skill shares, 0.30 or more),
+  the skills found by the dictionary tagger, ported to Rust with identical tags (20,000 jobs compared).
+- **Level words and senior phrases:** the median years the jobs that use them ask. A phrase is a senior sign only
+  when its jobs ask a median of 7 years or more and twice as many of them ask for more than 5 as jobs in general.
+- **Search:** an `fst` index of every word start of every name and spelling; 1 to 3 letter texts are answered from a
+  table made at load; typos (a swap is one) through tantivy's Levenshtein automata, only when nothing matches as
+  typed. Text scans are one Aho-Corasick pass on whole words. Measured on real data (2026-12-29): 2.7 µs a keystroke
+  for roles and 5.2 µs for places, 18.8 µs to check a job text for every level word and senior phrase.
+- **Link:** a Python module (`hiredra_library`, PyO3), built by maturin when the environment is synced and loaded in
+  the same process; `hiredra/library.py` loads the folder once.
+
 ## Planned stages
 
 - **Autofill:** reads the form, fills only verified facts, leaves a pause list for the human, and may
@@ -148,6 +169,7 @@ score = w_domain * domain_fit + w_skills * coverage - w_gap * gap_distance
 | Tool | Why |
 |---|---|
 | Python | One language for the pipeline and every agent. |
+| Rust (the library) | The search box and text scans in microseconds; the owner's direction for later parts. |
 | Electron + React (desktop app) | One workspace to run and approve everything, with a controllable embedded browser. |
 | Postgres + pgvector | One store for state and vectors; real locks and transactions. |
 | psycopg 3, hand-written SQL | Small, explicit queries; no ORM to learn or fight. |

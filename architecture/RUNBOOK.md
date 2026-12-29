@@ -137,6 +137,7 @@ and comparing every table's row count. It keeps the newest 8 dated folders.
 | The owner changed the profile (`data/profile/profile.md`) | **Re-score now** on the app's Profile screen, or `python -m hiredra.rescore`: matches the skills, puts them in the graph, embeds new ones and re-scores. It stops and asks when a skill may be one the graph already knows; in the app, answer and it goes on. Without the app: `python -m hiredra.graph overlay`, approve the links, `overlay --apply`, `python -m hiredra.graph sync`, `python -m hiredra.scoring run` |
 | New merges to review | `python -m hiredra.graph merges` (a dry run that writes the plan), then the owner reviews it, then `python -m hiredra.graph merges --apply`, then `python -m hiredra.scoring run --force` |
 | Board list changes | `python -m hiredra.sourcing boards ...` (see `--help`) |
+| Rebuilding the library (roles, related roles, level words, senior phrases, résumé wording, places) | `cargo run --release --features build --bin build-library --manifest-path rust/Cargo.toml` from the repo root: reads the jobs (nothing changes in the database) and the downloaded lists in `data/library/sources/`, writes `library/*.tsv`, about 80 s. Worth running after runs that read many new jobs; the files go in a PR like any change |
 | Re-calibrating weights | `python -m hiredra.scoring calibrate`: deliberate, dry run first; never part of a routine run |
 
 ## 7. Later stages

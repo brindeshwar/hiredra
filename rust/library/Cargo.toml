@@ -1,0 +1,25 @@
+[package]
+name = "hiredra-library"
+version = "0.1.0"
+description = "Hiredra's library (roles, levels, phrases, résumé wording, places) and its search"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+aho-corasick = "=1.1.5"
+fst = "=0.4.7"
+levenshtein_automata = "=0.2.1"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+postgres = { version = "=0.19.15", optional = true }
+
+[features]
+# The library build reads the database; the search and the Python link do not need it.
+build = ["dep:postgres"]
+
+[[bin]]
+name = "build-library"
+path = "src/bin/build_library.rs"
+required-features = ["build"]

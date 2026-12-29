@@ -350,6 +350,7 @@ source = { virtual = "." }
 dependencies = [
     { name = "duckdb" },
     { name = "fastapi" },
+    { name = "hiredra-library" },
     { name = "httpx" },
     { name = "langchain" },
     { name = "langchain-google-genai" },
@@ -383,6 +384,7 @@ embed = [
 requires-dist = [
     { name = "duckdb", specifier = ">=1.1" },
     { name = "fastapi", specifier = ">=0.162.5" },
+    { name = "hiredra-library", directory = "rust/python" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "langchain", specifier = "==1.4.1" },
     { name = "langchain-google-genai", specifier = "==4.4.0" },
@@ -410,6 +412,11 @@ embed = [
     { name = "sentence-transformers", specifier = "==6.2.0" },
     { name = "torch", specifier = "==2.14.1", index = "https://download.pytorch.org/whl/cpu" },
 ]
+
+[[package]]
+name = "hiredra-library"
+version = "0.1.0"
+source = { directory = "rust/python" }
 
 [[package]]
 name = "httpcore"

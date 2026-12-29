@@ -40,3 +40,6 @@ docs/
 # data (scripts/generate_company_list.py), not hand-authored config. The
 # curated config/companies.yml stays tracked.
 config/companies.wide.yml
+
+# Rust build output (#89)
+rust/target/

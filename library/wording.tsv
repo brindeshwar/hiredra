@@ -1,0 +1,835 @@
+name	group	count
+responsible for	vague	0
+worked on	vague	0
+helped	vague	0
+assisted	vague	0
+participated in	vague	0
+involved in	vague	0
+tasked with	vague	0
+duties included	vague	0
+in charge of	vague	0
+spearheaded	buzzword	0
+leveraged	buzzword	0
+leverage	buzzword	0
+leveraging	buzzword	0
+utilized	buzzword	0
+utilize	buzzword	0
+utilizing	buzzword	0
+synergy	buzzword	0
+cutting-edge	buzzword	0
+cutting edge	buzzword	0
+state-of-the-art	buzzword	0
+state of the art	buzzword	0
+robust	buzzword	0
+seamless	buzzword	0
+seamlessly	buzzword	0
+innovative	buzzword	0
+streamlined	buzzword	0
+empowered	buzzword	0
+orchestrated	buzzword	0
+championed	buzzword	0
+fostered	buzzword	0
+pivotal	buzzword	0
+holistic	buzzword	0
+transformative	buzzword	0
+next-gen	buzzword	0
+next-generation	buzzword	0
+world-class	buzzword	0
+best-in-class	buzzword	0
+showcasing	buzzword	0
+comprehensive	buzzword	0
+passionate	self_praise	0
+hardworking	self_praise	0
+hard-working	self_praise	0
+results-driven	self_praise	0
+detail-oriented	self_praise	0
+team player	self_praise	0
+go-getter	self_praise	0
+self-starter	self_praise	0
+highly motivated	self_praise	0
+motivated	self_praise	0
+dynamic	self_praise	0
+dedicated	self_praise	0
+enthusiastic	self_praise	0
+proven track record	self_praise	0
+highly skilled	self_praise	0
+quick learner	self_praise	0
+fast learner	self_praise	0
+strategic thinker	self_praise	0
+excellent communication skills	self_praise	0
+led a team	seniority	0
+led the team	seniority	0
+managed a team	seniority	0
+managed	seniority	0
+directed	seniority	0
+headed	seniority	0
+oversaw	seniority	0
+supervised	seniority	0
+mentored	seniority	0
+architected	seniority	0
+set the technical direction	seniority	0
+successfully	filler	0
+various	filler	0
+in order to	filler	0
+really	filler	0
+basically	filler	0
+actually	filler	0
+at the end of the day	buzzword	0
+back to the drawing board	buzzword	0
+hit the ground running	buzzword	0
+get the ball rolling	buzzword	0
+low-hanging fruit	buzzword	0
+thrown under the bus	buzzword	0
+think outside the box	buzzword	0
+let's touch base	buzzword	0
+get my manager's blessing	buzzword	0
+it's on my radar	buzzword	0
+ping me	buzzword	0
+i don't have the bandwidth	buzzword	0
+no brainer	buzzword	0
+par for the course	buzzword	0
+bang for your buck	buzzword	0
+move the goal post	buzzword	0
+apples to apples	buzzword	0
+win-win	buzzword	0
+circle back around	buzzword	0
+all hands on deck	buzzword	0
+take this offline	buzzword	0
+drill-down	buzzword	0
+elephant in the room	buzzword	0
+on my plate	buzzword	0
+in the affirmative	buzzword	0
+in the negative	buzzword	0
+agendize	buzzword	0
+per your order	buzzword	0
+per your request	buzzword	0
+disincentivize	buzzword	0
+acknowledging yours of	buzzword	0
+beg to advise	buzzword	0
+enclosed herewith	buzzword	0
+enclosed please find	buzzword	0
+further to yours of	buzzword	0
+further to your letter	buzzword	0
+in regard to	buzzword	0
+in the amount of	buzzword	0
+of even date	buzzword	0
+pending receipt of	buzzword	0
+please be advised that	buzzword	0
+please return same	buzzword	0
+pleasure of a reply	buzzword	0
+pursuant to your request	buzzword	0
+regarding the matter	buzzword	0
+regret to inform	buzzword	0
+thanking you in advance	buzzword	0
+the undersigned	buzzword	0
+this acknowledges your letter	buzzword	0
+we are pleased to note	buzzword	0
+with regard to	buzzword	0
+your favor has come to hand	buzzword	0
+yours of even date	buzzword	0
+are a number	filler	0
+clearly	filler	0
+completely	filler	0
+exceedingly	filler	0
+excellent	filler	0
+extremely	filler	0
+fairly	filler	0
+few	filler	0
+huge	filler	0
+interestingly	filler	0
+is a number	filler	0
+largely	filler	0
+many	filler	0
+mostly	filler	0
+obviously	filler	0
+quite	filler	0
+relatively	filler	0
+remarkably	filler	0
+several	filler	0
+significantly	filler	0
+substantially	filler	0
+surprisingly	filler	0
+tiny	filler	0
+vast	filler	0
+very	filler	0
+too many	filler	0
+too few	filler	0
+too 	filler	0
+a chip off the old block	filler	0
+a clean slate	filler	0
+a dark and stormy night	filler	0
+a far cry	filler	0
+a fine kettle of fish	filler	0
+a loose cannon	filler	0
+a penny saved is a penny earned	filler	0
+a tough row to hoe	filler	0
+a word to the wise	filler	0
+ace in the hole	filler	0
+acid test	filler	0
+add insult to injury	filler	0
+against all odds	filler	0
+air your dirty laundry	filler	0
+all fun and games	filler	0
+all in a day's work	filler	0
+all thumbs	filler	0
+all your eggs in one basket	filler	0
+all's fair in love and war	filler	0
+all's well that ends well	filler	0
+almighty dollar	filler	0
+american as apple pie	filler	0
+an axe to grind	filler	0
+armed to the teeth	filler	0
+as luck would have it	filler	0
+as old as time	filler	0
+as the crow flies	filler	0
+at loose ends	filler	0
+at my wits end	filler	0
+avoid like the plague	filler	0
+babe in the woods	filler	0
+back against the wall	filler	0
+back in the saddle	filler	0
+back to square one	filler	0
+bad to the bone	filler	0
+badge of honor	filler	0
+bald faced liar	filler	0
+ballpark figure	filler	0
+banging your head against a brick wall	filler	0
+baptism by fire	filler	0
+barking up the wrong tree	filler	0
+bat out of hell	filler	0
+be all and end all	filler	0
+beat a dead horse	filler	0
+beat around the bush	filler	0
+beggars can't be choosers	filler	0
+behind the eight ball	filler	0
+bend over backwards	filler	0
+benefit of the doubt	filler	0
+bent out of shape	filler	0
+best thing since sliced bread	filler	0
+bet your bottom dollar	filler	0
+better half	filler	0
+better late than never	filler	0
+better mousetrap	filler	0
+better safe than sorry	filler	0
+between a rock and a hard place	filler	0
+beyond the pale	filler	0
+bide your time	filler	0
+big as life	filler	0
+big cheese	filler	0
+big fish in a small pond	filler	0
+big man on campus	filler	0
+bigger they are the harder they fall	filler	0
+bird in the hand	filler	0
+bird's eye view	filler	0
+birds and the bees	filler	0
+birds of a feather flock together	filler	0
+bit the hand that feeds you	filler	0
+bite the bullet	filler	0
+bite the dust	filler	0
+bitten off more than he can chew	filler	0
+black as coal	filler	0
+black as pitch	filler	0
+black as the ace of spades	filler	0
+blast from the past	filler	0
+bleeding heart	filler	0
+blessing in disguise	filler	0
+blind ambition	filler	0
+blind as a bat	filler	0
+blind leading the blind	filler	0
+blood is thicker than water	filler	0
+blood sweat and tears	filler	0
+blow off steam	filler	0
+blow your own horn	filler	0
+blushing bride	filler	0
+boils down to	filler	0
+bolt from the blue	filler	0
+bone to pick	filler	0
+bored stiff	filler	0
+bored to tears	filler	0
+bottomless pit	filler	0
+boys will be boys	filler	0
+bright and early	filler	0
+brings home the bacon	filler	0
+broad across the beam	filler	0
+broken record	filler	0
+brought back to reality	filler	0
+bull by the horns	filler	0
+bull in a china shop	filler	0
+burn the midnight oil	filler	0
+burning question	filler	0
+burning the candle at both ends	filler	0
+burst your bubble	filler	0
+bury the hatchet	filler	0
+busy as a bee	filler	0
+by hook or by crook	filler	0
+call a spade a spade	filler	0
+called onto the carpet	filler	0
+calm before the storm	filler	0
+can of worms	filler	0
+can't cut the mustard	filler	0
+can't hold a candle to	filler	0
+case of mistaken identity	filler	0
+cat got your tongue	filler	0
+cat's meow	filler	0
+caught in the crossfire	filler	0
+caught red-handed	filler	0
+checkered past	filler	0
+chomping at the bit	filler	0
+cleanliness is next to godliness	filler	0
+clear as a bell	filler	0
+clear as mud	filler	0
+close to the vest	filler	0
+cock and bull story	filler	0
+cold shoulder	filler	0
+come hell or high water	filler	0
+cool as a cucumber	filler	0
+cost a king's ransom	filler	0
+count your blessings	filler	0
+crack of dawn	filler	0
+crash course	filler	0
+creature comforts	filler	0
+cross that bridge when you come to it	filler	0
+crushing blow	filler	0
+cry like a baby	filler	0
+cry me a river	filler	0
+cry over spilt milk	filler	0
+crystal clear	filler	0
+curiosity killed the cat	filler	0
+cut and dried	filler	0
+cut through the red tape	filler	0
+cut to the chase	filler	0
+cute as a bugs ear	filler	0
+cute as a button	filler	0
+cute as a puppy	filler	0
+cuts to the quick	filler	0
+dark before the dawn	filler	0
+dead as a doornail	filler	0
+devil is in the details	filler	0
+dime a dozen	filler	0
+divide and conquer	filler	0
+dog and pony show	filler	0
+dog days	filler	0
+dog eat dog	filler	0
+dog tired	filler	0
+don't burn your bridges	filler	0
+don't count your chickens	filler	0
+don't look a gift horse in the mouth	filler	0
+don't rock the boat	filler	0
+don't step on anyone's toes	filler	0
+don't take any wooden nickels	filler	0
+down and out	filler	0
+down at the heels	filler	0
+down in the dumps	filler	0
+down the hatch	filler	0
+down to earth	filler	0
+draw the line	filler	0
+dressed to kill	filler	0
+dressed to the nines	filler	0
+drives me up the wall	filler	0
+dull as dishwater	filler	0
+dyed in the wool	filler	0
+eagle eye	filler	0
+ear to the ground	filler	0
+early bird catches the worm	filler	0
+easier said than done	filler	0
+easy as pie	filler	0
+eat your heart out	filler	0
+eat your words	filler	0
+eleventh hour	filler	0
+even the playing field	filler	0
+every dog has its day	filler	0
+every fiber of my being	filler	0
+everything but the kitchen sink	filler	0
+eye for an eye	filler	0
+face the music	filler	0
+facts of life	filler	0
+fair weather friend	filler	0
+fall by the wayside	filler	0
+fan the flames	filler	0
+feast or famine	filler	0
+feather your nest	filler	0
+feathered friends	filler	0
+few and far between	filler	0
+fifteen minutes of fame	filler	0
+filthy vermin	filler	0
+fine kettle of fish	filler	0
+fish out of water	filler	0
+fishing for a compliment	filler	0
+fit as a fiddle	filler	0
+fit the bill	filler	0
+fit to be tied	filler	0
+flash in the pan	filler	0
+flat as a pancake	filler	0
+flip your lid	filler	0
+flog a dead horse	filler	0
+fly by night	filler	0
+fly the coop	filler	0
+follow your heart	filler	0
+for all intents and purposes	filler	0
+for the birds	filler	0
+for what it's worth	filler	0
+force of nature	filler	0
+force to be reckoned with	filler	0
+forgive and forget	filler	0
+fox in the henhouse	filler	0
+free and easy	filler	0
+free as a bird	filler	0
+fresh as a daisy	filler	0
+full steam ahead	filler	0
+fun in the sun	filler	0
+gentle as a lamb	filler	0
+get a kick out of	filler	0
+get a leg up	filler	0
+get down and dirty	filler	0
+get the lead out	filler	0
+get to the bottom of	filler	0
+get your feet wet	filler	0
+gets my goat	filler	0
+gilding the lily	filler	0
+give and take	filler	0
+go against the grain	filler	0
+go at it tooth and nail	filler	0
+go for broke	filler	0
+go him one better	filler	0
+go the extra mile	filler	0
+go with the flow	filler	0
+goes without saying	filler	0
+good as gold	filler	0
+good deed for the day	filler	0
+good things come to those who wait	filler	0
+good time was had by all	filler	0
+good times were had by all	filler	0
+greased lightning	filler	0
+greek to me	filler	0
+green thumb	filler	0
+green-eyed monster	filler	0
+grist for the mill	filler	0
+growing like a weed	filler	0
+hair of the dog	filler	0
+hand to mouth	filler	0
+happy as a clam	filler	0
+happy as a lark	filler	0
+hasn't a clue	filler	0
+have a nice day	filler	0
+have high hopes	filler	0
+have the last laugh	filler	0
+haven't got a row to hoe	filler	0
+head honcho	filler	0
+head over heels	filler	0
+hear a pin drop	filler	0
+heard it through the grapevine	filler	0
+heart's content	filler	0
+heavy as lead	filler	0
+hem and haw	filler	0
+high and dry	filler	0
+high and mighty	filler	0
+high as a kite	filler	0
+hit paydirt	filler	0
+hold your head up high	filler	0
+hold your horses	filler	0
+hold your own	filler	0
+hold your tongue	filler	0
+honest as the day is long	filler	0
+horns of a dilemma	filler	0
+horse of a different color	filler	0
+hot under the collar	filler	0
+hour of need	filler	0
+i beg to differ	filler	0
+icing on the cake	filler	0
+if the shoe fits	filler	0
+if the shoe were on the other foot	filler	0
+in a jam	filler	0
+in a jiffy	filler	0
+in a nutshell	filler	0
+in a pig's eye	filler	0
+in a pinch	filler	0
+in a word	filler	0
+in hot water	filler	0
+in the gutter	filler	0
+in the nick of time	filler	0
+in the thick of it	filler	0
+in your dreams	filler	0
+it ain't over till the fat lady sings	filler	0
+it goes without saying	filler	0
+it takes all kinds	filler	0
+it takes one to know one	filler	0
+it's a small world	filler	0
+it's only a matter of time	filler	0
+ivory tower	filler	0
+jack of all trades	filler	0
+jockey for position	filler	0
+jog your memory	filler	0
+joined at the hip	filler	0
+judge a book by its cover	filler	0
+jump down your throat	filler	0
+jump in with both feet	filler	0
+jump on the bandwagon	filler	0
+jump the gun	filler	0
+jump to conclusions	filler	0
+just the ticket	filler	0
+justice is blind	filler	0
+keep a stiff upper lip	filler	0
+keep an eye on	filler	0
+keep the home fires burning	filler	0
+keep up with the joneses	filler	0
+keep your chin up	filler	0
+keep your fingers crossed	filler	0
+kick the bucket	filler	0
+kick up your heels	filler	0
+kick your feet up	filler	0
+kid in a candy store	filler	0
+kill two birds with one stone	filler	0
+kiss of death	filler	0
+knock it out of the park	filler	0
+knock on wood	filler	0
+knock your socks off	filler	0
+know him from adam	filler	0
+know the ropes	filler	0
+know the score	filler	0
+knuckle down	filler	0
+knuckle sandwich	filler	0
+knuckle under	filler	0
+labor of love	filler	0
+ladder of success	filler	0
+land on your feet	filler	0
+lap of luxury	filler	0
+last but not least	filler	0
+last hurrah	filler	0
+last-ditch effort	filler	0
+law of the jungle	filler	0
+law of the land	filler	0
+lay down the law	filler	0
+leaps and bounds	filler	0
+let sleeping dogs lie	filler	0
+let the cat out of the bag	filler	0
+let the good times roll	filler	0
+let your hair down	filler	0
+let's talk turkey	filler	0
+letter perfect	filler	0
+lick your wounds	filler	0
+lies like a rug	filler	0
+life's a bitch	filler	0
+life's a grind	filler	0
+light at the end of the tunnel	filler	0
+lighter than a feather	filler	0
+lighter than air	filler	0
+like clockwork	filler	0
+like father like son	filler	0
+like taking candy from a baby	filler	0
+like the plague	filler	0
+like there's no tomorrow	filler	0
+lion's share	filler	0
+live and learn	filler	0
+live and let live	filler	0
+long and short of it	filler	0
+long lost love	filler	0
+look before you leap	filler	0
+look down your nose	filler	0
+look what the cat dragged in	filler	0
+looking a gift horse in the mouth	filler	0
+looks like death warmed over	filler	0
+loose cannon	filler	0
+lose your head	filler	0
+lose your temper	filler	0
+loud as a horn	filler	0
+lounge lizard	filler	0
+loved and lost	filler	0
+low man on the totem pole	filler	0
+luck of the draw	filler	0
+luck of the irish	filler	0
+make hay while the sun shines	filler	0
+make money hand over fist	filler	0
+make my day	filler	0
+make the best of a bad situation	filler	0
+make the best of it	filler	0
+make your blood boil	filler	0
+man of few words	filler	0
+man's best friend	filler	0
+mark my words	filler	0
+meaningful dialogue	filler	0
+missed the boat on that one	filler	0
+moment in the sun	filler	0
+moment of glory	filler	0
+moment of truth	filler	0
+money to burn	filler	0
+more power to you	filler	0
+more than one way to skin a cat	filler	0
+movers and shakers	filler	0
+moving experience	filler	0
+naked as a jaybird	filler	0
+naked truth	filler	0
+neat as a pin	filler	0
+needle in a haystack	filler	0
+needless to say	filler	0
+neither here nor there	filler	0
+never look back	filler	0
+never say never	filler	0
+nip and tuck	filler	0
+nip it in the bud	filler	0
+no love lost	filler	0
+no skin off my back	filler	0
+no stone unturned	filler	0
+no time like the present	filler	0
+no use crying over spilled milk	filler	0
+nose to the grindstone	filler	0
+not a hope in hell	filler	0
+not a minute's peace	filler	0
+not in my backyard	filler	0
+not playing with a full deck	filler	0
+not the end of the world	filler	0
+not written in stone	filler	0
+nothing to sneeze at	filler	0
+nothing ventured nothing gained	filler	0
+now we're cooking	filler	0
+off the top of my head	filler	0
+off the wagon	filler	0
+off the wall	filler	0
+old hat	filler	0
+older and wiser	filler	0
+older than dirt	filler	0
+older than methuselah	filler	0
+on a roll	filler	0
+on cloud nine	filler	0
+on pins and needles	filler	0
+on the bandwagon	filler	0
+on the money	filler	0
+on the nose	filler	0
+on the rocks	filler	0
+on the spot	filler	0
+on the tip of my tongue	filler	0
+on the wagon	filler	0
+on thin ice	filler	0
+one bad apple doesn't spoil the bushel	filler	0
+one born every minute	filler	0
+one brick short	filler	0
+one foot in the grave	filler	0
+one in a million	filler	0
+one red cent	filler	0
+only game in town	filler	0
+open a can of worms	filler	0
+open and shut case	filler	0
+open the flood gates	filler	0
+opportunity doesn't knock twice	filler	0
+out of pocket	filler	0
+out of the frying pan into the fire	filler	0
+out of the woods	filler	0
+out on a limb	filler	0
+over a barrel	filler	0
+over the hump	filler	0
+pain and suffering	filler	0
+pain in the	filler	0
+panic button	filler	0
+part and parcel	filler	0
+party pooper	filler	0
+pass the buck	filler	0
+patience is a virtue	filler	0
+pay through the nose	filler	0
+penny pincher	filler	0
+perfect storm	filler	0
+pig in a poke	filler	0
+pile it on	filler	0
+pillar of the community	filler	0
+pin your hopes on	filler	0
+pitter patter of little feet	filler	0
+plain as day	filler	0
+plain as the nose on your face	filler	0
+play by the rules	filler	0
+play your cards right	filler	0
+playing the field	filler	0
+playing with fire	filler	0
+pleased as punch	filler	0
+plenty of fish in the sea	filler	0
+point with pride	filler	0
+poor as a church mouse	filler	0
+pot calling the kettle black	filler	0
+pretty as a picture	filler	0
+pull a fast one	filler	0
+pull your punches	filler	0
+pulling your leg	filler	0
+pure as the driven snow	filler	0
+put it in a nutshell	filler	0
+put one over on you	filler	0
+put the cart before the horse	filler	0
+put the pedal to the metal	filler	0
+put your best foot forward	filler	0
+put your foot down	filler	0
+quick as a bunny	filler	0
+quick as a lick	filler	0
+quick as a wink	filler	0
+quick as lightning	filler	0
+quiet as a dormouse	filler	0
+rags to riches	filler	0
+raining buckets	filler	0
+raining cats and dogs	filler	0
+rank and file	filler	0
+rat race	filler	0
+reap what you sow	filler	0
+red as a beet	filler	0
+red herring	filler	0
+reinvent the wheel	filler	0
+rich and famous	filler	0
+rings a bell	filler	0
+ripe old age	filler	0
+ripped me off	filler	0
+rise and shine	filler	0
+road to hell is paved with good intentions	filler	0
+rob peter to pay paul	filler	0
+roll over in the grave	filler	0
+rub the wrong way	filler	0
+ruled the roost	filler	0
+running in circles	filler	0
+sad but true	filler	0
+sadder but wiser	filler	0
+salt of the earth	filler	0
+scared stiff	filler	0
+scared to death	filler	0
+sealed with a kiss	filler	0
+second to none	filler	0
+see eye to eye	filler	0
+seen the light	filler	0
+seize the day	filler	0
+set the record straight	filler	0
+set the world on fire	filler	0
+set your teeth on edge	filler	0
+sharp as a tack	filler	0
+shoot for the moon	filler	0
+shoot the breeze	filler	0
+shot in the dark	filler	0
+shoulder to the wheel	filler	0
+sick as a dog	filler	0
+sigh of relief	filler	0
+sink or swim	filler	0
+skating on thin ice	filler	0
+slept like a log	filler	0
+slinging mud	filler	0
+slippery as an eel	filler	0
+slow as molasses	filler	0
+smart as a whip	filler	0
+smooth as a baby's bottom	filler	0
+sneaking suspicion	filler	0
+snug as a bug in a rug	filler	0
+sow wild oats	filler	0
+speak of the devil	filler	0
+spilled the beans	filler	0
+spinning your wheels	filler	0
+spitting image of	filler	0
+spoke with relish	filler	0
+spread like wildfire	filler	0
+spring to life	filler	0
+squeaky wheel gets the grease	filler	0
+stands out like a sore thumb	filler	0
+start from scratch	filler	0
+stick in the mud	filler	0
+still waters run deep	filler	0
+stitch in time	filler	0
+stop and smell the roses	filler	0
+straight as an arrow	filler	0
+straw that broke the camel's back	filler	0
+strong as an ox	filler	0
+stubborn as a mule	filler	0
+stuff that dreams are made of	filler	0
+stuffed shirt	filler	0
+sweating blood	filler	0
+sweating bullets	filler	0
+take a load off	filler	0
+take one for the team	filler	0
+take the bait	filler	0
+take the bull by the horns	filler	0
+take the plunge	filler	0
+takes one to know one	filler	0
+takes two to tango	filler	0
+the more the merrier	filler	0
+the real deal	filler	0
+the real mccoy	filler	0
+the red carpet treatment	filler	0
+the same old story	filler	0
+there is no accounting for taste	filler	0
+thick as a brick	filler	0
+thick as thieves	filler	0
+thin as a rail	filler	0
+think outside of the box	filler	0
+third time's the charm	filler	0
+this day and age	filler	0
+this hurts me worse than it hurts you	filler	0
+this point in time	filler	0
+three sheets to the wind	filler	0
+through thick and thin	filler	0
+throw in the towel	filler	0
+tie one on	filler	0
+tighter than a drum	filler	0
+time and time again	filler	0
+time is of the essence	filler	0
+tip of the iceberg	filler	0
+tired but happy	filler	0
+to coin a phrase	filler	0
+to each his own	filler	0
+to make a long story short	filler	0
+to the best of my knowledge	filler	0
+toe the line	filler	0
+tongue in cheek	filler	0
+too good to be true	filler	0
+too hot to handle	filler	0
+too numerous to mention	filler	0
+touch with a ten foot pole	filler	0
+tough as nails	filler	0
+trial and error	filler	0
+trials and tribulations	filler	0
+tried and true	filler	0
+trip down memory lane	filler	0
+twist of fate	filler	0
+two cents worth	filler	0
+two peas in a pod	filler	0
+ugly as sin	filler	0
+under the counter	filler	0
+under the gun	filler	0
+under the same roof	filler	0
+under the weather	filler	0
+until the cows come home	filler	0
+unvarnished truth	filler	0
+up the creek	filler	0
+uphill battle	filler	0
+upper crust	filler	0
+upset the applecart	filler	0
+vain attempt	filler	0
+vain effort	filler	0
+vanquish the enemy	filler	0
+vested interest	filler	0
+waiting for the other shoe to drop	filler	0
+wakeup call	filler	0
+warm welcome	filler	0
+watch your p's and q's	filler	0
+watch your tongue	filler	0
+watching the clock	filler	0
+water under the bridge	filler	0
+weather the storm	filler	0
+weed them out	filler	0
+week of sundays	filler	0
+went belly up	filler	0
+wet behind the ears	filler	0
+what goes around comes around	filler	0
+what you see is what you get	filler	0
+when push comes to shove	filler	0
+when the cat's away	filler	0
+white as a sheet	filler	0
+whole ball of wax	filler	0
+whole hog	filler	0
+whole nine yards	filler	0
+wild goose chase	filler	0
+wisdom of the ages	filler	0
+wise as an owl	filler	0
+wolf at the door	filler	0
+words fail me	filler	0
+work like a dog	filler	0
+world weary	filler	0
+worst nightmare	filler	0
+worth its weight in gold	filler	0
+wrong side of the bed	filler	0
+yanking your chain	filler	0
+yappy as a dog	filler	0
+years young	filler	0
+you are what you eat	filler	0
+you can run but you can't hide	filler	0
+you only live once	filler	0
+you're the boss 	filler	0
+young and foolish	filler	0
+young and vibrant	filler	0

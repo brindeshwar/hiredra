@@ -1,0 +1,845 @@
+name	group	count	aliases
+Software Engineer	backend	21595	
+Data Engineer	data	3228	
+Data Scientist	data	2766	
+Mechanical Engineer	other	2389	
+Electrical Engineer	other	2351	
+Systems Engineer	backend	2251	
+AI Engineer	agent_llm	2039	Artificial Intelligence Engineer
+Project Engineer	other	1801	
+Business Analyst	other	1752	
+Full Stack Engineer	generic_swe	1690	Full-Stack Engineer|Fullstack Engineer
+Machine Learning Engineer	ml	1618	ML Engineer
+Manufacturing Engineer	other	1601	
+DevOps Engineer	backend	1577	Dev Ops Engineer
+Financial Analyst	other	1548	
+Backend Engineer	backend	1414	Back-end Engineer|Back End Engineer|Back-End Engineer
+Security Engineer	backend	1399	
+Site Reliability Engineer	backend	1327	SRE Engineer
+Data Analyst	data	1326	
+Forward Deployed Engineer	agent_llm	1313	
+Quality Engineer	other	1313	
+Product Engineer	backend	1271	
+Process Engineer	other	1235	
+Sales Engineer	backend	1190	
+Field Service Engineer	other	1142	
+Solutions Architect	data	1133	
+Software Development Engineer	backend	1130	SDE
+Software Developer	backend	1101	
+Solutions Engineer	backend	1071	
+Member of Technical Staff	backend	1030	MTS
+Platform Engineer	backend	1011	
+Network Engineer	backend	912	
+Solution Architect	backend	860	
+Design Engineer	other	798	
+Full Stack Developer	generic_swe	757	Full-Stack Developer|Fullstack Developer|Full-stack Developer|FullStack Developer
+Test Engineer	backend	731	
+Technical Support Engineer	backend	668	
+Full Stack Software Engineer	generic_swe	657	Full-Stack Software Engineer|Fullstack Software Engineer|Full-stack Software Engineer
+Research Scientist	other	567	
+QA Engineer	generic_swe	565	
+Embedded Software Engineer	backend	546	
+Structural Engineer	other	536	
+Civil Engineer	other	527	
+Frontend Engineer	generic_swe	525	Front-End Engineer|Front End Engineer|Front-end Engineer
+Application Engineer	backend	524	
+Automation Engineer	backend	508	
+Java Developer	backend	504	
+Mechanical Design Engineer	other	480	
+Supplier Quality Engineer	other	467	
+Research Engineer	agent_llm	456	
+Infrastructure Engineer	backend	455	
+Controls Engineer	other	418	
+Analytics Engineer	data	396	
+AI Machine Learning Engineer	agent_llm	390	AI/ML Engineer|ML/AI Engineer|AI ML Engineer
+Cloud Engineer	backend	376	
+Applied AI Engineer	agent_llm	373	
+Hardware Engineer	backend	372	
+System Engineer	backend	368	
+Field Engineer	backend	353	
+Medical Laboratory Scientist	other	345	
+Data Architect	data	333	
+Firmware Engineer	backend	332	
+Finance Analyst	other	325	
+Support Engineer	backend	323	
+Business Systems Analyst	other	322	
+Backend Software Engineer	backend	318	
+Industrial Engineer	other	312	
+Solution Engineer	data	312	
+Systems Administrator	backend	308	
+Applied Scientist	ml	302	
+Software Architect	backend	296	
+Backend Developer	backend	285	Back End Developer|Back-end Developer
+Salesforce Developer	generic_swe	283	
+Maintenance Engineer	other	268	
+Applications Engineer	other	263	
+Python Developer	backend	259	
+Quality Assurance Engineer	generic_swe	256	
+Enterprise Architect	backend	254	
+Product Analyst	data	246	
+Customer Engineer	agent_llm	245	
+Cybersecurity Engineer	backend	241	
+Platform Software Engineer	backend	241	
+Service Engineer	backend	240	
+Operations Analyst	other	235	
+Frontend Developer	generic_swe	228	Front End Developer|Front-End Developer
+Reliability Engineer	other	225	
+Application Security Engineer	backend	224	
+Production Engineer	backend	223	
+DevSecOps Engineer	backend	221	
+FP&A Analyst	other	215	
+Mobile Engineer	generic_swe	215	
+R&D Engineer	other	215	
+Technical Architect	backend	215	
+QA Automation Engineer	generic_swe	212	
+GTM Engineer	other	211	
+Database Administrator	backend	206	
+Product Security Engineer	backend	205	
+System Administrator	backend	203	
+Custom Software Engineer	backend	200	
+Core Infrastructure Engineer	backend	199	
+Quantitative Researcher	ml	197	
+Compliance Analyst	other	194	
+Electrical Design Engineer	other	193	
+ServiceNow Developer	generic_swe	182	
+Systems Analyst	backend	182	
+Tax Analyst	other	182	
+Research Analyst	data	180	
+Data Platform Engineer	data	179	
+Equipment Engineer	other	179	
+Customer Support Engineer	backend	177	
+Facilities Engineer	other	175	
+AI Architect	agent_llm	173	
+Field Application Engineer	ml	173	
+AI Software Engineer	agent_llm	172	
+Security Architect	backend	172	
+System Software Engineer	ml	172	
+Design Verification Engineer	backend	171	
+Integration Engineer	backend	169	
+Founding Engineer	agent_llm	165	
+Product Development Engineer	other	165	
+Credit Analyst	other	162	
+Business Intelligence Analyst	data	161	
+IT Engineer	backend	161	
+Geotechnical Engineer	other	156	
+Quality Analyst	backend	156	
+Security Analyst	backend	155	
+Validation Engineer	backend	154	
+Pricing Analyst	data	153	
+Site Engineer	backend	152	
+Android Engineer	generic_swe	151	
+Java Engineer	backend	151	
+Java Software Engineer	backend	150	
+iOS Engineer	generic_swe	150	
+Product Support Engineer	backend	148	
+Treasury Analyst	other	148	
+Building Engineer	other	147	
+Operations Engineer	other	146	
+IT Business Analyst	backend	144	
+Payroll Analyst	other	144	
+Application Developer	generic_swe	143	
+Commissioning Engineer	backend	140	
+Cyber Security Engineer	backend	140	
+Resident Engineer	backend	139	
+AI Platform Engineer	agent_llm	138	
+Android Developer	generic_swe	137	
+Accounting Analyst	other	135	
+Logistics Analyst	other	135	
+Supplier Development Engineer	other	135	
+Electronics Engineer	backend	134	
+Power Electronics Engineer	other	133	
+Safety Engineer	other	133	
+Database Engineer	backend	132	
+Cloud Security Engineer	backend	130	
+Robotics Software Engineer	ml	130	
+Physical Design Engineer	other	129	
+Software Test Engineer	backend	129	
+iOS Developer	generic_swe	129	
+Actuarial Analyst	data	127	
+Compensation Analyst	other	126	
+Development Engineer	backend	124	
+Quantitative Developer	backend	122	
+Customer Success Engineer	backend	120	
+IT Support Engineer	other	120	
+Sales Operations Analyst	other	120	
+AI Developer	agent_llm	119	
+Application Support Engineer	backend	119	
+Legal Engineer	agent_llm	119	
+Cloud Platform Engineer	backend	117	
+Implementation Engineer	backend	117	
+Risk Analyst	other	117	
+Test Automation Engineer	generic_swe	117	
+Thermal Engineer	other	117	
+Android Software Engineer	generic_swe	116	
+Contracts Administrator	other	116	
+IT Systems Engineer	backend	116	
+NET Developer	backend	116	
+Propulsion Engineer	other	116	
+Marketing Analyst	other	115	
+Network Security Engineer	backend	115	
+RF Engineer	other	115	
+Environmental Engineer	other	114	
+GNC Engineer	backend	113	
+Generative AI Engineer	agent_llm	113	GenAI Engineer|Gen AI Engineer
+Information Security Engineer	backend	113	
+Cloud Solution Architect	backend	111	
+Materials Engineer	other	111	
+Product Quality Engineer	other	110	
+Optical Engineer	other	107	
+Supply Chain Analyst	data	107	
+Field Applications Engineer	backend	106	
+Systems Software Engineer	backend	106	
+AI Product Engineer	agent_llm	105	
+Digital Design Engineer	backend	105	
+Operating Engineer	other	105	
+Technical Sales Engineer	other	105	
+Flight Software Engineer	backend	104	
+Office Administrator	other	104	
+Forward Deployed Software Engineer	generic_swe	103	
+Salesforce Administrator	other	103	
+Machine Learning Scientist	ml	102	
+Advanced Manufacturing Engineer	other	101	
+Cloud Architect	backend	101	
+Manufacturing Process Engineer	other	98	
+Business Developer	other	97	
+Forward Deployed AI Engineer	agent_llm	97	
+Python Engineer	backend	97	
+FPGA Engineer	backend	96	
+Frontend Software Engineer	generic_swe	96	Front End Software Engineer|Front-End Software Engineer
+Manufacturing Test Engineer	other	96	
+Software Quality Engineer	backend	96	
+Packaging Engineer	other	95	
+CNC Programmer	other	94	
+Web Developer	generic_swe	94	
+Robotics Engineer	ml	93	
+Analog Design Engineer	other	90	
+Information Security Analyst	backend	90	
+Procurement Analyst	other	90	
+Professional Engineer	other	90	
+Bridge Engineer	other	89	
+Business Operations Analyst	other	89	
+Project Architect	other	89	
+Revenue Operations Analyst	other	89	
+Investment Analyst	other	88	
+Statistical Programmer	data	88	
+AI Research Engineer	agent_llm	87	
+Agentic AI Engineer	agent_llm	86	
+Assistant Engineer	other	86	
+HRIS Analyst	other	86	
+System Architect	backend	86	
+Systems Integration Engineer	backend	86	
+UX Researcher	other	86	
+Java Full Stack Developer	generic_swe	85	Java Fullstack Developer
+Power Systems Engineer	other	85	
+Project Administrator	other	85	
+C++ Software Engineer	backend	84	
+Enterprise Sales Engineer	agent_llm	84	
+Fire Protection Engineer	other	84	
+Network Administrator	backend	84	
+Planning Engineer	other	84	
+Security Researcher	agent_llm	84	
+Systems Architect	backend	84	
+Verification Engineer	backend	84	
+Cloud Infrastructure Engineer	backend	83	
+Data Software Engineer	data	83	
+Technical Business Analyst	backend	83	
+AI Security Engineer	agent_llm	82	
+ASIC Design Engineer	backend	82	
+Cybersecurity Analyst	backend	82	
+Performance Engineer	backend	82	
+SW Engineer	backend	82	
+Deployment Engineer	backend	81	
+Software QA Engineer	backend	81	
+Mobile Application Developer	generic_swe	78	
+Process Development Engineer	other	78	
+Quality Assurance Analyst	generic_swe	78	
+Value Engineer	other	78	
+Flight Test Engineer	ml	77	
+AI Solutions Engineer	agent_llm	76	
+Service Desk Analyst	other	76	
+Software Dev Engineer	backend	76	
+AI Researcher	ml	75	
+Data Integration Engineer	data	75	
+Full Stack AI Engineer	agent_llm	75	Full-Stack AI Engineer
+Cyber Security Analyst	backend	74	
+Salesforce Engineer	generic_swe	74	
+DFT Engineer	backend	73	
+Application Software Engineer	backend	72	
+Manufacturing Quality Engineer	other	72	
+Quantitative Analyst	data	72	
+Security Operations Engineer	backend	72	
+Technical Marketing Engineer	backend	72	
+Distinguished Engineer	agent_llm	71	
+Network Developer	backend	71	
++ Software Engineer	agent_llm	70	
+Mobile Developer	generic_swe	70	
+Product Design Engineer	other	70	
+Technical Support Analyst	other	70	
+Consulting Engineer	backend	69	
+IT Systems Administrator	backend	69	
+Software Integration Engineer	backend	69	
+Supplier Industrialization Engineer	other	69	
+AI Solution Architect	agent_llm	68	
+Business Process Analyst	other	68	
+EHS Engineer	other	68	
+Hardware Design Engineer	other	68	
+Applied AI Architect	agent_llm	67	
+Roadway Engineer	other	67	
+Benefits Analyst	other	66	
+IT Analyst	backend	66	
+SOC Analyst	other	66	
+Sales Analyst	other	66	
+Accounts Payable Analyst	other	65	
+Applied Researcher	ml	65	
+Intelligence Analyst	other	65	
+Director Analyst	other	64	
+Enterprise Solutions Engineer	backend	64	
+MLOps Engineer	ml	64	
+Program Analyst	other	64	
+Construction Engineer	other	63	
+Postdoctoral Researcher	ml	63	
+Product Software Engineer	backend	63	
+GRC Analyst	backend	62	
+IAM Engineer	backend	62	
+Infrastructure Operations Engineer	backend	62	
+Piping Engineer	other	62	
+AI Scientist	ml	61	
+Penetration Tester	backend	61	
+Water Resources Engineer	other	61	
+Business Intelligence Engineer	data	60	
+IT Support Analyst	other	60	
+Mechatronics Engineer	other	60	
+Product Developer	other	60	
+Project Analyst	other	60	
+Test Development Engineer	backend	60	
+Embedded Engineer	backend	59	
+Engineer/ Engineer	other	59	
+IT Operations Engineer	backend	59	
+NPI Engineer	other	59	
+Platform Architect	backend	59	
+Security Software Engineer	backend	59	
+Simulation Engineer	ml	59	
+AI Solutions Architect	agent_llm	58	
+Autonomy Engineer	ml	58	
+Computer Vision Engineer	ml	58	
+Continuous Improvement Engineer	other	58	
+Field Sales Engineer	other	58	
+Plant Engineer	other	58	
+Salesforce Solution Architect	other	58	
+Technical Engineer	backend	58	
+Cloud Developer	backend	57	
+Deal Desk Analyst	other	57	
+Postdoctoral Scientist	ml	57	
+C++ Developer	backend	56	
+CAD Engineer	other	56	
+Cybersecurity Architect	backend	56	
+Facility Engineer	other	56	
+Software Systems Engineer	backend	56	
+Tooling Engineer	other	56	
+Transportation Engineer	other	56	
+Electrical Test Engineer	backend	55	
+Inventory Analyst	other	55	
+Partner Solutions Architect	agent_llm	55	
+RF Systems Engineer	other	55	
+ASIC Verification Engineer	backend	54	
+Customer Quality Engineer	other	54	
+Electrical Project Engineer	other	54	
+Electrical Systems Engineer	other	54	
+QA Analyst	generic_swe	54	
+Technical Services Engineer	backend	54	
+Environmental Scientist	other	53	
+Salesforce Architect	backend	53	
+Systems Test Engineer	backend	52	
+Traffic Engineer	other	52	
+Algorithm Engineer	ml	51	
+Payroll Administrator	other	51	
+Security Operations Analyst	backend	51	
+Senior Member of Technical Staff	agent_llm	51	
+Support Analyst	other	51	
+System Analyst	backend	51	
+Business System Analyst	backend	50	
+Commercial Analyst	data	50	
+Content Analyst	data	50	
+Growth Engineer	generic_swe	50	
+HSE Engineer	other	50	
+Machine Learning Researcher	ml	50	ML Researcher
+Network Architect	backend	50	
+Pre-Sales Engineer	backend	50	
+Technical Operations Engineer	backend	50	
+Construction Project Engineer	other	49	
+Full Stack Software Developer	generic_swe	49	
+Product Sourcing Engineer	ml	49	
+Python Software Engineer	data	49	
+Sales Administrator	other	49	
+AI Automation Engineer	agent_llm	48	
+Chemical Engineer	other	48	
+Cost Engineer	other	48	
+Presales Solutions Engineer	backend	48	
+Application Analyst	backend	47	
+Application Support Analyst	backend	47	
+Automation & Controls Engineer	backend	47	
+Embedded Firmware Engineer	backend	47	
+Fraud Analyst	other	47	
+IT Administrator	other	47	
+Mechanical Project Engineer	other	47	
+Process Integration Engineer	other	47	
+Production Support Engineer	backend	47	
+Transmission Line Engineer	other	47	
+Automation QA Engineer	backend	46	
+Compliance Engineer	other	46	
+Design Quality Engineer	other	46	
+Failure Analysis Engineer	other	46	
+KYC Operations Analyst	other	46	
+Observability Engineer	backend	46	
+Professional Services Engineer	backend	46	
+Programmer Analyst	generic_swe	46	
+Quality Systems Engineer	other	46	
+AI Infrastructure Engineer	ml	45	
+Azure Data Engineer	data	45	
+Desktop Support Engineer	other	45	
+Mission Operations Engineer	ml	45	
+Supply Chain Engineer	other	45	
+System Safety Engineer	other	45	
+Technical Analyst	backend	45	
+AI Tech Architect	agent_llm	44	
+App Dev & Support Engineer	backend	44	
+Applications Developer	backend	44	
+Cloud Software Engineer	backend	44	
+Financial Systems Analyst	data	44	
+Instrumentation Engineer	other	44	
+Marketing Data Analyst	data	44	
+SAP ABAP Developer	backend	44	
+Structures Engineer	other	44	
+Design Release Engineer	other	43	
+IT Security Engineer	backend	43	
+Power Platform Developer	other	43	
+Shift Engineer	ml	43	
+Stationary Engineer	other	43	
+Systems Development Engineer	backend	43	
+Advanced Project Engineer	other	42	
+Application Architect	backend	42	
+Clinical Scientist	data	42	
+Discipline Engineer	other	42	
+FPGA Design Engineer	backend	42	
+Integration Architect	backend	42	
+Presales Engineer	generic_swe	42	
+ASIC Design Verification Engineer	backend	41	
+Analog IC Design Engineer	other	41	
+Cloud Network Engineer	backend	41	
+Collections Analyst	other	41	
+Electronics Design Engineer	backend	41	
+Information Systems Security Engineer	backend	41	
+Java Backend Developer	backend	41	
+New Engineer	other	41	
+Offensive Security Engineer	backend	41	
+Property Administrator	other	41	
+Salesforce Technical Architect	generic_swe	41	
+Structural Analysis Engineer	other	41	
+Technical Solutions Engineer	backend	41	
+Automation Test Engineer	generic_swe	40	
+BI Developer	data	40	
+Cost Analyst	data	40	
+Customer Engagement Applications Engineer	other	40	
+Data Analytics Engineer	data	40	
+Financial Planning Analyst	data	40	
+Hardware Test Engineer	backend	40	
+Mainframe Systems Programmer	backend	40	
+Management Analyst	other	40	
+Mission Software Engineer	backend	40	
+Network Operations Engineer	backend	40	
+Product Architect	backend	40	
+Advanced Systems Engineer	other	39	
+Business Architect	other	39	
+C++ Engineer	backend	39	
+Component Engineer	other	39	
+Data Operations Analyst	data	39	
+PCB Design Engineer	other	39	
+Procurement Engineer	other	39	
+RF Test Engineer	other	39	
+Sales Compensation Analyst	data	39	
+Signal Integrity Engineer	other	39	
+System Design Engineer	other	39	
+AI Research Scientist	ml	38	
+Applied AI Researcher	agent_llm	38	
+Configuration Analyst	other	38	
+Data Center Engineer	backend	38	
+Database Reliability Engineer	backend	38	
+Device Engineer	backend	38	
+Enterprise Software Engineer	backend	38	
+Environmental Health & Safety Engineer	other	38	
+RF Design Engineer	other	38	
+Salesforce Business Analyst	other	38	
+Strategy Analyst	other	38	
+System Integration Engineer	backend	38	
+AI Agent Engineer	agent_llm	37	
+AI Data Engineer	data	37	
+BI Analyst	data	37	
+Bioinformatics Scientist	ml	37	
+Civil Project Engineer	other	37	
+Commercial Finance Analyst	data	37	
+Compiler Engineer	ml	37	
+Control Systems Engineer	backend	37	
+Credit Risk Analyst	data	37	
+Embedded Software Developer	backend	37	
+Generative AI Analyst	agent_llm	37	
+Implementation Analyst	other	37	
+Mobile Software Engineer	generic_swe	37	
+Project Controls Engineer	other	37	
+Python Full Stack Developer	generic_swe	37	
+Reporting Analyst	data	37	
+Workday Analyst	other	37	
+Applications Development Programmer Analyst	backend	36	
+Detection Engineer	backend	36	
+Full Stack Java Developer	generic_swe	36	
+Hardware Reliability Engineer	other	36	
+Landscape Architect	other	36	
+MS Engineer	backend	36	
+Process Analyst	other	36	
+Program Administrator	other	36	
+ASIC Engineer	backend	35	
+Azure Cloud Engineer	backend	35	
+Billing Analyst	other	35	
+Cloud DevOps Engineer	backend	35	
+Endpoint Engineer	backend	35	
+Full Stack JavaScript Developer	generic_swe	35	Full-Stack JavaScript Developer
+GRC Engineer	backend	35	
+Manufacturing Design Engineer	other	35	
+Manufacturing Systems Engineer	other	35	
+Portfolio Analyst	other	35	
+ServiceNow Business Analyst	backend	35	
+Specialist Solutions Architect	data	35	
+Structural Analyst	other	35	
+iOS Software Engineer	generic_swe	35	
+Applied Machine Learning Engineer	ml	34	Applied ML Engineer
+Automation Tester	generic_swe	34	
+BIM Engineer	other	34	
+Business Data Analyst	data	34	
+Drainage Engineer	other	34	
+Energy Engineer	other	34	
+Founding Software Engineer	agent_llm	34	
+Incident Response Analyst	backend	34	
+Java Full Stack Software Engineer	backend	34	Java Fullstack Software Engineer
+Machine Learning Ops Engineer	ml	34	ML Ops Engineer
+Network Automation Engineer	backend	34	
+ServiceNow Architect	generic_swe	34	
+ServiceNow Engineer	generic_swe	34	
+Structural Design Engineer	other	34	
+Trade Compliance Analyst	other	34	
+Vulnerability Researcher	backend	34	
+Accounts Receivable Analyst	other	33	
+Advanced Software Engineer	backend	33	
+Applications Support Analyst	backend	33	
+Avionics Engineer	backend	33	
+Cloud Solutions Architect	backend	33	
+Digital Verification Engineer	backend	33	
+Ground Software Engineer	backend	33	
+Growth Analyst	other	33	
+IT Architect	backend	33	
+IT Software Engineer	backend	33	
+Instrumentation & Controls Engineer	other	33	
+Nuclear Engineer	other	33	
+Perception Engineer	ml	33	
+Product Test Engineer	backend	33	
+Product Validation Engineer	backend	33	
+React Engineer	generic_swe	33	
+Revenue Analyst	other	33	
+Web Engineer	generic_swe	33	
+AWS DevOps Engineer	backend	32	
+Business Intelligence Developer	data	32	
+Data Developer	data	32	
+Delivery Solutions Architect	data	32	
+Electronic Engineer	backend	32	
+Embedded Systems Engineer	backend	32	
+Founding Product Engineer	agent_llm	32	
+IT Developer	backend	32	
+Metrology Engineer	other	32	
+PHP Developer	generic_swe	32	
+Partner Solutions Engineer	backend	32	
+Power System Engineer	ml	32	
+Release Train Engineer	backend	32	
+Strategic Finance Analyst	data	32	
+Sustaining Engineer	other	32	
+Cloud Operations Engineer	backend	31	
+Cloud Support Engineer	backend	31	
+Data Center Electrical Engineer	other	31	
+Field Application Scientist	other	31	
+Forward Deployed AI Scientist	ml	31	
+Forward Deployment Engineer	agent_llm	31	
+IT Infrastructure Engineer	backend	31	
+Linux Systems Administrator	backend	31	
+Machine Learning Platform Engineer	ml	31	ML Platform Engineer
+Market Analyst	data	31	
+Product Data Analyst	data	31	
+AI Full Stack Engineer	agent_llm	30	
+Broadcast Engineer	other	30	
+Electrical Hardware Engineer	backend	30	
+Financial Operations Analyst	other	30	
+Functional Analyst	other	30	
+Infrastructure Security Engineer	backend	30	
+Integration & Test Engineer	other	30	
+Linux Engineer	backend	30	
+Machine Learning Research Engineer	ml	30	ML Research Engineer
+Net Engineer	backend	30	
+Platform Security Engineer	backend	30	
+Process Safety Engineer	other	30	
+Program Cost and Schedule Control Analyst	data	30	
+Release Engineer	backend	30	
+Technical Staff Engineer	backend	30	
+AI Solution Engineer	agent_llm	29	
+Azure DevOps Engineer	backend	29	
+Business Development Analyst	other	29	
+Cyber Threat Intelligence Analyst	other	29	
+Data & AI Engineer	data	29	
+Developer Relations Engineer	agent_llm	29	
+Founding Forward Deployed Engineer	agent_llm	29	
+Hardware Development Engineer	other	29	
+Hardware Systems Engineer	backend	29	
+IT Network Engineer	backend	29	
+Industrial Security Analyst	other	29	
+Integrations Engineer	backend	29	
+Mission Integration Engineer	backend	29	
+Online Data Analyst	ml	29	
+Oracle Database Administrator	backend	29	
+R&D Mechanical Engineer	other	29	
+React Native Engineer	generic_swe	29	
+Scientist/ Scientist	ml	29	
+Security Managed Services Engineer	backend	29	
+System Validation Engineer	backend	29	
+Systems Security Engineer	backend	29	
+Welding Engineer	other	29	
+Applied Value Engineer	agent_llm	28	
+Avionics Systems Engineer	backend	28	
+Build Engineer	other	28	
+Cyber Software Engineer	backend	28	
+Data Quality Engineer	data	28	
+Data Solution Architect	data	28	
+Database Developer	data	28	
+Digital Engineer	other	28	
+Electrical Controls Engineer	other	28	
+HR Analyst	data	28	
+IT Security Analyst	backend	28	
+Insights Analyst	data	28	
+Java Full Stack Engineer	backend	28	
+Legal Analyst	other	28	
+Logic Design Engineer	backend	28	
+Manufacturing Automation Engineer	other	28	
+Mechanisms Engineer	other	28	
+PMO Analyst	other	28	
+Program Cost Control Analyst	other	28	
+Supplier Engineer	other	28	
+System Development Engineer	backend	28	
+Water Engineer	other	28	
+AI Systems Engineer	agent_llm	27	
+Angular Developer	generic_swe	27	
+Budget Analyst	other	27	
+Business Systems Engineer	backend	27	
+CNO Developer	backend	27	
+Cyber Systems Engineer	backend	27	
+Distribution Engineer	backend	27	
+Facilities Electrical Engineer	other	27	
+Functional Safety Engineer	backend	27	
+IT System Administrator	backend	27	
+Infrastructure Architect	backend	27	
+Infrastructure Software Engineer	backend	27	
+Linux System Administrator	backend	27	
+Logistics Engineer	other	27	
+Mission Engineer	generic_swe	27	
+Mixed Signal Design Engineer	ml	27	
+Modeling and Simulation Engineer	backend	27	
+Plumbing Engineer	other	27	
+Power Engineer	other	27	
+Presales Systems Engineer	backend	27	
+Program Engineer	other	27	
+Service Desk Engineer	other	27	
+Solutions Analyst	other	27	
+Space Systems Engineer	backend	27	
+Systems Safety Engineer	other	27	
+AI Analyst	agent_llm	26	
+AML Analyst	other	26	
+AWS Data Engineer	data	26	
+Advanced Engineer	other	26	
+Aerodynamics Engineer	other	26	
+Automation Controls Engineer	other	26	
+Customer Support Analyst	other	26	
+Data Center Mechanical Engineer	other	26	
+Deployed Engineer	agent_llm	26	
+Desktop Support Analyst	other	26	
+ETL Developer	data	26	
+Field Services Engineer	other	26	
+Financial Reporting Analyst	other	26	
+Forward-Deployed Engineer	agent_llm	26	
+Full Stack Product Engineer	generic_swe	26	
+GCP Data Engineer	data	26	
+IND Software Engineer	backend	26	
+IT Operations Analyst	other	26	
+Inventory Control Analyst	other	26	
+Layout Engineer	other	26	
+Machine Learning Research Scientist	ml	26	ML Research Scientist
+NOC Engineer	backend	26	
+Power BI Developer	data	26	
+Project Controls Analyst	data	26	
+Quant Researcher	other	26	
+RPA Developer	backend	26	
+Snowflake Data Engineer	data	26	
+System Test Engineer	backend	26	
+Test Analyst	generic_swe	26	
+UI Developer	generic_swe	26	
+UI Engineer	generic_swe	26	
+AI Enablement Engineer	agent_llm	25	
+Computer Systems Analyst	backend	25	
+Data Quality Analyst	data	25	
+Distributed Systems Engineer	backend	25	
+Harness Design Engineer	other	25	
+IC Design Engineer	backend	25	
+PCB Layout Engineer	other	25	
+Regulatory Engineer	other	25	
+Revenue Integrity Analyst	data	25	
+SOC Engineer	backend	25	
+Software Support Engineer	backend	25	
+Storage Engineer	backend	25	
+Threat Researcher	backend	25	
+Account Solution Engineer	other	24	
+Antenna Engineer	other	24	
+Automation and Controls Engineer	backend	24	
+Channel Sales Engineer	backend	24	
+Cloud Security Architect	backend	24	
+Critical Facilities Engineer	other	24	
+Customer Solutions Engineer	backend	24	
+Data Governance Analyst	data	24	
+Digital IC Design Engineer	backend	24	
+Digital Network Exploitation Analyst	other	24	
+Field Quality Engineer	other	24	
+Financial Data Analyst	data	24	
+Formal Verification Engineer	ml	24	
+Integration Developer	backend	24	
+Java Backend Engineer	backend	24	
+Manual QA Engineer	backend	24	
+Mechanical Test Engineer	other	24	
+Mission Systems Engineer	other	24	
+Product Data Scientist	data	24	
+Production Support Analyst	backend	24	
+Program Planning and Scheduling Analyst	backend	24	
+RTL Design Engineer	ml	24	
+SCADA Engineer	backend	24	
+Software Test Automation Engineer	backend	24	
+Substation Project Engineer	other	24	
+Technology Analyst	backend	24	
+AI Forward Deployed Engineer	agent_llm	23	
+Agent Engineer	agent_llm	23	
+Applications Development Engineer	other	23	
+Chemical Process Engineer	other	23	
+Customer Success Analyst	other	23	
+Data Systems Software Engineer	backend	23	
+Domain Architect	data	23	
+Finance Administrator	other	23	
+Full Stack .NET Developer	generic_swe	23	
+Full Stack Web Developer	generic_swe	23	
+GIS Solution Engineer	data	23	
+Golang Developer	backend	23	
+Incident Response Engineer	other	23	
+Intermediate Software Engineer	backend	23	
+Launch Engineer	other	23	
+NET Full Stack Developer	generic_swe	23	
+Network Infrastructure Engineer	backend	23	
+Network Operations Analyst	backend	23	
+New Product Manufacturing Engineer	other	23	
+Pre-Sales Systems Engineer	backend	23	
+Product Support Analyst	backend	23	
+Reverse Engineer	backend	23	
+SAP Basis Administrator	backend	23	
+Signal Processing Engineer	ml	23	
+Sourcing Analyst	other	23	
+Spacecraft GNC Engineer	other	23	
+Spacecraft Systems Engineer	backend	23	
+Subcontract Administrator	other	23	
+User Researcher	other	23	
+2D Game Developer	generic_swe	22	
+AI Native Software Engineer	agent_llm	22	
+AI/ML Developer	agent_llm	22	
+Advanced Services Engineer	backend	22	
+Analyst/ Analyst	other	22	
+Avionics Test Engineer	backend	22	
+CMM Programmer	other	22	
+Construction Administrator	other	22	
+Cross Technology Managed Services Engineer	backend	22	
+Cyber Security Architect	backend	22	
+Escalation Engineer	backend	22	
+Finance Systems Analyst	data	22	
+Infrastructure Automation Engineer	backend	22	
+Machine Learning Infrastructure Engineer	ml	22	ML Infrastructure Engineer
+Machine Learning Systems Engineer	ml	22	ML Systems Engineer
+Pipeline Engineer	ml	22	
+Specialist Software Engineer	backend	22	
+Substation Electrical Engineer	other	22	
+Systems Integration and Test Engineer	backend	22	
+Telecommunications Engineer	backend	22	
+Threat Analyst	other	22	
+AI Applied Engineer	agent_llm	21	
+AI Support Engineer	agent_llm	21	
+AI Systems Architect	agent_llm	21	
+AR Analyst	other	21	
+Calibration Engineer	other	21	
+Customer Success Architect	backend	21	
+Data DevOps Engineer	data	21	
+Data Platform Architect	data	21	
+Data Security Engineer	backend	21	
+Decision Scientist	data	21	
+Engine Programmer	backend	21	
+Enterprise Security Engineer	backend	21	
+Facilities Mechanical Engineer	other	21	
+Full Stack Laravel + React Developer	generic_swe	21	
+Game Developer	generic_swe	21	
+Geospatial Analyst	backend	21	
+Ground Systems Engineer	other	21	
+Mechanical Systems Engineer	other	21	
+Opto-Mechanical Engineer	other	21	
+Packaged/SaaS Application Engineer	backend	21	
+Platform Infrastructure Engineer	backend	21	
+Privacy Analyst	other	21	
+Propulsion Test Engineer	other	21	
+Python/Flask+React Fullstack Engineer	generic_swe	21	
+Quality Automation Engineer	generic_swe	21	
+Radar Systems Engineer	other	21	
+React Developer	generic_swe	21	
+React Native Developer	generic_swe	21	
+Regional Development Applications Engineer	other	21	
+Security Research Engineer	backend	21	
+Specialist Engineer	backend	21	
+Systems Support Engineer	backend	21	
+Threat Intelligence Analyst	other	21	
+Vulnerability Management Engineer	backend	21	
+ASIC Physical Design Engineer	ml	20	
+Advanced Mechanical Design Engineer	other	20	
+Algorithm Developer	ml	20	
+Applied AI Scientist	ml	20	
+Applied Data Scientist	ml	20	
+Business Solution Architect	other	20	
+Customer Experience Engineer	backend	20	
+Customer Issue Resolution Analyst	other	20	
+Cyber Engineer	backend	20	
+Data Center Low Voltage Engineer	backend	20	
+Developer Experience Engineer	backend	20	
+Engineering Productivity Engineer	backend	20	
+Fraud Operations Analyst	other	20	
+Frontend Web Developer	generic_swe	20	
+Generative AI Developer	agent_llm	20	
+Growth Strategy Analyst	other	20	
+Harness Engineer	other	20	
+Instrumentation and Controls Engineer	backend	20	
+Model Based Systems Engineer	backend	20	
+Naval Architect	other	20	
+Order Management Analyst	other	20	
+Partner Engineer	agent_llm	20	
+Process Quality Engineer	other	20	
+Product Operations Analyst	other	20	
+Program Management Analyst	other	20	
+Robotics Systems Engineer	backend	20	
+Scientific Software Engineer	backend	20	
+SecOps Engineer	backend	20	
+SharePoint Developer	generic_swe	20	
+Software Quality Assurance Engineer	backend	20	
+Software Security Engineer	backend	20	
+Software Verification Engineer	backend	20	
+Systems Design Engineer	other	20	
+Technical Data Analyst	data	20	
+VDC Engineer	other	20	
