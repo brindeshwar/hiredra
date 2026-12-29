@@ -16,7 +16,7 @@ export const outOfTwo = (score: number | null) => (score === null || score === u
 
 const copy = (text: string) => navigator.clipboard.writeText(text)
 
-function Description({ text }: { text: string | null }) {
+export function Description({ text }: { text: string | null }) {
   const blocks = formatJd(text)
   if (blocks.length === 0) return <p className="muted">This job came without a description.</p>
   return (
@@ -133,7 +133,7 @@ function Letter({ api, jobKey }: { api: Api; jobKey: string }) {
   )
 }
 
-function Answers({ api, jobKey }: { api: Api; jobKey: string }) {
+export function Answers({ api, jobKey }: { api: Api; jobKey: string }) {
   const answers = useLoad(() => api.answers(jobKey), [jobKey])
   const [scan, setScan] = useState<Run | null>(null)
   useEffect(() => {

@@ -117,7 +117,7 @@ export function ProfileScreen({ api }: ScreenProps) {
       {exported && (
         <div className="note profile-row">
           <span>
-            <strong>✓ Exported{exported.pages ? ` on ${count(exported.pages, 'page')}` : ''}.</strong> Your résumé for no particular job: the lines that best show your core skills. A job's own résumé is made on the Pipeline screen.
+            <strong>✓ Exported{exported.pages ? ` on ${count(exported.pages, 'page')}` : ''}.</strong> Your résumé for no particular job: the lines that best show your core skills. A job's own résumé is made when you open the job on the Run page.
             {!exported.files.includes('resume.pdf') && ' No PDF: this computer could not make one from the Word file.'}
           </span>
           <span className="buttons">

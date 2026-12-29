@@ -56,3 +56,16 @@ export function Busy({ onClick, children, kind = 'plain', disabled = false }: {
 /** Four decimals: the best jobs differ only in the third and fourth. */
 export const fmtScore = (s: number | null) => (s === null || s === undefined ? '-' : s.toFixed(4))
 export const fmtWhen = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '-')
+
+/** A day given as YYYY-MM-DD, read as the computer's own day: "6 Dec". */
+export function dayText(day: string | null): string {
+  if (!day) return ''
+  const [y, m, d] = day.slice(0, 10).split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+/** The score as a share of the best possible (2), three decimals, never under 0. */
+export function percent(score: number | null): string {
+  if (score === null || score === undefined) return '-'
+  return `${Math.max(0, (score / 2) * 100).toFixed(3)}%`
+}

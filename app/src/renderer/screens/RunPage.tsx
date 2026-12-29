@@ -3,19 +3,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Found, Run, RunJob, RunPage, Section } from '../api'
-import { Busy, ErrorLine } from '../ui'
+import { Busy, ErrorLine, percent } from '../ui'
 import { OpenedJob } from './OpenedJob'
 import { RunBox } from './RunBox'
+import { Held, HeldList, Steps } from './RunAdvanced'
 import type { ScreenProps } from './index'
 
 const SIZE = 25
 const FOUND: [Found, string][] = [['24h', '24 hours'], ['3d', '3 days'], ['7d', '7 days'], ['any', 'any time']]
 
-/** The score as a share of the best possible (2), three decimals, never under 0. */
-export function percent(score: number | null): string {
-  if (score === null || score === undefined) return '-'
-  return `${Math.max(0, (score / 2) * 100).toFixed(3)}%`
-}
+export { percent } from '../ui'
 
 /** How many of the jobs on the page are not on the fresh one; the message shows only when that is 70% or more. */
 export function changed(shown: string[], fresh: string[]): number {
@@ -59,6 +56,8 @@ export function RunScreen({ api, arg }: ScreenProps) {
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(arg ?? null)
   const [check, setCheck] = useState<Run | null>(null)
+  const [advanced, setAdvanced] = useState(false)
+  const [held, setHeld] = useState(false)
   const shownRef = useRef<RunPage | null>(null)
   shownRef.current = page
 
@@ -176,7 +175,16 @@ export function RunScreen({ api, arg }: ScreenProps) {
   return (
     <section className="run-page">
       <RunBox api={api} />
-      {open ? (
+      <button className="link adv-toggle" aria-expanded={advanced} onClick={() => { setAdvanced(!advanced); setHeld(false) }}>
+        Advanced {advanced ? '▴' : '▾'}
+      </button>
+      {advanced && (
+        <div className="advanced">
+          <Steps api={api} />
+          <Held api={api} shown={held} setShown={setHeld} />
+        </div>
+      )}
+      {held ? <HeldList api={api} /> : open ? (
         <div className="run-split">
           {list}
           <OpenedJob key={open} api={api} jobKey={open} onClose={() => setOpen(null)} onChanged={() => void load(true)} />

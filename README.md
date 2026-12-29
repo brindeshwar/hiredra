@@ -109,7 +109,7 @@ python -m hiredra.e2e --top 10
 
 filter -> extraction -> graph sync -> graph describe -> scoring -> graph audit -> tailored packets (resume and cover
 letter, Word + PDF) -> read the application forms and prepare the answers -> queue a batch of up to 10. `--skip STAGE`
-leaves a stage out. The last step leaves a batch for you in the desktop app's Batches and Apply screens.
+leaves a stage out. The last step queues a batch of up to 10 for review.
 
 Nothing is ever submitted or sent. The form filler (`python -m hiredra.autofill fill --fixture three_page`) clicks only
 Next / Continue, refuses every submit-like control and stops on the last page; in this build it runs on local test
@@ -119,8 +119,8 @@ forms only.
 
 `app/` is an Electron + React desktop app over the same pipeline. It starts the Python service itself
 (`python -m hiredra.api`, local only, with a fresh token each launch). Its Run button does the whole run in rounds, so the
-first jobs are listed while the search still reads; it also shows the jobs, the tailored packets, the batches and the
-Apply screen, and keeps your profile. It prepares; you submit.
+first jobs are listed while the search still reads. Each job opens with its résumé, letter and form answers; Home
+tracks every application after you apply, and Profile keeps your profile. It prepares; you submit.
 
 ```bash
 cd app
