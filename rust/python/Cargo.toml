@@ -1,0 +1,15 @@
+[package]
+name = "hiredra-library-py"
+version = "0.1.0"
+description = "Python link to Hiredra's library, for the app's Python service"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "hiredra_library"
+crate-type = ["cdylib"]
+
+[dependencies]
+library = { package = "hiredra-library", path = "../library" }
+pyo3 = { version = "=0.30.1", features = ["abi3-py312"] }

@@ -41,6 +41,8 @@ dependencies = [
     "fastapi>=0.162.5",
     "uvicorn>=0.54.0",
     "playwright>=1.65.2",
+    # the library and its search (#89), the Rust module in rust/python
+    "hiredra-library",
 ]
 
 [dependency-groups]
@@ -66,6 +68,8 @@ override-dependencies = ["regex>=2025.10.22"]
 
 [tool.uv.sources]
 torch = { index = "pytorch-cpu" }
+# The library and its search, in Rust (#89): built from rust/python by maturin when the environment is synced.
+hiredra-library = { path = "rust/python" }
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

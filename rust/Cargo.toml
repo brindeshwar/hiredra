@@ -1,0 +1,12 @@
+[workspace]
+resolver = "3"
+members = ["library", "python"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+rust-version = "1.89"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

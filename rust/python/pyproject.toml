@@ -1,0 +1,24 @@
+[build-system]
+requires = ["maturin>=1.17.2,<1.17.3"]
+build-backend = "maturin"
+
+[project]
+name = "hiredra-library"
+version = "0.1.0"
+description = "Hiredra's library and its search, in Rust"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+
+[tool.maturin]
+module-name = "hiredra_library"
+
+[tool.uv]
+# Rebuild the module when any Rust file changes, not only this file.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "src/**/*.rs" },
+    { file = "../library/Cargo.toml" },
+    { file = "../library/src/**/*.rs" },
+    { file = "../Cargo.lock" },
+]
