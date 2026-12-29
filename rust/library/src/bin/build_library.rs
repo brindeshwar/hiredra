@@ -16,127 +16,12 @@ use std::path::Path;
 use std::time::Instant;
 
 use hiredra_library::skilltag::Tagger;
+use hiredra_library::titles::Titles;
 use postgres::fallible_iterator::FallibleIterator;
 use postgres::{Client, NoTls};
 use regex::Regex;
 
 type Res<T> = Result<T, Box<dyn Error>>;
-
-// ---------------------------------------------------------------- role names
-
-/// The last word a role name must end with (or the whole name, for "member of technical staff").
-const ROLE_NOUNS: [&str; 9] = [
-    "engineer",
-    "developer",
-    "scientist",
-    "analyst",
-    "architect",
-    "programmer",
-    "researcher",
-    "administrator",
-    "tester",
-];
-
-/// Level and job-type words taken out of a title before it becomes a role name.
-const STRIP: [&str; 24] = [
-    "senior",
-    "sr",
-    "jr",
-    "junior",
-    "lead",
-    "principal",
-    "staff",
-    "chief",
-    "associate",
-    "intern",
-    "internship",
-    "trainee",
-    "graduate",
-    "fresher",
-    "apprentice",
-    "entry",
-    "i",
-    "ii",
-    "iii",
-    "iv",
-    "remote",
-    "hybrid",
-    "contract",
-    "contractor",
-];
-
-/// Spellings that mean the same role word; the left one is what the name is filed under.
-const SAME: [(&str, &str); 12] = [
-    ("backend", r"\bback[ -]end\b"),
-    ("frontend", r"\bfront[ -]end\b"),
-    ("full stack", r"\bfull[ -]?stack\b"),
-    ("ai", r"\bartificial intelligence\b"),
-    ("ai ml", r"\b(ai ?[/&-] ?ml|ml ?[/&-] ?ai|ai and ml)\b"),
-    ("machine learning", r"\bml\b"),
-    ("generative ai", r"\bgen ?ai\b"),
-    ("software development engineer", r"\bsde\b"),
-    ("software engineer", r"\bswe\b"),
-    ("devops", r"\bdev ?ops\b"),
-    ("site reliability", r"\bsre\b"),
-    ("member of technical staff", r"\bmts\b"),
-];
-
-struct Roles {
-    cut: Regex,
-    strip: Regex,
-    junk: Regex,
-    same: Vec<(&'static str, Regex)>,
-}
-
-impl Roles {
-    fn new() -> Self {
-        Roles {
-            cut: Regex::new(r"\s[-–—|/:]\s|[,(\[|:]| - ").unwrap(),
-            strip: Regex::new(&format!(r"(?i)\b({}|\d+)\b\.?", STRIP.join("|"))).unwrap(),
-            junk: Regex::new(r"[^a-zA-Z0-9+#./& -]").unwrap(),
-            same: SAME
-                .iter()
-                .map(|(k, p)| (*k, Regex::new(p).unwrap()))
-                .collect(),
-        }
-    }
-
-    /// (the key a role is filed under, the title as written with level words taken out), or None if the title
-    /// is not a role name. "Sr. Back-End Engineer (Remote)" -> ("backend engineer", "Back-End Engineer").
-    fn clean(&self, title: &str) -> Option<(String, String)> {
-        let first = self.cut.split(title).next()?.trim();
-        if self.junk.is_match(first) {
-            return None;
-        }
-        let protected = first.to_lowercase().contains("technical staff");
-        let shown = if protected {
-            first.to_owned()
-        } else {
-            self.strip.replace_all(first, " ").into_owned()
-        };
-        let shown = shown.split_whitespace().collect::<Vec<_>>().join(" ");
-        let shown = shown
-            .trim_matches(|c: char| c == '.' || c == '-' || c == '&' || c == '/')
-            .trim()
-            .to_owned();
-        let mut key = shown.to_lowercase();
-        for (k, re) in &self.same {
-            key = re.replace_all(&key, *k).into_owned();
-        }
-        let key = key.split_whitespace().collect::<Vec<_>>().join(" ");
-        let last = key.rsplit(' ').next()?;
-        let ok = ROLE_NOUNS.contains(&last) || key.ends_with("member of technical staff");
-        if !ok
-            || key.len() < 5
-            || key.len() > 45
-            || key.split(' ').count() > 6
-            || ROLE_NOUNS.contains(&key.as_str())
-        {
-            return None;
-        }
-        Some((key, shown))
-    }
-}
 
 // ---------------------------------------------------------------- level words and phrases
 
@@ -295,7 +180,7 @@ fn cosine(a: &HashMap<usize, f64>, b: &HashMap<usize, f64>) -> f64 {
 fn main() -> Res<()> {
     let start = Instant::now();
     let mut db = Client::connect(&database_url()?, NoTls)?;
-    let roles = Roles::new();
+    let roles = Titles::new();
     fs::create_dir_all("library")?;
     println!("Building the library into library/");
 

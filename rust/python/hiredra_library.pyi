@@ -14,6 +14,19 @@ class Library:
         """Every (name, group) of ``kind`` found in ``text`` on whole words, each once, in the order first seen."""
     def related(self, name: str, limit: int = 12) -> list[tuple[str, float]]:
         """The roles most alike to ``name`` by the skills their jobs ask for, with how alike (0 to 1)."""
+    def roles(self, picked: list[str]) -> Roles:
+        """A matcher for the roles a user picked (the Roles setting)."""
+    def roles_info(self, names: list[str]) -> list[tuple[str, str, int]]:
+        """The named roles as (name, field, count of jobs); a name the library lacks is left out."""
+
+class Roles:
+    """The roles one user picked, checked against job titles."""
+
+    def judge(self, title: str) -> tuple[bool, str, str]:
+        """(keep, how, role): how is "picked" or "not picked" when the title is that library role, "names" when it
+        is no library role but names a picked one, "none" otherwise (role is then "")."""
+    def role_of(self, title: str) -> str | None:
+        """The library role a title is, if any."""
 
 class Tagger:
     """The skill dictionary tagger, with the same rules as ``hiredra/skilltag.py``."""

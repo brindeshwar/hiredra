@@ -155,6 +155,18 @@ short list of candidate level words, the key words phrases are mined around, and
 - **Link:** a Python module (`hiredra_library`, PyO3), built by maturin when the environment is synced and loaded in
   the same process; `hiredra/library.py` loads the folder once.
 
+## Settings
+
+The user's choices live in one file, `data/settings.yml` (never committed), in the order of the Settings pages. With
+no file the starting lists in `config/` are used. The run reads it when it starts (#86, #90).
+
+- **Roles:** the user picks roles from the library; the related ones are ticked under them. They set the title check
+  (a title that is a library role is kept when that role was picked; a title that is no library role, when it names a
+  picked one: `rust/library/src/titles.rs`, the same cleaning that builds `roles.tsv`), the Indeed and LinkedIn
+  searches (up to 8 and 4, picked roles first) and how much each field counts (picked roles' fields fully, ticked
+  related ones half). Any of these lists can be changed by hand; a hand list is used until it is reset. A changed
+  field weight changes the score stamp, so every job is scored again.
+
 ## Planned stages
 
 - **Autofill:** reads the form, fills only verified facts, leaves a pause list for the human, and may

@@ -13,6 +13,7 @@
 //!   (Aho-Corasick), counting a match only on whole words.
 
 pub mod skilltag;
+pub mod titles;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
