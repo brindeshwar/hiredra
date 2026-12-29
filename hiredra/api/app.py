@@ -20,6 +20,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from hiredra.api.home import add_home
 from hiredra.api.runpage import add_run_page
 from hiredra.api.runs import Runs
 from hiredra.api.whole import WholeRun
@@ -126,6 +127,7 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
 
     # first: its "/jobs/{key}/why" and "/packets/{key}/letter" would otherwise be read as job keys by the routes below
     add_run_page(app, auth=auth, db=db, whole=whole, packets_dir=packets_dir)
+    add_home(app, auth=auth, db=db)
 
     @app.get("/health")
     def health():

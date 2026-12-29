@@ -74,6 +74,41 @@ export type ResumeLine = { entry: string; point: string; text: string }
 export type LetterText = { text: string; greeting: string; closing: string; name: string; edited: boolean }
 export type FormField = { label: string; class: string; category?: string; value?: string | null }
 
+/** One application (or skipped job) on Home. Days are "YYYY-MM-DD". */
+export type AppItem = {
+  job_id: string
+  title: string | null
+  company: string | null
+  location: string | null
+  stage: 'waiting' | 'replied' | 'interview' | 'offer' | 'hired' | 'rejected' | 'no_answer' | 'withdrew' | 'skipped'
+  label: string
+  reason: string | null
+  applied: string | null
+  day: string
+  needs: { kind: NeedKind; line: string } | null
+  tabs: HomeTab[]
+}
+export type NeedKind = 'no_answer' | 'interview' | 'offer'
+export type HomeTab = 'active' | 'waiting' | 'interviews' | 'closed'
+export type Home = {
+  summary: { open: number; waiting: number; interviews: number; offer: number; closed: number }
+  needs: { kind: NeedKind; count: number; title: string; hint: string }[]
+  items: AppItem[]
+  last_run: string | null
+}
+export type Step = { label: string; day: string | null; state: 'done' | 'current' | 'next' | 'ended' | 'off' }
+export type Contact = { id: number; name: string; about: string | null; link: string | null }
+export type Application = AppItem & {
+  tracker: Step[]
+  can_pass: boolean
+  history: { id: number | null; day: string; text: string; result: 'waiting' | 'passed' | null }[]
+  last_update: number | null
+  notes: { day: string; text: string }[]
+  contacts: Contact[]
+  from_posting: string[]
+}
+export type UpdateKind = 'replied' | 'interview' | 'passed' | 'offer' | 'hired' | 'rejected' | 'no_answer' | 'withdrew' | 'note'
+
 export type Status = {
   jobs: Record<string, number>
   usage: { provider: string; model: string; calls: number; exhausted: boolean }[]
@@ -182,6 +217,13 @@ export function makeApi(bridge: Bridge) {
       post<{ ok: boolean; pdf: boolean; note: string | null }>(`/packets/${keyPath(key)}/letter`, { text }),
     answers: (key: string) => get<{ fields: FormField[] }>(`/apply/${keyPath(key)}`),
     readForm: (key: string) => post<Run>(`/apply/${keyPath(key)}/scan`),
+    home: () => get<Home>('/home'),
+    application: (key: string) => get<Application>(`/applications/${keyPath(key)}`),
+    update: (key: string, kind: UpdateKind, detail = '', day?: string) =>
+      post<Application>(`/applications/${keyPath(key)}/update`, { kind, detail, day }),
+    takeBack: (key: string, id: number) => post<Application>(`/applications/${keyPath(key)}/take-back`, { id }),
+    saveContact: (key: string, c: { name: string; about: string; link: string; id?: number }) =>
+      post<Application>(`/applications/${keyPath(key)}/contacts`, c),
     profile: () => get<Profile>('/profile'),
     /** With a name: the prompt that updates that entry, its saved text included. */
     profilePrompt: (kind: PromptKind, name?: string) =>

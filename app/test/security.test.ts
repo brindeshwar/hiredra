@@ -73,7 +73,11 @@ describe('what the page may do', () => {
     expect(page.every((r) => isAllowedCall(...(r.split(' ') as [string, string])))).toBe(true)
     expect(isAllowedCall('GET', '/run/jobs?section=new;drop')).toBe(false)
     expect(isAllowedCall('POST', '/packets/greenhouse:1/cv.pdf')).toBe(false)
-    expect(isAllowedCall('POST', '/apply/greenhouse:1/decision')).toBe(true)
+    expect(isAllowedCall('POST', '/apply/greenhouse:1/decision')).toBe(false) // batches left the app with #85
+    expect(['GET /home', 'GET /applications/greenhouse:1', 'POST /applications/greenhouse:1/update',
+      'POST /applications/workday:acme:/job/x/take-back', 'POST /applications/greenhouse:1/contacts']
+      .every((r) => isAllowedCall(...(r.split(' ') as [string, string])))).toBe(true)
+    expect(isAllowedCall('POST', '/applications/greenhouse:1/delete')).toBe(false)
     for (const path of ['/profile', '/profile/history', '/profile/rescore', '/profile/prompt/job', '/profile/prompt/job?name=Example%20Labs']) expect(isAllowedCall('GET', path)).toBe(true)
     for (const path of ['check', 'save', 'restore', 'export', 'links']) expect(isAllowedCall('POST', `/profile/${path}`)).toBe(true)
     expect(isAllowedCall('POST', '/profile')).toBe(false)

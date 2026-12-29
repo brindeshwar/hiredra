@@ -162,5 +162,5 @@ functional version; see `BUILD_REPORT.md`). The packets are part of the app's ru
 - **Everything in order:** `python -m hiredra.e2e` runs every stage and stops at the first that fails (a held lock
   stops it with exit code 4).
 - **The desktop app's Run screen** has the Run button for everything (section 1), the New and Earlier lists and the opened
-  job (résumé, letter, form answers, Mark applied, Skip). The Pipeline screen keeps a button for each step, under the same
-  locks.
+  job (résumé, letter, form answers, Mark applied, Skip). Its Advanced part has a button for each step, under the same
+  locks, and the jobs the checks held back. Home tracks each application after you mark it applied.
