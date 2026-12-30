@@ -140,6 +140,41 @@ impl Roles {
     }
 }
 
+/// A list of words and phrases, found in a text on whole words with case ignored.
+#[pyclass(frozen, module = "hiredra_library")]
+struct Words {
+    inner: lib::words::Words,
+}
+
+#[pymethods]
+impl Words {
+    #[new]
+    fn new(terms: Vec<String>) -> Self {
+        Words {
+            inner: lib::words::Words::new(&terms),
+        }
+    }
+
+    /// The listed terms found in `text`, each once, in list order.
+    fn hits(&self, text: &str) -> Vec<String> {
+        self.inner
+            .hits(text)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The listed terms said in `text` as separate phrases (a term inside a longer one at the same place counts
+    /// once, as the longer), each once, in the order first seen.
+    fn distinct(&self, text: &str) -> Vec<String> {
+        self.inner
+            .distinct(text)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
 /// The skill dictionary tagger, with the same rules as `hiredra/skilltag.py`.
 #[pyclass(frozen, module = "hiredra_library")]
 struct Tagger {
@@ -166,5 +201,6 @@ impl Tagger {
 fn hiredra_library(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Library>()?;
     m.add_class::<Roles>()?;
+    m.add_class::<Words>()?;
     m.add_class::<Tagger>()
 }

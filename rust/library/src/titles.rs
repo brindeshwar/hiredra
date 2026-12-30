@@ -52,6 +52,17 @@ const STRIP: [&str; 24] = [
     "contractor",
 ];
 
+/// Words that mark an internship or a trainee job (#91).
+const INTERN: [&str; 4] = ["intern", "internship", "trainee", "apprentice"];
+
+/// An intern title often names the field, not the role ("Software Engineering Intern"): in such a title these
+/// words are read as the role word (#91).
+const FIELD_TO_ROLE: [(&str, &str); 3] = [
+    ("engineering", "engineer"),
+    ("development", "developer"),
+    ("science", "scientist"),
+];
+
 /// Spellings that mean the same role word; the left one is what the name is filed under.
 const SAME: [(&str, &str); 12] = [
     ("backend", r"\bback[ -]end\b"),
@@ -234,7 +245,12 @@ impl RoleMatch {
                 Verdict::NotPicked(role)
             };
         }
-        let text = format!(" {} ", self.titles.plain(title));
+        let mut text = format!(" {} ", self.titles.plain(title));
+        if INTERN.iter().any(|w| text.contains(&format!(" {w} "))) {
+            for (field, role) in FIELD_TO_ROLE {
+                text = text.replace(&format!(" {field} "), &format!(" {role} "));
+            }
+        }
         match self.phrases.as_ref().and_then(|ac| ac.find(&text)) {
             Some(m) => Verdict::Names(&self.names[m.pattern().as_usize()]),
             None => Verdict::NoRole,
@@ -304,6 +320,20 @@ mod tests {
         assert_eq!(m.judge("Head of Data"), Verdict::NoRole);
         // A whole name only: "data engineering" is not "data engineer".
         assert_eq!(m.judge("Manager, Data Engineering"), Verdict::NoRole);
+    }
+
+    #[test]
+    fn an_intern_title_that_names_the_field_names_the_role() {
+        let m = picked(&["Data Engineer", "Machine Learning Engineer"]);
+        assert_eq!(
+            m.judge("Data Engineering Intern"),
+            Verdict::Names("Data Engineer")
+        );
+        assert_eq!(
+            m.judge("Machine Learning Engineering Internship - Summer"),
+            Verdict::Names("Machine Learning Engineer")
+        );
+        assert_eq!(m.judge("Data Engineering Lead"), Verdict::NoRole);
     }
 
     #[test]

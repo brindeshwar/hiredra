@@ -273,13 +273,19 @@ function Days({ site, days, onSave }: { site: Site; days: number; onSave: (d: nu
   )
 }
 
-const FROM: Record<SetFrom, string> = { roles: 'From your roles', hand: 'Changed by hand', start: 'Starting list' }
+const FROM: Record<SetFrom, string> = {
+  roles: 'From your roles',
+  level: 'From your level',
+  hand: 'Changed by hand',
+  start: 'Starting list'
+}
 
-function SetRow({ label, note, from, onReset, children }: {
+export function SetRow({ label, note, from, onReset, resetLabel = 'Use what my roles set', children }: {
   label: string
   note?: string
   from: SetFrom
   onReset?: () => void
+  resetLabel?: string
   children: React.ReactNode
 }) {
   return (
@@ -290,7 +296,7 @@ function SetRow({ label, note, from, onReset, children }: {
         <div className={from === 'hand' ? 'from hand small' : 'from muted small'}>{FROM[from]}</div>
         {from === 'hand' && onReset && (
           <button className="link small" onClick={onReset}>
-            Use what my roles set
+            {resetLabel}
           </button>
         )}
       </div>
@@ -299,9 +305,11 @@ function SetRow({ label, note, from, onReset, children }: {
   )
 }
 
-function Chips({ items, onChange }: { items: string[]; onChange: (items: string[]) => void }) {
+export function Chips({ items, onChange, limit }: { items: string[]; onChange: (items: string[]) => void; limit?: number }) {
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
+  const [all, setAll] = useState(false)
+  const shown = limit && !all ? items.slice(0, limit) : items
   const add = () => {
     const t = text.trim()
     if (t && !items.some((i) => i.toLowerCase() === t.toLowerCase())) onChange([...items, t])
@@ -310,7 +318,7 @@ function Chips({ items, onChange }: { items: string[]; onChange: (items: string[
   }
   return (
     <ul className="chips">
-      {items.map((i) => (
+      {shown.map((i) => (
         <li key={i} className="chip">
           {i}
           <button className="chip-x" aria-label={`Remove ${i}`} onClick={() => onChange(items.filter((x) => x !== i))}>
@@ -318,6 +326,13 @@ function Chips({ items, onChange }: { items: string[]; onChange: (items: string[
           </button>
         </li>
       ))}
+      {shown.length < items.length && (
+        <li>
+          <button className="link small" onClick={() => setAll(true)}>
+            Show all {items.length}
+          </button>
+        </li>
+      )}
       <li>
         {adding ? (
           <input

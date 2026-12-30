@@ -78,7 +78,7 @@ describe('what the page may do', () => {
       'POST /applications/workday:acme:/job/x/take-back', 'POST /applications/greenhouse:1/contacts']
       .every((r) => isAllowedCall(...(r.split(' ') as [string, string])))).toBe(true)
     expect(isAllowedCall('POST', '/applications/greenhouse:1/delete')).toBe(false)
-    expect(['GET /settings/roles', 'GET /library/roles?q=ai%20eng', 'POST /settings/roles', 'POST /settings/roles/reset']
+    expect(['GET /settings/roles', 'GET /library/roles?q=ai%20eng', 'POST /settings/roles', 'POST /settings/roles/reset', 'GET /settings/experience', 'POST /settings/experience', 'POST /settings/experience/reset']
       .every((r) => isAllowedCall(...(r.split(' ') as [string, string])))).toBe(true)
     expect(isAllowedCall('GET', '/library/roles?q=a&limit=999')).toBe(false)
     expect(isAllowedCall('POST', '/settings/roles/delete')).toBe(false)
