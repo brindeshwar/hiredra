@@ -2,7 +2,7 @@
 
 Work at a Startup, YC's job board, is readable only from a signed-in session (an access control we do not work
 around, slice 3.10). ycombinator.com publishes a sample of the same postings on public pages that server-render their
-rows (``WaasJobListingsPage``): ``/jobs/location/india`` (24 postings, the same whatever role or page is asked),
+rows (``WaasJobListingsPage``): ``/jobs/location/india`` (one page per country of the user's places, #92; 24 postings, the same whatever role or page is asked),
 ``/jobs/location/remote`` (34) and each role's remote page (``/jobs/role/software-engineer/remote``: 37), measured
 2026-11-02. A run reads those pages, then each new posting's own page, whose schema.org JobPosting carries the text
 (a hydrating source, D3.4). These are HTML pages, so robots.txt is obeyed (D4.2; ``/companies?*`` is disallowed,
@@ -31,7 +31,8 @@ SITE = "www.ycombinator.com"
 BOARD = "ycombinator.com"
 ROLES = ("software-engineer", "designer", "product-manager", "recruiting-hr", "sales-manager", "marketing", "support",
          "operations", "science")  # fmt: skip
-PAGES = ("jobs/location/india", "jobs/location/remote", *(f"jobs/role/{r}/remote" for r in ROLES))
+REMOTE_PAGES = ("jobs/location/remote", *(f"jobs/role/{r}/remote" for r in ROLES))
+PAGES = ("jobs/location/india", *REMOTE_PAGES)  # with no Location setting; else one page per country (#92)
 _DATA_PAGE = re.compile(r"""\bdata-page=(["'])(.*?)\1""", re.S)
 _JOB_PATH = re.compile(r"^/companies/[a-z0-9-]+/jobs/[A-Za-z0-9_-]+$")
 _TIMEOUT_S = 30.0
@@ -81,7 +82,10 @@ class YCJobsProvider:
         config = getattr(ctx.http, "config", None)
         robots = Robots(robots_txt, getattr(config, "user_agent", HttpConfig().user_agent))
         found: dict[str, dict] = {}
-        for path in PAGES:  # a page that fails fails the board: the rest of a run would close nothing it lists
+        from hiredra import settings
+        from hiredra.sourcing.country_boards import yc_pages
+
+        for path in yc_pages(settings.location_countries()):  # a page that fails fails the board (it closes nothing)
             url = f"https://{SITE}/{path}"
             if not robots.allowed(url):
                 raise FetchError(f"ycjobs: robots.txt disallows {url}", url=url)

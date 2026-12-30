@@ -38,8 +38,9 @@ from urllib.parse import urlsplit
 from hiredra.filter import load_filter_config, passes_location, passes_role_type, passes_seniority_gate
 from hiredra.lock import LockHeld, RunLock
 from hiredra.sourcing import companies as company_merge
-from hiredra.sourcing import discover
+from hiredra.sourcing import country_boards, discover
 from hiredra.sourcing.config import INVENTORY_PROVENANCE, board_entry, load_companies, load_inventory, load_run_config
+from hiredra.sourcing.country_boards import yc_regions
 from hiredra.sourcing.http import FetchError, HttpClient, HttpConfig, HTTPError
 from hiredra.sourcing.identity import company_slug as company_key
 from hiredra.sourcing.orchestrator import RunReport
@@ -138,6 +139,8 @@ def _cmd_run(args: argparse.Namespace, *, due_only: bool = False) -> int:
 
     try:
         db.init_db(conn)
+        for provider, what in country_boards.sync(conn).items():  # the country boards follow the places (#92)
+            print(f"{provider}: {', '.join(what)} (your places)")
         run_store = PgRunStore(conn)
         companies = [board_entry(row) for row in db.load_boards(conn, config.boards, due_only=due_only)]
         if due_only:
@@ -293,7 +296,11 @@ def _cmd_boards_discover_careers(args: argparse.Namespace) -> int:
 
     try:
         db.init_db(conn)
-        candidates = [c for c in discover.yc_candidates(args.path, _boarded_folds(conn)) if c.website]
+        candidates = [
+            c
+            for c in discover.yc_candidates(args.path, _boarded_folds(conn), yc_regions(country_boards.countries()))
+            if c.website
+        ]
         candidates = candidates[: args.limit or None]
         print(f"discover-careers {args.path}: {len(candidates)} candidates with a website and no board yet")
         found = linked = doubted = eligible = kept = 0
@@ -363,8 +370,10 @@ def _cmd_boards_discover_yc(args: argparse.Namespace) -> int:
     ctx = FetchContext(http=HttpClient(HttpConfig()))
     try:
         db.init_db(conn)
-        candidates = discover.yc_candidates(args.path, _boarded_folds(conn))[: args.limit or None]
-        print(f"discover-yc {args.path}: {len(candidates)} candidates (hiring, India/remote region, no board yet)")
+        candidates = discover.yc_candidates(args.path, _boarded_folds(conn), yc_regions(country_boards.countries()))[
+            : args.limit or None
+        ]
+        print(f"discover-yc {args.path}: {len(candidates)} candidates (hiring in your places or remote, no board yet)")
         found = eligible = kept = errors = 0
         by_provider: dict[str, int] = {}
         by_confirm: dict[str, int] = {}

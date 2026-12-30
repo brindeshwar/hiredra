@@ -4,11 +4,13 @@ import { useState } from 'react'
 import type { ScreenProps } from '.'
 import { savedTheme, setTheme, THEMES, type Theme } from '../theme'
 import { Experience } from './Experience'
+import { Location } from './Location'
 import { Roles } from './Roles'
 
 const PAGES = [
   { id: 'roles', title: 'Roles' },
   { id: 'experience', title: 'Experience' },
+  { id: 'location', title: 'Location' },
   { id: 'look', title: 'Look' }
 ] as const
 type Page = (typeof PAGES)[number]['id']
@@ -24,7 +26,15 @@ export function SettingsScreen({ api }: ScreenProps) {
           </button>
         ))}
       </nav>
-      {page === 'roles' ? <Roles api={api} /> : page === 'experience' ? <Experience api={api} /> : <Look />}
+      {page === 'roles' ? (
+        <Roles api={api} />
+      ) : page === 'experience' ? (
+        <Experience api={api} />
+      ) : page === 'location' ? (
+        <Location api={api} />
+      ) : (
+        <Look />
+      )}
     </div>
   )
 }

@@ -283,3 +283,20 @@ button.disclose { display: flex; gap: 10px; align-items: baseline; margin-top: 1
 button.disclose::after { content: '\25B8'; order: 1; font-size: 11px; }
 button.disclose[aria-expanded='true']::after { content: '\25BE'; }
 button.disclose .small { order: 2; font-weight: 400; }
+
+/* Location (picture 37) */
+.place-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); align-items: start; }
+.place-row .off { opacity: 0.5; }
+.place-row.fixed { color: var(--muted); }
+.place-row p, .set-row p { margin: 6px 0 0; }
+.radios { display: flex; gap: 18px; margin-bottom: 8px; }
+.radios label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+button.switch-line { display: inline-flex; align-items: center; gap: 10px; border: none; background: none; padding: 0; color: var(--ink); font: inherit; cursor: pointer; }
+.switch { position: relative; width: 36px; height: 20px; border-radius: 999px; background: var(--line); flex: none; transition: background 0.15s; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--panel); transition: left 0.15s; }
+.switch.on { background: var(--ink); }
+.switch.on::after { left: 19px; background: var(--bg); }
+button.switch-line:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+.place-add { position: relative; }
+.place-add .role-results { width: 300px; right: auto; }
+@media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }

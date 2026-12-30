@@ -30,7 +30,7 @@ from hiredra.sourcing.provider import CompanyEntry, FetchContext, Provider
 
 #: Probe order: YC startups use Ashby most, then Greenhouse, then Lever. The first board found wins.
 PROBE_ORDER = ("ashby", "greenhouse", "lever")
-#: The YC regions that can hold an India- or remote-eligible job.
+#: The YC regions that can hold an India- or remote-eligible job (with no Location setting; else from the places, #92).
 YC_REGIONS = frozenset({"India", "South Asia", "Remote", "Fully Remote", "Partly Remote"})
 
 
@@ -60,12 +60,13 @@ def slug_guesses(name: str, hints: Iterable[str] = ()) -> tuple[str, ...]:
     return tuple(dict.fromkeys(s for s in out if s))
 
 
-def yc_candidates(path: Path | str, known: set[str]) -> list[Candidate]:
-    """yc-oss ``companies/all.json`` entries that are hiring in an India- or remote-eligible region, minus companies
-    whose squashed key is in ``known`` (they already have a board)."""
+def yc_candidates(path: Path | str, known: set[str], regions: frozenset[str] | None = None) -> list[Candidate]:
+    """yc-oss ``companies/all.json`` entries that are hiring in one of ``regions`` (the user's places and remote;
+    ``YC_REGIONS`` when not given), minus companies whose squashed key is in ``known`` (they already have a board)."""
+    regions = YC_REGIONS if regions is None else regions
     out = []
     for c in json.loads(Path(path).read_text(encoding="utf-8")):
-        if not c.get("isHiring") or not YC_REGIONS & set(c.get("regions") or ()):
+        if not c.get("isHiring") or not regions & set(c.get("regions") or ()):
             continue
         name = (c.get("name") or "").strip()
         if not name:

@@ -1,4 +1,4 @@
-"""The routes of the Settings pages (#86, #90, #91): Roles and Experience so far.
+"""The routes of the Settings pages (#86, #90, #91, #92): Roles, Experience and Location so far.
 
 - ``GET /settings/roles``: the picked roles, the related ones with their ticks, the "posted within" days, and what
   they set, each list marked as worked out from the roles, changed by hand, or the starting list.
@@ -8,6 +8,9 @@
 - ``GET /library/roles?q=``: the search box.
 - ``GET /settings/experience``, ``POST /settings/experience``, ``POST /settings/experience/reset``: the same for the
   Experience page (the level, internships, and the lists the level sets).
+- ``GET /settings/location``, ``POST /settings/location``: the Location page (remote, hybrid, on-site and their
+  places; English only; the country Indeed and LinkedIn search in). With no section, today's rule is shown: India.
+- ``GET /library/places?q=``: the place search, countries first, then cities as "Bengaluru, India".
 """
 
 from __future__ import annotations
@@ -39,6 +42,21 @@ class ExperienceBody(BaseModel):
     level: str | None
     internships: bool = True
     by_hand: dict[str, Any] = {}
+
+
+class Kind(BaseModel):
+    use: bool = True
+    worldwide: bool = True
+    countries: list[str] = []
+    places: list[str] = []
+
+
+class LocationBody(BaseModel):
+    remote: Kind
+    hybrid: Kind
+    onsite: Kind
+    english_only: bool = True
+    search_in: str | None = None
 
 
 def _start() -> dict[str, Any]:
@@ -108,6 +126,24 @@ def experience_view(e: settings.Experience) -> dict[str, Any]:
         "levels": list(settings.LEVELS),
         "internship_levels": list(settings.INTERNSHIP_LEVELS),
         "sets": sets,
+    }
+
+
+def location_view(loc: settings.Location) -> dict[str, Any]:
+    from hiredra.sourcing.config import indeed_has
+
+    if not loc.given:  # today's rule, "India", as the page's answers
+        filters = yaml.safe_load((CONFIG / "filters.yml").read_text(encoding="utf-8")) or {}
+        english = bool((filters.get("language") or {}).get("english_only", True))
+        loc = settings.Location(worldwide=False, countries=("India",), hybrid_places=("India",),
+                                onsite_places=("India",), english_only=english, search_in="India")  # fmt: skip
+    return {
+        "remote": {"use": loc.remote, "worldwide": loc.worldwide, "countries": list(loc.countries)},
+        "hybrid": {"use": loc.hybrid, "places": list(loc.hybrid_places)},
+        "onsite": {"use": loc.onsite, "places": list(loc.onsite_places)},
+        "english_only": loc.english_only,
+        "search_in": loc.search_country(),
+        "search_options": [{"name": c, "indeed": indeed_has(c)} for c in loc.all_countries()],
     }
 
 
@@ -189,6 +225,60 @@ def add_settings(app: FastAPI, *, auth) -> None:
         e = settings.Experience(level=e.level, internships=e.internships, by_hand=hand)
         settings.write_experience(e)
         return experience_view(e)
+
+    def current_location() -> settings.Location:
+        try:
+            return settings.load_location()
+        except settings.SettingsError as exc:
+            raise HTTPException(status_code=409, detail=f"The settings file has a mistake: {exc}") from exc
+
+    @app.get("/settings/location", dependencies=[Depends(auth)])
+    def get_location():
+        return location_view(current_location())
+
+    @app.post("/settings/location", dependencies=[Depends(auth)])
+    def save_location(body: LocationBody):
+        current_location()
+        raw = {
+            "location": {
+                "remote": {
+                    "use": body.remote.use,
+                    "worldwide": body.remote.worldwide,
+                    "countries": body.remote.countries,
+                },
+                "hybrid": {"use": body.hybrid.use, "places": body.hybrid.places},
+                "onsite": {"use": body.onsite.use, "places": body.onsite.places},
+                "english_only": body.english_only,
+                "search_in": body.search_in,
+            }
+        }
+        try:
+            loc = settings.location(raw)
+        except settings.SettingsError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        settings.write_location(loc)
+        return location_view(loc)
+
+    @app.get("/library/places", dependencies=[Depends(auth)])
+    def search_places(
+        q: str = Query("", max_length=80), limit: int = Query(8, ge=1, le=20), countries_only: bool = False
+    ):
+        from hiredra.library import load
+
+        lib = load()
+        rank = {"start": 1, "word": 2, "typo": 3}
+        typed = q.strip().lower()
+        found = [
+            (n.lower() != typed, rank.get(how, 3), 0, {"name": n, "kind": "country"})
+            for n, _, _, how in lib.search("countries", q, limit)
+        ]
+        if not countries_only:
+            for n, code, _, how in lib.search("places", q, limit):
+                if country := settings.country_name(code):
+                    found.append((n.lower() != typed, rank.get(how, 3), 1, {"name": f"{n}, {country}", "kind": "city"}))
+        # The best match first: the exact name, then the start of a name, a word in it, a near spelling; a country
+        # before a city that matches as well ("ind": India, then Indore; "pune": Pune before Puerto Rico).
+        return [f for *_, f in sorted(found, key=lambda t: t[:3])][:limit]
 
     @app.get("/library/roles", dependencies=[Depends(auth)])
     def search_roles(q: str = Query("", max_length=80), limit: int = Query(8, ge=1, le=20)):
