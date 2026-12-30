@@ -1,4 +1,4 @@
-"""The routes of the Settings pages (#86, #90). Only Roles so far.
+"""The routes of the Settings pages (#86, #90, #91): Roles and Experience so far.
 
 - ``GET /settings/roles``: the picked roles, the related ones with their ticks, the "posted within" days, and what
   they set, each list marked as worked out from the roles, changed by hand, or the starting list.
@@ -6,6 +6,8 @@
   a related role no picked role leads to any more is dropped.
 - ``POST /settings/roles/reset``: take a hand-changed list out, so the roles set it again.
 - ``GET /library/roles?q=``: the search box.
+- ``GET /settings/experience``, ``POST /settings/experience``, ``POST /settings/experience/reset``: the same for the
+  Experience page (the level, internships, and the lists the level sets).
 """
 
 from __future__ import annotations
@@ -30,7 +32,13 @@ class RolesBody(BaseModel):
 
 
 class Reset(BaseModel):
-    what: str  # one of settings.BY_HAND, or "all"
+    what: str  # one of settings.BY_HAND (or settings.EXPERIENCE_HAND), or "all"
+
+
+class ExperienceBody(BaseModel):
+    level: str | None
+    internships: bool = True
+    by_hand: dict[str, Any] = {}
 
 
 def _start() -> dict[str, Any]:
@@ -73,6 +81,33 @@ def view(r: settings.Roles) -> dict[str, Any]:
         "sets": sets,
         "fields": settings.FIELD_NAMES,
         "caps": settings.SEARCH_CAP,
+    }
+
+
+def _experience_start() -> dict[str, Any]:
+    """The starting lists in ``config/filters.yml``, shown when no level is picked."""
+    filters = yaml.safe_load((CONFIG / "filters.yml").read_text(encoding="utf-8")) or {}
+    return {
+        "years": int(filters.get("max_years", 2)),
+        "title_words": list(filters.get("senior_title_terms") or []),
+        "opening_words": list(filters.get("heading_senior_terms") or []),
+        "numbers_from": filters.get("senior_title_level"),
+        "phrases": list(filters.get("anti_signal_phrases") or []),
+        "phrases_needed": 1,
+    }
+
+
+def experience_view(e: settings.Experience) -> dict[str, Any]:
+    start = _experience_start()
+    sets = {}
+    for key, (source, value) in settings.experience_in_use(e).items():
+        sets[key] = {"from": source, "value": start[key] if source == "start" else value}
+    return {
+        "level": e.level,
+        "internships": e.internships,
+        "levels": list(settings.LEVELS),
+        "internship_levels": list(settings.INTERNSHIP_LEVELS),
+        "sets": sets,
     }
 
 
@@ -123,6 +158,37 @@ def add_settings(app: FastAPI, *, auth) -> None:
         r = settings.Roles(picked=r.picked, also=r.also, posted=r.posted, by_hand=hand)
         settings.write_roles(r)
         return view(r)
+
+    def current_experience() -> settings.Experience:
+        try:
+            return settings.load_experience()
+        except settings.SettingsError as exc:
+            raise HTTPException(status_code=409, detail=f"The settings file has a mistake: {exc}") from exc
+
+    @app.get("/settings/experience", dependencies=[Depends(auth)])
+    def get_experience():
+        return experience_view(current_experience())
+
+    @app.post("/settings/experience", dependencies=[Depends(auth)])
+    def save_experience(body: ExperienceBody):
+        current_experience()
+        raw = {"experience": {"level": body.level, "internships": body.internships, "by_hand": body.by_hand}}
+        try:
+            e = settings.experience(raw)
+        except settings.SettingsError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        settings.write_experience(e)
+        return experience_view(e)
+
+    @app.post("/settings/experience/reset", dependencies=[Depends(auth)])
+    def reset_experience(body: Reset):
+        e = current_experience()
+        if body.what != "all" and body.what not in settings.EXPERIENCE_HAND:
+            raise HTTPException(status_code=422, detail=f"unknown list {body.what}")
+        hand = {} if body.what == "all" else {k: v for k, v in e.by_hand.items() if k != body.what}
+        e = settings.Experience(level=e.level, internships=e.internships, by_hand=hand)
+        settings.write_experience(e)
+        return experience_view(e)
 
     @app.get("/library/roles", dependencies=[Depends(auth)])
     def search_roles(q: str = Query("", max_length=80), limit: int = Query(8, ge=1, le=20)):

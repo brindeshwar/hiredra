@@ -28,6 +28,16 @@ class Roles:
     def role_of(self, title: str) -> str | None:
         """The library role a title is, if any."""
 
+class Words:
+    """A list of words and phrases, found in a text on whole words with case ignored."""
+
+    def __init__(self, terms: list[str]) -> None: ...
+    def hits(self, text: str) -> list[str]:
+        """The listed terms found in ``text``, each once, in list order."""
+    def distinct(self, text: str) -> list[str]:
+        """The listed terms said in ``text`` as separate phrases (a term inside a longer one at the same place counts
+        once, as the longer), each once, in the order first seen."""
+
 class Tagger:
     """The skill dictionary tagger, with the same rules as ``hiredra/skilltag.py``."""
 

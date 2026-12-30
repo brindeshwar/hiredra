@@ -27,6 +27,7 @@ from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
+import hiredra_library
 import yaml
 
 from hiredra.liveness import JUST_LISTED, check_liveness
@@ -51,17 +52,19 @@ class FilterConfig:
     off_bucket_exempt: tuple[str, ...]
     senior_title_terms: tuple[str, ...]
     anti_signal_phrases: tuple[str, ...]
-    max_years: int
+    max_years: int | None  # None: no years check (the Experience level 8+)
     location_eligible_for: str
     english_only: bool = True
     heading_senior_terms: tuple[str, ...] = ()
     senior_title_level: int | None = None  # drop "Software Engineer 3" / "SDE - L4" from this level up
     roles: tuple[str, ...] = ()  # the Roles setting (#90): when set, the title check is by role, not by the word lists
+    phrases_needed: int = 1  # a job drops when it says this many anti-signal phrases (the Experience setting, #91)
 
 
 def load_filter_config(path: Path | str = DEFAULT_CONFIG_PATH) -> FilterConfig:
-    """The filter's lists from ``path``, with the user's Roles setting over them (``hiredra/settings.py``): the
-    title lists changed by hand, or the picked roles; with neither, the lists in ``path`` stand."""
+    """The filter's lists from ``path``, with the user's settings over them (``hiredra/settings.py``): for Roles the
+    title lists changed by hand, or the picked roles; for Experience the lists changed by hand, or what the level
+    sets. Where neither is set, the lists in ``path`` stand."""
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     location = data.get("location") or {}
     language = data.get("language") or {}
@@ -83,16 +86,41 @@ def load_filter_config(path: Path | str = DEFAULT_CONFIG_PATH) -> FilterConfig:
     r = settings.load_roles()
     source, titles = settings.in_use(r)["titles"]
     if source == "hand":
-        return replace(
+        config = replace(
             config,
             allow=tuple(titles["keep"]),
             block=tuple(titles["drop"]),
             off_bucket=tuple(titles["off_field"]),
             off_bucket_exempt=tuple(titles["off_field_unless"]),
         )
-    if source == "roles":
-        return replace(config, roles=r.wanted)
-    return config
+    elif source == "roles":
+        config = replace(config, roles=r.wanted)
+    return _with_experience(config, settings.experience_in_use(settings.load_experience()))
+
+
+def _with_experience(config: FilterConfig, use: dict) -> FilterConfig:
+    """The Experience setting over the lists: each one changed by hand, or set by the level; "start" keeps the file's."""
+    from hiredra.settings import NUMBERS
+
+    set_ = {k: v for k, (source, v) in use.items() if source != "start"}
+    changes: dict = {}
+    if "years" in set_:
+        changes["max_years"] = set_["years"]
+    if "title_words" in set_:
+        changes["senior_title_terms"] = tuple(set_["title_words"])
+    if "opening_words" in set_:
+        changes["heading_senior_terms"] = tuple(set_["opening_words"])
+    if "phrases" in set_:
+        changes["anti_signal_phrases"] = tuple(set_["phrases"])
+    if "phrases_needed" in set_:
+        changes["phrases_needed"] = set_["phrases_needed"]
+    if "numbers_from" in set_:
+        n = set_["numbers_from"]
+        changes["senior_title_level"] = n
+        if n is not None:  # "Engineer III" is read as a word, "Engineer 3" as a level number
+            terms = changes.get("senior_title_terms", config.senior_title_terms)
+            changes["senior_title_terms"] = terms + tuple(w for k, w in NUMBERS.items() if k >= n and w not in terms)
+    return replace(config, **changes) if changes else config
 
 
 def _contains_term(text: str, term: str) -> bool:
@@ -108,13 +136,21 @@ def _contains_term(text: str, term: str) -> bool:
     return re.search(pattern, text, re.IGNORECASE) is not None
 
 
+@lru_cache(maxsize=64)
+def _words(terms: tuple[str, ...]) -> hiredra_library.Words:
+    return hiredra_library.Words(list(terms))
+
+
+def all_hits(text: str | None, terms: tuple[str, ...]) -> list[str]:
+    """Every term in `terms` found in `text` as a whole phrase, case ignored, in list order. Found in Rust (#89,
+    #91), with the same result as `_contains_term` on each (compared on every job, 2026-12-30)."""
+    return _words(tuple(terms)).hits(text or "") if terms else []
+
+
 def title_hits(title: str | None, terms: tuple[str, ...]) -> str | None:
     """First term in `terms` that appears in `title` as a whole phrase, else None."""
-    title = title or ""
-    for term in terms:
-        if _contains_term(title, term):
-            return term
-    return None
+    hits = all_hits(title, terms)
+    return hits[0] if hits else None
 
 
 # Neutralized before generic senior-term matching so a bare "staff" term
@@ -540,11 +576,16 @@ def passes_seniority_gate(title: str | None, description: str | None, config: Fi
     if heading:
         return SeniorityResult(False, years, f"description heading term '{heading}'")
 
-    phrase = has_anti_signal_phrase(description, config.anti_signal_phrases)
-    if phrase:
-        return SeniorityResult(False, years, f"anti-signal phrase '{phrase}'")
+    # One phrase is enough: any found (as before #91). More: phrases said separately, a phrase inside a longer one counting once.
+    if config.phrases_needed == 1:
+        phrases = all_hits(description, config.anti_signal_phrases)
+    else:
+        phrases = _words(config.anti_signal_phrases).distinct(description or "") if config.anti_signal_phrases else []
+    if len(phrases) >= config.phrases_needed:
+        said = ", ".join(f"'{p}'" for p in phrases[: config.phrases_needed])
+        return SeniorityResult(False, years, f"anti-signal phrase{'s' if config.phrases_needed > 1 else ''} {said}")
 
-    if years is not None and years > config.max_years:
+    if years is not None and config.max_years is not None and years > config.max_years:
         return SeniorityResult(False, years, f"requires {years}y (max {config.max_years})")
 
     return SeniorityResult(True, years, None)

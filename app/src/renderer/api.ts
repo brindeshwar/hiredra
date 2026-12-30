@@ -165,8 +165,8 @@ export type PromptKind = 'project' | 'job' | 'certification'
 
 export type FieldKey = 'agent_llm' | 'backend' | 'data' | 'ml' | 'generic_swe' | 'other'
 export type TitleLists = { keep: string[]; drop: string[]; off_field: string[]; off_field_unless: string[] }
-/** Where a list the run uses comes from: worked out from the roles, changed by hand, or the starting list. */
-export type SetFrom = 'roles' | 'hand' | 'start'
+/** Where a list the run uses comes from: worked out from the roles or the level, changed by hand, or the starting list. */
+export type SetFrom = 'roles' | 'level' | 'hand' | 'start'
 export type Sets = {
   indeed: { from: SetFrom; value: string[] }
   linkedin: { from: SetFrom; value: string[] }
@@ -184,6 +184,27 @@ export type RolesView = {
 }
 export type RolesSave = { picked: string[]; also: string[]; posted: Record<Site, number>; by_hand: Partial<Record<keyof Sets, unknown>> }
 export type LibraryRole = { name: string; field: string; jobs: number }
+export type Level = 'student' | '0-2' | '2-5' | '5-8' | '8+'
+export type ExperienceSets = {
+  years: { from: SetFrom; value: number | null }
+  title_words: { from: SetFrom; value: string[] }
+  opening_words: { from: SetFrom; value: string[] }
+  numbers_from: { from: SetFrom; value: number | null }
+  phrases: { from: SetFrom; value: string[] }
+  phrases_needed: { from: SetFrom; value: number }
+}
+export type ExperienceView = {
+  level: Level | null
+  internships: boolean
+  levels: Level[]
+  internship_levels: Level[]
+  sets: ExperienceSets
+}
+export type ExperienceSave = {
+  level: Level | null
+  internships: boolean
+  by_hand: Partial<Record<keyof ExperienceSets, unknown>>
+}
 
 export type Bridge = {
   call: (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<unknown>
@@ -250,6 +271,9 @@ export function makeApi(bridge: Bridge) {
     saveRoles: (body: RolesSave) => post<RolesView>('/settings/roles', body),
     resetRoles: (what: keyof Sets | 'all') => post<RolesView>('/settings/roles/reset', { what }),
     searchRoles: (q: string) => get<LibraryRole[]>(`/library/roles?q=${encodeURIComponent(q)}`),
+    experience: () => get<ExperienceView>('/settings/experience'),
+    saveExperience: (body: ExperienceSave) => post<ExperienceView>('/settings/experience', body),
+    resetExperience: (what: keyof ExperienceSets | 'all') => post<ExperienceView>('/settings/experience/reset', { what }),
     profile: () => get<Profile>('/profile'),
     /** With a name: the prompt that updates that entry, its saved text included. */
     profilePrompt: (kind: PromptKind, name?: string) =>

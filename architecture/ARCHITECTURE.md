@@ -158,7 +158,7 @@ short list of candidate level words, the key words phrases are mined around, and
 ## Settings
 
 The user's choices live in one file, `data/settings.yml` (never committed), in the order of the Settings pages. With
-no file the starting lists in `config/` are used. The run reads it when it starts (#86, #90).
+no file the starting lists in `config/` are used. The run reads it when it starts (#86, #90, #91).
 
 - **Roles:** the user picks roles from the library; the related ones are ticked under them. They set the title check
   (a title that is a library role is kept when that role was picked; a title that is no library role, when it names a
@@ -166,6 +166,13 @@ no file the starting lists in `config/` are used. The run reads it when it start
   searches (up to 8 and 4, picked roles first) and how much each field counts (picked roles' fields fully, ticked
   related ones half). Any of these lists can be changed by hand; a hand list is used until it is reset. A changed
   field weight changes the score stamp, so every job is scored again.
+- **Experience:** one of five levels (Student, 0-2, 2-5, 5-8, 8+ years). A job asking more years than the top of the
+  level drops. The library's level words and senior phrases carry the median years their jobs ask; a word or phrase
+  drops a job when that median is 3 or more years past the top of the level, a phrase only when the job says 2 or more
+  of them (one alone dropped many junior jobs that mention topics like "cloud architecture"). The level numbers follow
+  the same rule: at 0-2, "Engineer III" and up drop and II is judged by the years. Internships can be turned off for
+  Student and 0-2. Words and phrases are found by one Rust matcher (`rust/library/src/words.rs`), which gives the
+  same matches as the earlier Python check. Every list can be changed by hand, as on Roles.
 
 ## Planned stages
 

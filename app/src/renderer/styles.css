@@ -270,3 +270,16 @@ button.chip-x:hover:not(:disabled) { opacity: 1; }
 .set-row .from.hand { color: var(--red); font-weight: 600; }
 .field-weights { display: grid; grid-template-columns: repeat(2, minmax(0, 300px)); gap: 8px 24px; }
 .field-weights label { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.levels { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-top: 14px; }
+.levels .level { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 16px; border: none; border-right: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); text-align: left; }
+.levels .level:last-child { border-right: none; }
+.levels .level .small { color: var(--muted); }
+.levels .level.picked { background: var(--ink); color: var(--bg); font-weight: 650; }
+.levels .level.picked .small { color: var(--bg); opacity: 0.75; }
+.check.internships { display: flex; gap: 8px; align-items: center; margin-top: 12px; cursor: pointer; }
+.drops { list-style: none; margin: 18px 0 0; padding: 0; }
+.drops li { padding: 9px 0; border-top: 1px solid var(--line); }
+button.disclose { display: flex; gap: 10px; align-items: baseline; margin-top: 14px; padding: 12px 0 0; border: none; border-top: 1px solid var(--line); border-radius: 0; background: none; color: var(--ink); font-weight: 650; width: 100%; text-align: left; }
+button.disclose::after { content: '\25B8'; order: 1; font-size: 11px; }
+button.disclose[aria-expanded='true']::after { content: '\25BE'; }
+button.disclose .small { order: 2; font-weight: 400; }

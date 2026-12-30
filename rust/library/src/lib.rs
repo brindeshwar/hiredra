@@ -14,6 +14,7 @@
 
 pub mod skilltag;
 pub mod titles;
+pub mod words;
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
