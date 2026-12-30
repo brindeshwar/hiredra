@@ -31,7 +31,7 @@ import hiredra_library
 import yaml
 
 from hiredra.liveness import JUST_LISTED, check_liveness
-from hiredra.location import eligibility, parse
+from hiredra.location import Places, eligibility, parse, place_eligibility
 from hiredra.storage import (
     add_note,
     connect,
@@ -59,12 +59,13 @@ class FilterConfig:
     senior_title_level: int | None = None  # drop "Software Engineer 3" / "SDE - L4" from this level up
     roles: tuple[str, ...] = ()  # the Roles setting (#90): when set, the title check is by role, not by the word lists
     phrases_needed: int = 1  # a job drops when it says this many anti-signal phrases (the Experience setting, #91)
+    places: Places | None = None  # the Location setting (#92): when set, used instead of ``location_eligible_for``
 
 
 def load_filter_config(path: Path | str = DEFAULT_CONFIG_PATH) -> FilterConfig:
     """The filter's lists from ``path``, with the user's settings over them (``hiredra/settings.py``): for Roles the
     title lists changed by hand, or the picked roles; for Experience the lists changed by hand, or what the level
-    sets. Where neither is set, the lists in ``path`` stand."""
+    sets; for Location the user's places. Where none is set, the lists in ``path`` stand."""
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     location = data.get("location") or {}
     language = data.get("language") or {}
@@ -95,7 +96,30 @@ def load_filter_config(path: Path | str = DEFAULT_CONFIG_PATH) -> FilterConfig:
         )
     elif source == "roles":
         config = replace(config, roles=r.wanted)
-    return _with_experience(config, settings.experience_in_use(settings.load_experience()))
+    config = _with_experience(config, settings.experience_in_use(settings.load_experience()))
+    loc = settings.load_location()
+    if loc.given:
+        config = replace(config, places=places_rule(loc), english_only=loc.english_only)
+    return config
+
+
+def places_rule(loc) -> Places:
+    """The Location setting as the check reads it (``hiredra.location.Places``)."""
+    from hiredra.settings import country_code
+
+    def place(p: str) -> tuple[str | None, str]:
+        city, _, country = p.rpartition(", ")
+        return (city or None, country_code(country) or "")
+
+    remote_to = loc.place_countries() if loc.worldwide else loc.countries
+    return Places(
+        remote=loc.remote,
+        remote_to=frozenset(c for c in (country_code(n) for n in remote_to) if c),
+        hybrid=loc.hybrid,
+        hybrid_places=tuple(place(p) for p in loc.hybrid_places),
+        onsite=loc.onsite,
+        onsite_places=tuple(place(p) for p in loc.onsite_places),
+    )
 
 
 def _with_experience(config: FilterConfig, use: dict) -> FilterConfig:
@@ -200,7 +224,7 @@ class LocationResult:
 def passes_location(
     title: str | None, location: str | None, description: str | None, config: FilterConfig
 ) -> LocationResult:
-    """Is this job workable from ``config.location_eligible_for``?
+    """Is this job workable from ``config.places`` (the Location setting), else ``config.location_eligible_for``?
 
     A job with no location signal at all (``eligibility`` returns ``None``) is
     KEPT, not dropped -- same "never guess" posture as the seniority gate's
@@ -216,7 +240,10 @@ def passes_location(
     and distinguishable, not lost or silently folded into the ordinary
     "unknown" bucket.
     """
-    ok, reason = eligibility(config.location_eligible_for, location, description or "", title or "")
+    if config.places is not None:
+        ok, reason = place_eligibility(config.places, location, description or "", title or "")
+    else:
+        ok, reason = eligibility(config.location_eligible_for, location, description or "", title or "")
     note = None
     if ok is None:
         parsed = parse(location or "", description or "", title or "")

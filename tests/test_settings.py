@@ -1,6 +1,7 @@
-"""The settings file, the Roles page and the Experience page (#86, #90, #91): no file changes nothing, picked roles
-set the title check, the searches and the field weights, a level sets the experience check, a hand list wins until it
-is reset, and a bad value is named."""
+"""The settings file and the Roles, Experience and Location pages (#86, #90, #91, #92): no file changes nothing, picked
+roles set the title check, the searches and the field weights, a level sets the experience check, a hand list wins
+until it is reset, the places set the location check, the search country and the country boards, and a bad value is
+named."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import pytest
 import yaml
 
 from hiredra import settings
-from hiredra.filter import load_filter_config, passes_role_type, passes_seniority_gate
+from hiredra.filter import load_filter_config, passes_location, passes_role_type, passes_seniority_gate
 from hiredra.graph.config import load_graph_config
 from hiredra.scoring.score import load_weights
 from hiredra.sourcing.config import load_run_config
@@ -244,4 +245,142 @@ def test_the_experience_routes(pg_url):
     assert v["sets"]["phrases_needed"]["from"] == "level"
     bad = client.post("/settings/experience", json={"level": "junior", "internships": True}, headers=auth)
     assert bad.status_code == 422 and "experience.level" in bad.json()["detail"]
+    client.app.state.runs.stop_all()  # type: ignore[attr-defined]
+
+
+OWNER = """location:
+  remote: {use: true, worldwide: false, countries: [India]}
+  hybrid: {use: true, places: [India]}
+  onsite: {use: true, places: [India]}
+  english_only: true
+  search_in: India
+"""
+
+
+def keeps(title, where, text=""):
+    return passes_location(title, where, text, load_filter_config()).keep
+
+
+def test_india_everywhere_is_todays_location_check_searches_and_boards():
+    from hiredra.sourcing import country_boards as cb
+    from hiredra.sourcing import discover
+    from hiredra.sourcing.providers import ycjobs
+
+    before = (load_filter_config(), load_run_config(RUN).jobspy)
+    assert settings.load_location() == settings.Location() and settings.location_countries() == ("India",)
+    jobs = [
+        ("AI Engineer", w) for w in ("Bangalore", "Remote - US", "Remote", "Berlin", "", "Hybrid - Pune", "Toronto")
+    ]
+    today = [keeps(t, w) for t, w in jobs]
+    write(OWNER)
+    config, js = load_filter_config(), load_run_config(RUN).jobspy
+    assert config.places is not None and replace(config, places=None) == before[0] and js == before[1]
+    assert [keeps(t, w) for t, w in jobs] == today == [True, False, True, False, True, True, False]
+    assert cb.boards(cb.countries()) == {"amazon": ["IND"], "apple": ["india-INDC"], "himalayas": ["IN"]}
+    assert cb.yc_pages(settings.location_countries()) == ycjobs.PAGES
+    assert cb.yc_regions(cb.countries()) == discover.YC_REGIONS
+
+
+def test_the_places_decide():
+    write("""location:
+  remote: {use: true, worldwide: true}
+  hybrid: {use: true, places: ["Bengaluru, India"]}
+  onsite: {use: false, places: [India]}
+""")
+    assert keeps("AI Engineer", "Remote")  # open anywhere
+    assert keeps("AI Engineer", "Remote - India")  # open to a hybrid country (Worldwide, #92)
+    assert not keeps("AI Engineer", "Remote - US")  # limited elsewhere
+    assert keeps("AI Engineer", "Hybrid - Bangalore, India")  # another spelling of the city
+    assert not keeps("AI Engineer", "Hybrid - Pune, India")
+    assert keeps("AI Engineer", "Hybrid - Banglore, India")  # a city name the reader cannot place: kept (#58)
+    assert not keeps("AI Engineer", "Bengaluru, India")  # says nothing: on-site, and on-site is off
+    assert keeps("AI Engineer", "")  # no place at all: kept
+    write("""location:
+  remote: {use: true, worldwide: false, countries: [Germany]}
+  hybrid: {use: false}
+  onsite: {use: true, places: [India]}
+""")
+    assert keeps("AI Engineer", "Remote - Germany") and not keeps("AI Engineer", "Remote - India")
+    assert keeps("AI Engineer", "Mumbai, India") and not keeps("AI Engineer", "Hybrid - Mumbai, India")
+
+
+def test_the_places_set_the_search_country_and_bad_values_are_named():
+    write("""location:
+  remote: {use: true, worldwide: true}
+  onsite: {use: true, places: ["Berlin, Germany", "Bhutan"]}
+  search_in: Bhutan
+""")
+    js = load_run_config(RUN).jobspy
+    assert js.sites == ("linkedin",) and js.default_query.location == "Bhutan"  # Indeed has no site for Bhutan
+    write("""location:
+  remote: {use: true, worldwide: true}
+  hybrid: {use: false}
+  onsite: {use: false}
+""")
+    assert load_run_config(RUN).jobspy.sites == ()  # no country: neither is searched
+    for text, named in (
+        ("location:\n  onsite: {places: [Atlantis]}\n", "location.onsite.places"),
+        ('location:\n  remote: {countries: ["Pune, India"]}\n', "location.remote.countries"),
+        ("location:\n  hybrid: {use: maybe}\n", "location.hybrid.use"),
+        ("location:\n  search_in: Narnia\n", "location.search_in"),
+    ):
+        write(text)
+        with pytest.raises(settings.SettingsError, match=named):
+            settings.load_location()
+
+
+def test_the_country_boards_follow_the_places(pg_url):
+    from hiredra.sourcing import country_boards as cb
+    from hiredra.storage import db
+
+    conn = db.connect(pg_url)
+    db.init_db(conn)
+    india, both = [("India", "IN")], [("India", "IN"), ("Germany", "DE")]
+    assert cb.sync(conn) == {}  # no Location setting: the boards are left as they are
+    assert cb.sync(conn, india) == {"amazon": ["new IND"], "apple": ["new india-INDC"], "himalayas": ["new IN"]}
+    assert cb.sync(conn, india) == {}
+    assert cb.sync(conn, both)["apple"] == ["new germany-DEU"]
+    assert cb.sync(conn, india)["himalayas"] == ["retired DE"]
+    assert cb.sync(conn, both)["amazon"] == ["re-enabled DEU"]
+    rows = conn.execute("SELECT provider, board, status FROM boards ORDER BY 1, 2").fetchall()
+    assert {(r["provider"], r["board"]) for r in rows if r["status"] == "pending"} == {
+        ("amazon", "DEU"), ("amazon", "IND"), ("apple", "germany-DEU"), ("apple", "india-INDC"),
+        ("himalayas", "DE"), ("himalayas", "IN"),
+    }  # fmt: skip
+    conn.close()
+
+
+def test_the_location_routes(pg_url):
+    from fastapi.testclient import TestClient
+
+    from hiredra.api.app import create_app
+    from hiredra.api.runs import Runs
+
+    auth = {"Authorization": "Bearer " + "t" * 32}
+    client = TestClient(create_app(token="t" * 32, db_url=pg_url, runs=Runs({}), packets_dir=settings.path().parent))
+    v = client.get("/settings/location", headers=auth).json()
+    assert v["onsite"] == {"use": True, "places": ["India"]} and v["search_in"] == "India"
+    body = {
+        "remote": {"use": True, "worldwide": True},
+        "hybrid": {"use": True, "places": ["Bengaluru, India"]},
+        "onsite": {"use": True, "places": ["Germany"]},
+        "english_only": False,
+        "search_in": "Germany",
+    }
+    v = client.post("/settings/location", json=body, headers=auth).json()
+    assert v["search_in"] == "Germany" and v["search_options"] == [
+        {"name": "India", "indeed": True},
+        {"name": "Germany", "indeed": True},
+    ]
+    assert settings.load_location().english_only is False
+    found = client.get("/library/places?q=bangalore", headers=auth).json()
+    assert {"name": "Bengaluru, India", "kind": "city"} in found
+    assert client.get("/library/places?q=pune", headers=auth).json()[0] == {"name": "Pune, India", "kind": "city"}
+    assert [p["name"] for p in client.get("/library/places?q=ind", headers=auth).json()[:2]] == ["India", "Indonesia"]
+    assert client.get("/library/places?q=ger&countries_only=true", headers=auth).json()[0] == {
+        "name": "Germany",
+        "kind": "country",
+    }
+    bad = client.post("/settings/location", json={**body, "onsite": {"places": ["Atlantis"]}}, headers=auth)
+    assert bad.status_code == 422 and "location.onsite.places" in bad.json()["detail"]
     client.app.state.runs.stop_all()  # type: ignore[attr-defined]

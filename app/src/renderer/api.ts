@@ -206,6 +206,18 @@ export type ExperienceSave = {
   by_hand: Partial<Record<keyof ExperienceSets, unknown>>
 }
 
+export type PlaceKind = 'remote' | 'hybrid' | 'onsite'
+export type LocationView = {
+  remote: { use: boolean; worldwide: boolean; countries: string[] }
+  hybrid: { use: boolean; places: string[] }
+  onsite: { use: boolean; places: string[] }
+  english_only: boolean
+  search_in: string | null
+  search_options: { name: string; indeed: boolean }[]
+}
+export type LocationSave = Omit<LocationView, 'search_options'>
+export type LibraryPlace = { name: string; kind: 'country' | 'city' }
+
 export type Bridge = {
   call: (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<unknown>
   sidecarStatus: () => Promise<{ state: string; detail: string }>
@@ -274,6 +286,10 @@ export function makeApi(bridge: Bridge) {
     experience: () => get<ExperienceView>('/settings/experience'),
     saveExperience: (body: ExperienceSave) => post<ExperienceView>('/settings/experience', body),
     resetExperience: (what: keyof ExperienceSets | 'all') => post<ExperienceView>('/settings/experience/reset', { what }),
+    location: () => get<LocationView>('/settings/location'),
+    saveLocation: (body: LocationSave) => post<LocationView>('/settings/location', body),
+    searchPlaces: (q: string, countriesOnly = false) =>
+      get<LibraryPlace[]>(`/library/places?q=${encodeURIComponent(q)}${countriesOnly ? '&countries_only=true' : ''}`),
     profile: () => get<Profile>('/profile'),
     /** With a name: the prompt that updates that entry, its saved text included. */
     profilePrompt: (kind: PromptKind, name?: string) =>

@@ -107,8 +107,8 @@ export function exportFilePath(exportsRoot: string, name: string): string | null
 
 /** The sidecar routes the renderer may call, by method. Anything else is refused in the main process. */
 const ROUTES: Record<string, RegExp[]> = {
-  GET: [/^\/status$/, /^\/jobs(\?.*)?$/, /^\/jobs\/.+$/, /^\/run$/, /^\/run\/jobs(\?[a-z0-9=&]*)?$/, /^\/run\/check$/, /^\/runs(\/[a-f0-9]+)?$/, /^\/packets\/.+$/, /^\/apply\/.+$/, /^\/home$/, /^\/applications\/.+$/, /^\/settings\/(roles|experience)$/, /^\/library\/roles\?q=[^&#]*$/, /^\/profile(\/history|\/rescore|\/prompt\/[a-z]+(\?name=[^&#]+)?)?$/],
-  POST: [/^\/jobs\/.+\/(release|reject|open|decide|back|wrong-line)$/, /^\/run(\/stop|\/check)?$/, /^\/packets\/.+\/letter$/, /^\/runs\/[a-z]+$/, /^\/apply\/.+\/scan$/, /^\/applications\/.+\/(update|take-back|contacts)$/, /^\/settings\/(roles|experience)(\/reset)?$/, /^\/profile\/(check|save|restore|export|links)$/]
+  GET: [/^\/status$/, /^\/jobs(\?.*)?$/, /^\/jobs\/.+$/, /^\/run$/, /^\/run\/jobs(\?[a-z0-9=&]*)?$/, /^\/run\/check$/, /^\/runs(\/[a-f0-9]+)?$/, /^\/packets\/.+$/, /^\/apply\/.+$/, /^\/home$/, /^\/applications\/.+$/, /^\/settings\/(roles|experience|location)$/, /^\/library\/roles\?q=[^&#]*$/, /^\/library\/places\?q=[^&#]*(&countries_only=true)?$/, /^\/profile(\/history|\/rescore|\/prompt\/[a-z]+(\?name=[^&#]+)?)?$/],
+  POST: [/^\/jobs\/.+\/(release|reject|open|decide|back|wrong-line)$/, /^\/run(\/stop|\/check)?$/, /^\/packets\/.+\/letter$/, /^\/runs\/[a-z]+$/, /^\/apply\/.+\/scan$/, /^\/applications\/.+\/(update|take-back|contacts)$/, /^\/settings\/(roles|experience)(\/reset)?$/, /^\/settings\/location$/, /^\/profile\/(check|save|restore|export|links)$/]
 }
 
 export function isAllowedCall(method: string, path: string): boolean {

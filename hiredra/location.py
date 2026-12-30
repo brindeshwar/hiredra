@@ -32,6 +32,8 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 US_STATES = {
@@ -2007,12 +2009,9 @@ def find_places(text: str) -> tuple[set[str], set[str]]:
     return cs, rs
 
 
-def _clause_elig(p: dict, j: dict, rm: str, jd: str) -> tuple[bool | None, str]:
-    """One preference clause against one job. p = parse(clause), j = parse(job), rm = effective arrangement."""
-    remote_only = p["remote"] == "remote" and not p["cities"]
-    want = set(p["countries"])
-    for r in p["regions"]:
-        want |= MACRO.get(r, set())
+def _job_countries(j: dict, jd: str) -> set[str]:
+    """The countries a parsed job is in or limited to: its location's, its regions' (``MACRO``), narrowed by what the
+    JD restricts it to."""
     have = set(j["countries"])
     for r in j["regions"]:
         have |= MACRO.get(r, set())
@@ -2024,7 +2023,16 @@ def _clause_elig(p: dict, j: dict, rm: str, jd: str) -> tuple[bool | None, str]:
             have_jd |= MACRO.get(r, set())
     # The JD can narrow an explicit location, never widen it: benefits boilerplate ("for US-based full-time
     # employees we offer...") must not make a "Remote - EMEA" posting US-eligible. With no location, the JD decides.
-    have = ((have & have_jd) or have) if have else have_jd
+    return ((have & have_jd) or have) if have else have_jd
+
+
+def _clause_elig(p: dict, j: dict, rm: str, jd: str) -> tuple[bool | None, str]:
+    """One preference clause against one job. p = parse(clause), j = parse(job), rm = effective arrangement."""
+    remote_only = p["remote"] == "remote" and not p["cities"]
+    want = set(p["countries"])
+    for r in p["regions"]:
+        want |= MACRO.get(r, set())
+    have = _job_countries(j, jd)
     if remote_only:
         # the job must actually be labelled remote (location, title, or an explicit statement). Unknown is not remote.
         if rm in ("onsite", "hybrid"):
@@ -2093,3 +2101,84 @@ def eligibility(
     if any(ok is None for ok, _ in outs):
         return None, next(why for ok, why in outs if ok is None)
     return False, " · ".join(dict.fromkeys(why for _, why in outs))[:80]
+
+
+# ── the Location setting (#92) ──────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Places:
+    """The Location page's answers, as the check reads them. A place is ``(city, country code)``, city ``None`` for a
+    whole country. ``remote_to``: the countries a remote job must be open to (an unrestricted one always is)."""
+
+    remote: bool
+    remote_to: frozenset[str]
+    hybrid: bool
+    hybrid_places: tuple[tuple[str | None, str], ...]
+    onsite: bool
+    onsite_places: tuple[tuple[str | None, str], ...]
+
+
+@lru_cache(maxsize=1)
+def _city_names() -> dict[tuple[str, str], str]:
+    """(any spelling, country code) -> the city's own name, lowercased, from the GeoNames table: "bangalore" and
+    "bengaluru" are both Bengaluru."""
+    out: dict[tuple[str, str], str] = {}
+    text = Path(__file__).with_name("geonames_cities.tsv").read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if line.startswith("#"):
+            continue
+        c = line.split("\t")
+        if len(c) < 3:
+            continue
+        name, cc = c[0].lower(), c[1].upper()
+        for a in (name, *c[2].split("|")):
+            a = a.rstrip("*").strip().lower()
+            if a:
+                out.setdefault((a, cc), name)
+    return out
+
+
+def _in_place(place: tuple[str | None, str], j: dict, have: set[str], rm: str, jd: str) -> tuple[bool | None, str]:
+    city, cc = place
+    if city is None:
+        return _clause_elig({"remote": "unknown", "countries": [cc], "regions": [], "cities": []}, j, rm, jd)
+    if have and cc not in have:
+        return False, f"restricted to {', '.join(sorted(have))[:40]}"
+    names = _city_names()
+    known = {names[(c.lower(), k)] for c in j["cities"] for k in have if (c.lower(), k) in names}
+    if city.lower() in known:
+        return True, f"in {city}"
+    if not have or not known:  # no country, or a city name the reader cannot place: kept, never guessed (#58)
+        return None, "no city info"
+    return False, f"not in {city}"
+
+
+def place_eligibility(rule: Places, location: str | None, jd: str = "", title: str = "") -> tuple[bool | None, str]:
+    """Is a job in the user's places (#92)? ``(eligible, reason)``, ``None`` = can't tell (kept).
+
+    A remote job is kept when it names no place or is open to ``rule.remote_to``; a hybrid job when it is in a hybrid
+    place; a job that does not say how it is worked is on-site. A job with no place at all is kept."""
+    j = parse(location or "", jd, title)
+    rm = j["remote"]
+    have = _job_countries(j, jd)
+    if not have and not j["regions"] and not j["cities"] and rm == "unknown":
+        return None, "no location info"
+    if rm == "remote":
+        if not rule.remote:
+            return False, "remote (you turned remote off)"
+        if have and not have & rule.remote_to:
+            return False, f"restricted to {', '.join(sorted(have))[:40]}"
+        return True, "remote, open to your places" if have else "remote, no stated region"
+    kind, on, places = (
+        ("hybrid", rule.hybrid, rule.hybrid_places) if rm == "hybrid" else ("on-site", rule.onsite, rule.onsite_places)
+    )
+    if not on:
+        return False, f"{kind} (you turned {kind} off)"
+    outs = [_in_place(p, j, have, rm, jd) for p in places]
+    for ok, why in outs:
+        if ok is True:
+            return True, why
+    if any(ok is None for ok, _ in outs):
+        return None, next(why for ok, why in outs if ok is None)
+    return False, (outs[0][1] if outs else f"no {kind} place")

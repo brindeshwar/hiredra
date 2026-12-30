@@ -17,6 +17,11 @@
 - **senior phrases** by the same rule, a job dropping when it says 2 or more of them;
 - **internships** (Student and 0-2 only): unticked, intern and internship titles drop.
 
+**Location** (#92). The user's places are used as given, nothing is worked out: remote (worldwide, or open to chosen
+countries), hybrid and on-site, each on or off with its places (countries, or cities from the library); only jobs in
+English; the one country Indeed and LinkedIn search in. The places also set the country boards (Amazon, Apple,
+Himalayas, YC, ``hiredra/sourcing/country_boards.py``).
+
 Every worked-out list can be changed by hand (``by_hand``), and a hand list is used instead until it is taken out.
 With no file, or no section in it, the starting lists in ``config/`` are used, so nothing changes for a user who has
 not set anything. The run reads the file when it starts.
@@ -55,6 +60,7 @@ PHRASES_NEEDED = 2
 NUMBERS = {2: "ii", 3: "iii", 4: "iv"}
 INTERN_WORDS = ("intern", "internship")
 EXPERIENCE_HAND = ("years", "title_words", "opening_words", "numbers_from", "phrases", "phrases_needed")
+KINDS = ("remote", "hybrid", "onsite")
 
 HEADER = (
     "# Hiredra settings, in the order of the Settings pages. Change them in the app, or here.\n"
@@ -234,7 +240,7 @@ def _write_section(name: str, section: dict[str, Any], p: Path | None) -> None:
     p = p or path()
     data = read(p)
     data[name] = section
-    order = ("roles", "experience")
+    order = ("roles", "experience", "location")
     data = {k: data[k] for k in (*order, *(k for k in data if k not in order)) if k in data}
     p.parent.mkdir(parents=True, exist_ok=True)
     text = HEADER + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=120)
@@ -248,6 +254,151 @@ def write_experience(e: Experience, p: Path | None = None) -> None:
     if e.by_hand:
         section["by_hand"] = e.by_hand
     _write_section("experience", section, p)
+
+
+@dataclass(frozen=True)
+class Location:
+    """The Location section. ``given`` is False when the file has none: the starting rule ("India") is used."""
+
+    given: bool = False
+    remote: bool = True
+    worldwide: bool = True  # False: open to ``countries`` only
+    countries: tuple[str, ...] = ()  # country names, for a remote job
+    hybrid: bool = True
+    hybrid_places: tuple[str, ...] = ()  # "India" or "Bengaluru, India"
+    onsite: bool = True
+    onsite_places: tuple[str, ...] = ()
+    english_only: bool = True
+    search_in: str | None = None  # the country Indeed and LinkedIn search in; None: the first of the places
+
+    def place_countries(self) -> tuple[str, ...]:
+        """The country names of the hybrid and on-site places that are on, in order, each once."""
+        out: list[str] = []
+        for on, places in ((self.hybrid, self.hybrid_places), (self.onsite, self.onsite_places)):
+            for p in places if on else ():
+                c = p.rsplit(", ", 1)[-1]
+                if c not in out:
+                    out.append(c)
+        return tuple(out)
+
+    def all_countries(self) -> tuple[str, ...]:
+        """Every country the places name: the remote ones (when remote is on and not worldwide), then the rest."""
+        remote = self.countries if self.remote and not self.worldwide else ()
+        return tuple(dict.fromkeys(remote + self.place_countries()))
+
+    def search_country(self) -> str | None:
+        if self.search_in and self.search_in in self.all_countries():
+            return self.search_in
+        return next(iter(self.all_countries()), None)
+
+
+def _library_rows(kind: str) -> list[dict[str, str]]:
+    import csv
+
+    from hiredra.library import LIBRARY_DIR
+
+    with open(LIBRARY_DIR / f"{kind}.tsv", encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f, delimiter="\t"))
+
+
+_COUNTRY_CODES: dict[str, str] = {}
+_CITIES: set[tuple[str, str]] = set()
+
+
+def country_code(name: str) -> str | None:
+    """The two-letter code of a library country name ("India" -> "IN")."""
+    if not _COUNTRY_CODES:
+        _COUNTRY_CODES.update({r["name"]: r["group"] for r in _library_rows("countries")})
+    return _COUNTRY_CODES.get(name)
+
+
+def country_name(code: str) -> str | None:
+    """The library name of a two-letter code ("IN" -> "India")."""
+    country_code("")
+    return next((n for n, c in _COUNTRY_CODES.items() if c == code), None)
+
+
+def _is_city(name: str, code: str) -> bool:
+    if not _CITIES:
+        _CITIES.update((r["name"], r["group"]) for r in _library_rows("places"))
+    return (name, code) in _CITIES
+
+
+def _bool(v: Any, where: str) -> bool:
+    if not isinstance(v, bool):
+        raise SettingsError(f"{where} must be true or false")
+    return v
+
+
+def _places(value: Any, where: str) -> tuple[str, ...]:
+    """Countries ("India") or cities ("Bengaluru, India") the library knows."""
+    out = _names(value, where)
+    for p in out:
+        city, _, country = p.rpartition(", ")
+        code = country_code(country)
+        if code is None or (city and not _is_city(city, code)):
+            raise SettingsError(f"{where}: {p!r} is not a country or a city of the library")
+    return out
+
+
+def location(data: dict[str, Any]) -> Location:
+    """The Location section, checked; an absent section is the starting rule."""
+    raw = data.get("location")
+    if raw is None:
+        return Location()
+    if not isinstance(raw, dict):
+        raise SettingsError("location must be a section")
+    unknown = set(raw) - {*KINDS, "english_only", "search_in"}
+    if unknown:
+        raise SettingsError(f"location: unknown {', '.join(sorted(unknown))}")
+    kinds: dict[str, dict[str, Any]] = {}
+    for k in KINDS:
+        part = raw.get(k) or {}
+        if not isinstance(part, dict):
+            raise SettingsError(f"location.{k} must be a section")
+        allowed = {"use", "worldwide", "countries"} if k == "remote" else {"use", "places"}
+        if set(part) - allowed:
+            raise SettingsError(f"location.{k}: unknown {', '.join(sorted(set(part) - allowed))}")
+        kinds[k] = part
+    countries = _places(kinds["remote"].get("countries"), "location.remote.countries")
+    if any(", " in c for c in countries):
+        raise SettingsError("location.remote.countries takes countries, not cities")
+    search_in = raw.get("search_in")
+    if search_in is not None and (not isinstance(search_in, str) or country_code(search_in) is None):
+        raise SettingsError("location.search_in must be a country of the library")
+    return Location(
+        given=True,
+        remote=_bool(kinds["remote"].get("use", True), "location.remote.use"),
+        worldwide=_bool(kinds["remote"].get("worldwide", True), "location.remote.worldwide"),
+        countries=countries,
+        hybrid=_bool(kinds["hybrid"].get("use", True), "location.hybrid.use"),
+        hybrid_places=_places(kinds["hybrid"].get("places"), "location.hybrid.places"),
+        onsite=_bool(kinds["onsite"].get("use", True), "location.onsite.use"),
+        onsite_places=_places(kinds["onsite"].get("places"), "location.onsite.places"),
+        english_only=_bool(raw.get("english_only", True), "location.english_only"),
+        search_in=search_in,
+    )
+
+
+def load_location() -> Location:
+    return location(read())
+
+
+def write_location(loc: Location, p: Path | None = None) -> None:
+    section: dict[str, Any] = {
+        "remote": {"use": loc.remote, "worldwide": loc.worldwide, "countries": list(loc.countries)},
+        "hybrid": {"use": loc.hybrid, "places": list(loc.hybrid_places)},
+        "onsite": {"use": loc.onsite, "places": list(loc.onsite_places)},
+        "english_only": loc.english_only,
+        "search_in": loc.search_in,
+    }
+    _write_section("location", section, p)
+
+
+def location_countries() -> tuple[str, ...]:
+    """The country names the country boards read: the places', or India when none is set (the starting rule)."""
+    loc = load_location()
+    return loc.all_countries() if loc.given else ("India",)
 
 
 def _library_list(kind: str) -> list[tuple[str, float]]:

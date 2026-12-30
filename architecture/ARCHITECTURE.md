@@ -158,7 +158,7 @@ short list of candidate level words, the key words phrases are mined around, and
 ## Settings
 
 The user's choices live in one file, `data/settings.yml` (never committed), in the order of the Settings pages. With
-no file the starting lists in `config/` are used. The run reads it when it starts (#86, #90, #91).
+no file the starting lists in `config/` are used. The run reads it when it starts (#86, #90, #91, #92).
 
 - **Roles:** the user picks roles from the library; the related ones are ticked under them. They set the title check
   (a title that is a library role is kept when that role was picked; a title that is no library role, when it names a
@@ -173,6 +173,13 @@ no file the starting lists in `config/` are used. The run reads it when it start
   the same rule: at 0-2, "Engineer III" and up drop and II is judged by the years. Internships can be turned off for
   Student and 0-2. Words and phrases are found by one Rust matcher (`rust/library/src/words.rs`), which gives the
   same matches as the earlier Python check. Every list can be changed by hand, as on Roles.
+- **Location:** remote, hybrid and on-site, each on or off with its own places (countries, or library cities matched
+  under any spelling: Bangalore is Bengaluru). A remote job is kept when it names no place or is open to the chosen
+  countries (Worldwide: those of the hybrid and on-site places); a job that does not say how it is worked counts as
+  on-site; a job with no place, or a place the reader cannot name, is kept. The places also set the one country
+  Indeed and LinkedIn search in, and the country boards (`hiredra/sourcing/country_boards.py`): Amazon, Apple and
+  Himalayas get one board per country, added or retired when a crawl starts, and YC reads one page per country. The
+  Muse answers with a challenge page and stays on India. With no section, the check is today's "India".
 
 ## Planned stages
 

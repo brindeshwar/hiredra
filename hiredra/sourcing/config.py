@@ -261,6 +261,36 @@ def _with_roles(js: JobSpyConfig) -> JobSpyConfig:
     return out
 
 
+def indeed_has(country: str) -> bool:
+    """Does Indeed have a site for this library country name? (JobSpy's own list.)"""
+    from jobspy.model import Country
+
+    try:
+        Country.from_string(country.lower())
+    except ValueError:
+        return False
+    return True
+
+
+def _with_location(js: JobSpyConfig) -> JobSpyConfig:
+    """The country Indeed and LinkedIn search in, from the user's Location setting (#92), where it is set. Indeed is
+    left out when it has no site for that country; with no country at all, both are."""
+    from hiredra import settings
+
+    loc = settings.load_location()
+    if not loc.given:
+        return js
+    country = loc.search_country()
+    if country is None:
+        return replace(js, sites=tuple(s for s in js.sites if s not in ("indeed", "linkedin")))
+    out = replace(js, default_query=replace(js.default_query, location=country))
+    if out.linkedin_query is not None:
+        out = replace(out, linkedin_query=replace(out.linkedin_query, location=country))
+    if indeed_has(country):
+        return replace(out, country_indeed=country)
+    return replace(out, sites=tuple(s for s in out.sites if s != "indeed"))
+
+
 def load_run_config(path: str | Path) -> RunConfig:
     path = Path(path)
     doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
@@ -282,7 +312,7 @@ def load_run_config(path: str | Path) -> RunConfig:
         kind=kind,
         config_name=path.name,
         boards=_boards(doc.get("boards"), path),
-        jobspy=_with_roles(_build(JobSpyConfig, doc.get("jobspy"), "jobspy")),
+        jobspy=_with_location(_with_roles(_build(JobSpyConfig, doc.get("jobspy"), "jobspy"))),
         http=_build(HttpConfig, doc.get("http"), "http"),
         pacing=_build(Pacing, doc.get("pacing"), "pacing"),
         path2_enabled=bool(path2.get("enabled", False)),
