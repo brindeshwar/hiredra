@@ -301,6 +301,8 @@ pub struct Library {
 
 /// The kinds that are looked for inside texts; every other kind is searched as the user types.
 pub const SCANNED: [&str; 3] = ["levels", "phrases", "wording"];
+/// Scanned kinds the search box can search as well: the Résumé page adds a library word to avoid (#93).
+pub const SEARCHED_TOO: [&str; 1] = ["wording"];
 
 fn read_tsv(path: &Path) -> io::Result<Vec<Vec<String>>> {
     let text = fs::read_to_string(path)?;
@@ -379,6 +381,10 @@ impl Library {
                     count,
                     aliases,
                 });
+            }
+            if SEARCHED_TOO.contains(&kind.as_str()) {
+                lib.indexes
+                    .insert(kind.clone(), Index::new(entries.clone()));
             }
             if SCANNED.contains(&kind.as_str()) {
                 lib.scanners.insert(kind, Scanner::new(entries));

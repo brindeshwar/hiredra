@@ -154,7 +154,7 @@ THE LINE (the sentence on the résumé)
 - Start every line with a different verb and don't repeat a number in two lines.
 - Use plain words, and name the technology where it did the work.
 - No I, my or we. No dashes. No comma before the last "and" or "or" of a list.
-- None of these: leveraged, utilized, spearheaded, robust, seamless, innovative, cutting-edge, responsible for, worked on, helped.
+- None of these: {avoid}.
 - Describe what I built, never a bug or a mistake of mine.
 
 SKILLS
@@ -167,6 +167,9 @@ SKILLS
 
 Never include a phone number, an email address, a password or a key.
 """
+
+TODAY_AVOID = ("leveraged", "utilized", "spearheaded", "robust", "seamless", "innovative", "cutting-edge",
+               "responsible for", "worked on", "helped")  # fmt: skip
 
 _TENSE = {
     "project": 'Start with a past-tense verb. For unfinished work, start with "Building".',
@@ -219,13 +222,14 @@ def prompt(
     limit: int | None = None,
     lines: Sequence[tuple[str, str]] = (),
     untold: Sequence[str] = (),
+    avoid: Sequence[str] = (),
 ) -> str:
     """The prompt for one new entry, or for an update of ``entry``: its text without its lines, at most ``limit`` of
     them, the ``lines`` printed today and the points they leave ``untold`` (``hiredra.resume.edit.for_update``).
-    Raises ``KeyError`` for a kind that has none."""
+    ``avoid``: the Résumé page's words (#93); none gives today's list. Raises ``KeyError`` for a kind that has none."""
     limit = limit or (JOB_LINES if kind == "job" else PROJECT_LINES)
     if entry is not None:
-        new = prompt(kind, skills, limit=limit).replace(_NEW, "Update its entry in", 1)
+        new = prompt(kind, skills, limit=limit, avoid=avoid).replace(_NEW, "Update its entry in", 1)
         if kind == "certification":
             return new + _UPDATE_PLAIN.format(entry=entry)
         return new + _UPDATE.format(entry=entry, limit=limit, today=_today(lines, untold))
@@ -240,6 +244,7 @@ def prompt(
         tense=_TENSE[kind],
         claimable=", ".join([*skills.tiers["strong"], *skills.tiers["working"]]),
         familiar=", ".join(skills.tiers["familiar"]),
+        avoid=", ".join(avoid or TODAY_AVOID),
     )
     return _block(subject, example) + _FORMAT + _POINTS.format(limit=limit) + own + truth
 

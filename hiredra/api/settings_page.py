@@ -11,6 +11,10 @@
 - ``GET /settings/location``, ``POST /settings/location``: the Location page (remote, hybrid, on-site and their
   places; English only; the country Indeed and LinkedIn search in). With no section, today's rule is shown: India.
 - ``GET /library/places?q=``: the place search, countries first, then cities as "Bengaluru, India".
+- ``GET /settings/resume``, ``POST /settings/resume`` (#93): the limits the résumé obeys (projects, résumés per run,
+  the days an Indeed or LinkedIn job counts) and the words it avoids, each kind with its tick and words. Ticks the
+  user leaves as the answers set them are saved as "set by the answers", so they follow a later answer.
+- ``GET /library/wording?q=``: the search for a library word to avoid.
 """
 
 from __future__ import annotations
@@ -49,6 +53,16 @@ class Kind(BaseModel):
     worldwide: bool = True
     countries: list[str] = []
     places: list[str] = []
+
+
+class ResumeBody(BaseModel):
+    projects: int
+    resumes_per_run: int
+    days: int
+    avoid: dict[str, bool]
+    removed: list[str] = []
+    added: list[str] = []
+    own: list[str] = []
 
 
 class LocationBody(BaseModel):
@@ -144,6 +158,46 @@ def location_view(loc: settings.Location) -> dict[str, Any]:
         "english_only": loc.english_only,
         "search_in": loc.search_country(),
         "search_options": [{"name": c, "indeed": indeed_has(c)} for c in loc.all_countries()],
+    }
+
+
+def resume_view(data: dict[str, Any]) -> dict[str, Any]:
+    from hiredra.resume.settings import load_resume_config
+    from hiredra.resume.words import KIND_NAMES, REFUSED_KINDS
+
+    r, e = settings.resume(data), settings.experience(data)
+    if not r.given:  # today's limits, from config/resume.yml
+        cfg = load_resume_config(settings_file=False)
+        r = settings.Resume(projects=cfg.max_projects, resumes_per_run=cfg.first_page, days=cfg.unchecked_days)
+    use = settings.resume_words(r, e, settings.roles(data))
+    set_by = {"seniority": "experience", "fields": "roles"}
+    examples: dict[str, list[str]] = {"fields": settings.field_words(settings.roles(data))[:3]}
+    for w, k in settings.wording():
+        if len(examples.setdefault(k, [])) < 3 and w.strip():
+            examples[k].append(w.strip())
+    return {
+        "given": r.given,
+        "projects": r.projects,
+        "resumes_per_run": r.resumes_per_run,
+        "days": r.days,
+        "limits": {k: list(v) for k, v in settings.RESUME_LIMITS.items()},
+        "groups": [
+            {
+                "kind": k,
+                "name": KIND_NAMES[k],
+                "ticked": t,
+                "words": w,
+                "examples": examples.get(k, []),
+                "refused": k in REFUSED_KINDS,
+                "set_by": set_by.get(k),
+                "answers_tick": settings.avoid_ticks(e)[k],
+            }
+            for k, t, w in use["groups"]
+        ],
+        "by_answers": r.avoid is None,
+        "removed": list(r.removed),
+        "added": list(r.added),
+        "own": list(r.own),
     }
 
 
@@ -258,6 +312,38 @@ def add_settings(app: FastAPI, *, auth) -> None:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         settings.write_location(loc)
         return location_view(loc)
+
+    def current_data() -> dict[str, Any]:
+        try:
+            data = settings.read()
+            for check in (settings.resume, settings.experience, settings.roles):
+                check(data)
+            return data
+        except settings.SettingsError as exc:
+            raise HTTPException(status_code=409, detail=f"The settings file has a mistake: {exc}") from exc
+
+    @app.get("/settings/resume", dependencies=[Depends(auth)])
+    def get_resume():
+        return resume_view(current_data())
+
+    @app.post("/settings/resume", dependencies=[Depends(auth)])
+    def save_resume(body: ResumeBody):
+        data = current_data()
+        avoid = None if body.avoid == settings.avoid_ticks(settings.experience(data)) else body.avoid
+        raw = {"resume": {"projects": body.projects, "resumes_per_run": body.resumes_per_run, "days": body.days,
+                          "avoid": avoid, "removed": body.removed, "added": body.added, "own": body.own}}  # fmt: skip
+        try:
+            r = settings.resume(raw)
+        except settings.SettingsError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        settings.write_resume(r)
+        return resume_view(settings.read())
+
+    @app.get("/library/wording", dependencies=[Depends(auth)])
+    def search_wording(q: str = Query("", max_length=80), limit: int = Query(8, ge=1, le=20)):
+        from hiredra.library import load
+
+        return [{"name": n, "kind": k} for n, k, _, _ in load().search("wording", q, limit)]
 
     @app.get("/library/places", dependencies=[Depends(auth)])
     def search_places(

@@ -6,9 +6,12 @@ letter (no ref), the whole profile.
 
 - ``bad_ref``: the ref is not a real profile heading.
 - ``new_number``: a number (``116,712``, ``20%``, ``50x``, ``0.795``) that the source text does not contain.
+- ``refused_word``: a word the Résumé page refuses (overstated seniority, a field the user does not work in; #93).
 - ``unsupported_skill``: a skill name from the graph's vocabulary that is not in the source text and is not one of
   the owner's Strong or Working skills. A Familiar skill counts as unsupported unless the source text itself names
   it (an entry may say what it used; a summary may not claim it).
+
+``style`` finds the words the Résumé page only warns about (``avoid_word``): a cover letter is rewritten without them.
 
 The result is ``{"hits": [{"rule", "where", "detail"}], "pass": bool}``. Dashes are not a gate failure: the
 renderer replaces them (``word.clean``).
@@ -21,6 +24,7 @@ from dataclasses import dataclass, field
 
 from hiredra.resume.skills import claimable, fold
 from hiredra.resume.source import Entry, ProfileText
+from hiredra.resume.words import Avoid
 
 _NUMBER = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)(\s*%|x\b)?", re.IGNORECASE)
 _TOKEN_EDGE = re.compile(r"^[^\w+#]+|[^\w+#]+$")
@@ -79,6 +83,7 @@ class Gate:
     aliases: dict[str, str] = field(default_factory=dict)  # folded alias -> folded canonical name
     ignore: frozenset[str] = frozenset()  # everyday words that are graph names too (extraction's generic list)
     banned: tuple[str, ...] = ()  # phrases the profile's standing rules forbid ("full-stack")
+    avoid: Avoid | None = None  # the Résumé page's words (#93); None: only ``banned``
     ok_skills: set[str] = field(init=False)
     familiar: set[str] = field(init=False)
     whole: str = field(init=False)
@@ -110,13 +115,24 @@ class Gate:
             forms |= {canonical, singular(canonical)}
         return forms
 
-    def check(self, where: str, text: str, ref: str | None = None, context: str = "") -> list[dict]:
-        """``context`` is text the piece may echo without it being a claim: the job's title and company."""
+    def style(self, where: str, text: str) -> list[dict]:
+        """The Résumé page's warned words in ``text`` (#93)."""
+        found = self.avoid.warned(text) if self.avoid and not self.avoid.weak else []
+        return [{"rule": "avoid_word", "where": where, "detail": w} for w, _ in found]
+
+    def check(self, where: str, text: str, ref: str | None = None, context: str = "",
+              allow: tuple[str, ...] = ()) -> list[dict]:  # fmt: skip
+        """``context`` is text the piece may echo without it being a claim: the job's title and company. ``allow``:
+        refused words this piece may say (a cover letter for a mostly-backend full-stack job: "full stack")."""
         hits = []
         if ref is not None and ref not in self.headings:
             return [{"rule": "bad_ref", "where": where, "detail": ref}]
         low = text.casefold()
-        hits += [{"rule": "banned_phrase", "where": where, "detail": b} for b in self.banned if b.casefold() in low]
+        if self.avoid is not None and not self.avoid.weak:  # without a Résumé section, today's check
+            hits += [{"rule": "banned_phrase" if k == "banned" else "refused_word", "where": where, "detail": w}
+                     for w, k in self.avoid.refused(text, allow)]  # fmt: skip
+        else:
+            hits += [{"rule": "banned_phrase", "where": where, "detail": b} for b in self.banned if b.casefold() in low]
         # "Amazon.com" in the context must cover "Amazon" in the text: punctuation splits context words.
         context = re.sub(r"[^\w+#]+", " ", context)
         source = (entry_text(self.headings[ref]) if ref is not None else self.whole) + " " + context

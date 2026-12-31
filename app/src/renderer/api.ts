@@ -118,7 +118,7 @@ export type Status = {
 
 export type Packet = { job_id: string; folder: string; files: string[]; flags: string[]; artifacts: unknown[] }
 
-export type ProfileEntry = { name: string; type: string; points: number; lines: number; text: string }
+export type ProfileEntry = { name: string; type: string; points: number; lines: number; printed: string[]; text: string }
 /** A section has its text, or its entries when it is made of them. The section "" is the name and contact header. */
 export type ProfileSection = { section: string; text: string | null; entries: ProfileEntry[] }
 export type Profile = { hash: string; updated: string | null; sections: ProfileSection[] }
@@ -218,6 +218,39 @@ export type LocationView = {
 export type LocationSave = Omit<LocationView, 'search_options'>
 export type LibraryPlace = { name: string; kind: 'country' | 'city' }
 
+export type AvoidKind = 'vague' | 'buzzword' | 'self_praise' | 'seniority' | 'filler' | 'fields'
+export type AvoidGroup = {
+  kind: AvoidKind
+  name: string
+  ticked: boolean
+  /** The words in use: an unticked kind keeps only the words added to it. */
+  words: string[]
+  /** A few of the kind's words, also when it is unticked. */
+  examples: string[]
+  /** Never used (overstated seniority, fields); the other kinds are flagged. */
+  refused: boolean
+  set_by: 'experience' | 'roles' | null
+  answers_tick: boolean
+}
+export type ResumeLimits = { projects: number; resumes_per_run: number; days: number }
+export type ResumeView = ResumeLimits & {
+  /** False until the page is saved once: until then today's checks are used. */
+  given: boolean
+  limits: Record<keyof ResumeLimits, [number, number]>
+  groups: AvoidGroup[]
+  by_answers: boolean
+  removed: string[]
+  added: string[]
+  own: string[]
+}
+export type ResumeSave = ResumeLimits & {
+  avoid: Record<AvoidKind, boolean>
+  removed: string[]
+  added: string[]
+  own: string[]
+}
+export type LibraryWord = { name: string; kind: string }
+
 export type Bridge = {
   call: (method: 'GET' | 'POST', path: string, body?: unknown) => Promise<unknown>
   sidecarStatus: () => Promise<{ state: string; detail: string }>
@@ -290,6 +323,9 @@ export function makeApi(bridge: Bridge) {
     saveLocation: (body: LocationSave) => post<LocationView>('/settings/location', body),
     searchPlaces: (q: string, countriesOnly = false) =>
       get<LibraryPlace[]>(`/library/places?q=${encodeURIComponent(q)}${countriesOnly ? '&countries_only=true' : ''}`),
+    resume: () => get<ResumeView>('/settings/resume'),
+    saveResume: (body: ResumeSave) => post<ResumeView>('/settings/resume', body),
+    searchWords: (q: string) => get<LibraryWord[]>(`/library/wording?q=${encodeURIComponent(q)}`),
     profile: () => get<Profile>('/profile'),
     /** With a name: the prompt that updates that entry, its saved text included. */
     profilePrompt: (kind: PromptKind, name?: string) =>

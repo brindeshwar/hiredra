@@ -158,7 +158,7 @@ short list of candidate level words, the key words phrases are mined around, and
 ## Settings
 
 The user's choices live in one file, `data/settings.yml` (never committed), in the order of the Settings pages. With
-no file the starting lists in `config/` are used. The run reads it when it starts (#86, #90, #91, #92).
+no file the starting lists in `config/` are used. The run reads it when it starts (#86, #90, #91, #92, #93).
 
 - **Roles:** the user picks roles from the library; the related ones are ticked under them. They set the title check
   (a title that is a library role is kept when that role was picked; a title that is no library role, when it names a
@@ -180,6 +180,14 @@ no file the starting lists in `config/` are used. The run reads it when it start
   Indeed and LinkedIn search in, and the country boards (`hiredra/sourcing/country_boards.py`): Amazon, Apple and
   Himalayas get one board per country, added or retired when a crawl starts, and YC reads one page per country. The
   Muse answers with a challenge page and stays on India. With no section, the check is today's "India".
+- **Résumé:** the limits the résumé obeys (projects, résumés per run, the days an Indeed or LinkedIn job counts), a
+  View panel with the approved lines as they print beside the profile editor, and the words every résumé and cover
+  letter avoids, in the library's kinds (vague duties, buzzwords, self-praise, overstated seniority, filler) plus the
+  fields none of the user's roles name and their own words. The experience and roles answers set the starting ticks.
+  Overstated seniority and field words are refused; the rest warn on a profile line and send a cover letter back once
+  to be rewritten. "Full stack" may appear in a cover letter when the job is full stack and its front-end skills
+  (a measured list in `config/resume.yml`) are under 30% of its required skills (`hiredra/resume/words.py`). With no
+  section, today's checks stay: `banned_phrases` refused, the built-in weak words warned.
 
 ## Planned stages
 

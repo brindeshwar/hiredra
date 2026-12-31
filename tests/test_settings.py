@@ -384,3 +384,102 @@ def test_the_location_routes(pg_url):
     bad = client.post("/settings/location", json={**body, "onsite": {"places": ["Atlantis"]}}, headers=auth)
     assert bad.status_code == 422 and "location.onsite.places" in bad.json()["detail"]
     client.app.state.runs.stop_all()  # type: ignore[attr-defined]
+
+
+# ── Résumé (#93) ──────────────────────────────────────────────────────────────
+def _line(text):
+    from hiredra.resume.library import Point
+    from hiredra.resume.line_rules import check_line
+    from hiredra.resume.words import load_avoid
+
+    return check_line(Point("p", 1, {"line": text, "what": "x", "proof": "", "how": "y"}), avoid=load_avoid())
+
+
+def test_no_resume_section_keeps_todays_limits_and_checks():
+    from hiredra.resume.settings import load_resume_config
+    from hiredra.resume.words import load_avoid
+
+    cfg = load_resume_config()
+    assert (cfg.max_projects, cfg.first_page, cfg.unchecked_days) == (4, 25, 14)
+    avoid = load_avoid()
+    assert avoid.weak and [w for w, _ in avoid.refuse] == ["full-stack", "full stack", "fullstack"]
+    problems, warnings = _line(
+        "Built a full-stack search service in Python for recruiters, leveraged caching to serve results fast"
+    )
+    assert problems == ["'full-stack' may never be claimed"]
+    assert warnings == ["has a weak or overused word: 'leveraged'"]
+    assert _line("Led a team that built a search service in Python for recruiters with fast cached results")[0] == []
+
+
+def test_the_answers_set_the_words_and_the_page_can_change_them():
+    write("experience: {level: 0-2}\nroles: {picked: [AI Engineer]}\nresume: {}\n")
+    data = settings.read()
+    use = settings.resume_words(settings.resume(data), settings.experience(data), settings.roles(data))
+    groups = {k: (t, w) for k, t, w in use["groups"]}
+    assert {k: t for k, (t, _) in groups.items()} == {
+        "vague": True, "buzzword": True, "self_praise": True, "seniority": True, "filler": False, "fields": True}  # fmt: skip
+    assert groups["filler"][1] == [] and "led a team" in groups["seniority"][1]
+    assert groups["fields"][1][:2] == ["full stack", "frontend"] and "qa" in groups["fields"][1]
+    problems, warnings = _line(
+        "Led a team that built a search service in Python for recruiters with fast cached results"
+    )
+    assert problems == ["'led a team' is overstated seniority, which is never claimed"]
+    problems, warnings = _line(
+        "Built a search service in Python for recruiters and leveraged caching to serve results fast"
+    )
+    assert problems == [] and warnings == ["has a buzzword: 'leveraged'"]
+    assert _line("Built a Full-Stack search service in Python for recruiters with fast cached results today")[0] == [
+        "'full stack' is a field you don't work in, which is never claimed"]  # fmt: skip
+
+    write("experience: {level: 8+}\nroles: {picked: [Full Stack Developer]}\n"
+          "resume: {removed: [leveraged], added: [very], own: [delve], projects: 3}\n")  # fmt: skip
+    data = settings.read()
+    use = settings.resume_words(settings.resume(data), settings.experience(data), settings.roles(data))
+    groups = {k: (t, w) for k, t, w in use["groups"]}
+    assert groups["seniority"][0] is False and groups["seniority"][1] == []  # 8+: not overstated
+    assert "full stack" not in groups["fields"][1]  # a picked full-stack role
+    assert groups["filler"] == (False, ["very"])  # added with its kind's force while the kind is unticked
+    assert "leveraged" not in groups["buzzword"][1]
+    problems, warnings = _line(
+        "Built a very fast search service in Python for recruiters, then delve into caching for results"
+    )
+    assert problems == [] and warnings == ["has filler: 'very'", "has one of your words to avoid: 'delve'"]
+    from hiredra.resume.settings import load_resume_config
+
+    assert load_resume_config().max_projects == 3
+
+    for text, why in (
+        ("resume: {projects: 9}", "resume.projects must be a whole number from 1 to 6"),
+        ("resume: {avoid: {vague: true}}", "resume.avoid must give each of"),
+        ("resume: {added: [delve]}", "'delve' is not a library word"),
+        ("resume: {shout: 1}", "resume: unknown shout"),
+    ):
+        with pytest.raises(settings.SettingsError, match=why):
+            settings.resume(yaml.safe_load(text))
+
+
+def test_the_resume_routes(pg_url):
+    from fastapi.testclient import TestClient
+
+    from hiredra.api.app import create_app
+    from hiredra.api.runs import Runs
+
+    write("experience: {level: 2-5}\n")
+    auth = {"Authorization": "Bearer " + "t" * 32}
+    client = TestClient(create_app(token="t" * 32, db_url=pg_url, runs=Runs({}), packets_dir=settings.path().parent))
+    v = client.get("/settings/resume", headers=auth).json()
+    assert not v["given"] and (v["projects"], v["resumes_per_run"], v["days"]) == (4, 25, 14) and v["by_answers"]
+    seniority = next(g for g in v["groups"] if g["kind"] == "seniority")
+    assert seniority["ticked"] and seniority["refused"] and seniority["set_by"] == "experience"
+    body = {"projects": 3, "resumes_per_run": 10, "days": 7, "removed": [], "added": [], "own": ["delve"],
+            "avoid": {g["kind"]: g["ticked"] for g in v["groups"]}}  # fmt: skip
+    v = client.post("/settings/resume", json=body, headers=auth).json()
+    assert v["given"] and v["by_answers"] and v["own"] == ["delve"] and v["projects"] == 3
+    assert "avoid" not in settings.read()["resume"]  # the answers' ticks: they follow a later answer
+    v = client.post("/settings/resume", json={**body, "avoid": {**body["avoid"], "filler": True}}, headers=auth).json()
+    assert not v["by_answers"] and next(g for g in v["groups"] if g["kind"] == "filler")["ticked"]
+    bad = client.post("/settings/resume", json={**body, "days": 0}, headers=auth)
+    assert bad.status_code == 422 and "resume.days" in bad.json()["detail"]
+    found = client.get("/library/wording?q=lev", headers=auth).json()
+    assert found[0] == {"name": "leverage", "kind": "buzzword"}
+    client.app.state.runs.stop_all()  # type: ignore[attr-defined]

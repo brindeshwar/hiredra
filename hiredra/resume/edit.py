@@ -28,6 +28,7 @@ from hiredra.profile import DEFAULT_PROFILE_PATH, TIERS, ProfileError, skills_fr
 from hiredra.resume.choose import MIN_PROJECT_LINES
 from hiredra.resume.library import Entry, Library, Point, library_from
 from hiredra.resume.line_rules import check_line, facts
+from hiredra.resume.words import Avoid
 
 FLAT = ("", "Guidance", "Never claim", "Skills")  # sections without entries; "" is the header
 NEWEST_FIRST = ("Education", "Certifications", "Experience")  # a new entry goes on top; elsewhere, at the end
@@ -297,7 +298,7 @@ def _untold(entry: Entry, shown: list[Point]) -> list[str]:
 
 
 def _judge_lines(out: Checked, entry: Entry, old: Entry | None, approve: frozenset[str] | None,
-                 banned: tuple[str, ...]) -> list[Point]:  # fmt: skip
+                 banned: tuple[str, ...], avoid: Avoid | None = None) -> list[Point]:  # fmt: skip
     """Fill in the lines, what they leave untold and why the set can't be saved. Returns the points to hold back."""
 
     def told(p: Point, e: Entry) -> list[Point]:
@@ -310,7 +311,7 @@ def _judge_lines(out: Checked, entry: Entry, old: Entry | None, approve: frozens
     held, shown = [], []
     for p in (p for p in entry.points if p.fields.get("line")):
         line = p.fields["line"]
-        problems, warnings = check_line(p, banned, told(p, entry))
+        problems, warnings = check_line(p, banned, told(p, entry), avoid)
         if approved.get(p.line) == facts(p, *told(p, entry)):
             problems = []  # the owner approved it on these same facts
         open_work = [q.id for q in told(p, entry) if q.fields.get("status") != "done"]
@@ -329,7 +330,7 @@ def _judge_lines(out: Checked, entry: Entry, old: Entry | None, approve: frozens
     return held
 
 
-def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
+def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = (), avoid: Avoid | None = None) -> Checked:
     """What would happen if ``edit`` were saved over ``raw``. Raises ``KeyError`` for a section or entry that is not
     there and ``ProfileError`` if the current file is itself broken."""
     before = library_from(raw, "the profile")
@@ -402,7 +403,7 @@ def check(raw: bytes, edit: Edit, *, banned: tuple[str, ...] = ()) -> Checked:
 
     if not flat and new:
         entry = next(e for e in after.entries if e.section == edit.section and e.name == new[0][4:].strip())
-        held = _judge_lines(out, entry, old, approve, banned)
+        held = _judge_lines(out, entry, old, approve, banned, avoid)
         if old and pasted and entry.points and _nothing_new(old, entry):
             out.notes = ["This text has no new fact and no new line. If a chat wrote it, it is an earlier answer or the "
                          "chat merged nothing: copy the prompt again and paste the answer that comes after it."]  # fmt: skip
@@ -458,6 +459,7 @@ def save(
     base: str,
     path: Path | str = DEFAULT_PROFILE_PATH,
     banned: tuple[str, ...] = (),
+    avoid: Avoid | None = None,
     today: date | None = None,
 ) -> tuple[Checked, str | None]:
     """``(the check, the history version that holds the file as it was)``; the version is None if nothing was written
@@ -465,7 +467,7 @@ def save(
     path = Path(path)
     with _WRITE:
         raw = _current(path, base)
-        checked = check(raw, edit, banned=banned)
+        checked = check(raw, edit, banned=banned, avoid=avoid)
         if checked.result is None or not checked.diff:
             return checked, None
         return checked, _replace(path, raw, _stamp_updated(checked.result, today or date.today()))
@@ -522,6 +524,7 @@ def view(path: Path | str = DEFAULT_PROFILE_PATH) -> dict:
         for e in (e for e in library.entries if e.section == section):
             i, stop = _entry(lines, section, e.name)
             entries.append({"name": e.name, "type": e.type, "points": len(e.points), "lines": len(e.lines),
+                            "printed": [p.line.replace("**", "") for p in e.lines],
                             "text": "\n".join(lines[i:stop])})  # fmt: skip
         sections.append({"section": section, "text": None, "entries": entries})
     return {"hash": digest(raw), "updated": library.header.get("updated"), "sections": sections}

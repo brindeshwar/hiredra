@@ -35,6 +35,7 @@ from hiredra.resume.payload import Candidate, CvPayload, Experience, Project
 from hiredra.resume.settings import ResumeConfig, SkillDisplay
 from hiredra.resume.skills import fold
 from hiredra.resume.source import ProfileText
+from hiredra.resume.words import FULL_STACK
 from hiredra.storage import add_artifact, add_note, get_job, set_status
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -64,9 +65,11 @@ def build_gate(conn, profile: ProfileText) -> Gate:
     aliases = {fold(r[0]): fold(r[1]) for r in conn.execute("SELECT alias, canonical FROM skill_alias")}
     generic = load_extraction_config().generic_skills
     from hiredra.resume.settings import load_resume_config
+    from hiredra.resume.words import load_avoid
 
     banned = tuple(load_resume_config().banned_phrases)
-    return Gate(profile, names | set(aliases), aliases=aliases, ignore=frozenset(generic), banned=banned)
+    return Gate(profile, names | set(aliases), aliases=aliases, ignore=frozenset(generic), banned=banned,
+                avoid=load_avoid())  # fmt: skip
 
 
 def candidates(conn, apply_line: float | None, unchecked_days: int) -> list[str]:
@@ -260,9 +263,11 @@ def build_packet(
     needs = needs_from_features(
         job["score_features"], title=job.get("title") or "", description=job.get("description") or ""
     )
-    cv_files = fit_choice(choose(library, needs, display), library, folder, name="cv")
+    cv_files = fit_choice(choose(library, needs, display, max_projects=cfg.max_projects), library, folder, name="cv")
     payload = payload_from_choice(cv_files.choice, profile.candidate)
-    letter, cover_claims, cover_flags = cover.write_letter(job, profile, payload, gate, caller, cfg)
+    required = [k.skill for k in needs.skills if k.required]
+    allow = FULL_STACK if gate.avoid and gate.avoid.full_stack_ok(job.get("title") or "", required) else ()
+    letter, cover_claims, cover_flags = cover.write_letter(job, profile, payload, gate, caller, cfg, allow)
     cover_files = write_cover(letter, folder)
 
     chosen = {**cv_files.choice.to_dict(), "fit": {"size": cv_files.size, "pages": cv_files.pages},

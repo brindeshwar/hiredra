@@ -3,7 +3,7 @@ once per run."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
@@ -26,6 +26,8 @@ class ResumeConfig:
     banned_phrases: tuple[str, ...] = ()
     first_page: int = 25
     unchecked_days: int = 14
+    full_stack_line: float = 0.3  # a full-stack job under this share of front-end skills may say "full stack" (#93)
+    frontend_skills: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -48,15 +50,24 @@ class SkillDisplay:
         return self.name.get(token, token.replace("-", " "))
 
 
-def load_resume_config(path: Path | str = RESUME_CONFIG) -> ResumeConfig:
+def load_resume_config(path: Path | str = RESUME_CONFIG, *, settings_file: bool = True) -> ResumeConfig:
+    """``config/resume.yml``, with the settings file's Résumé limits on top (``settings_file=False``: the file alone)."""
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     known = set(ResumeConfig.__dataclass_fields__)
     unknown = set(data) - known
     if unknown:
         raise ValueError(f"{Path(path).name}: unknown key(s) {sorted(unknown)}")
-    if "banned_phrases" in data:
-        data["banned_phrases"] = tuple(str(x) for x in data["banned_phrases"] or ())
-    return ResumeConfig(**data)
+    for key in ("banned_phrases", "frontend_skills"):
+        if key in data:
+            data[key] = tuple(str(x) for x in data[key] or ())
+    cfg = ResumeConfig(**data)
+    if settings_file:
+        from hiredra import settings
+
+        r = settings.load_resume()
+        if r.given:  # the Résumé page's limits (#93)
+            cfg = replace(cfg, max_projects=r.projects, first_page=r.resumes_per_run, unchecked_days=r.days)
+    return cfg
 
 
 def load_skill_display(

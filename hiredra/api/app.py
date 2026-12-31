@@ -210,6 +210,11 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
     def banned() -> tuple[str, ...]:
         return tuple(load_resume_config().banned_phrases)
 
+    def avoid():
+        from hiredra.resume.words import load_avoid
+
+        return load_avoid()
+
     @app.get("/profile", dependencies=[Depends(auth)])
     def profile():
         with profile_errors():
@@ -219,12 +224,12 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
     def check_profile(body: ProfileEdit):
         """What saving this text would do. Writes nothing."""
         with profile_errors():
-            return edit.check(profile_path.read_bytes(), body.edit(), banned=banned()).view()
+            return edit.check(profile_path.read_bytes(), body.edit(), banned=banned(), avoid=avoid()).view()
 
     @app.post("/profile/save", dependencies=[Depends(auth)])
     def save_profile(body: ProfileEdit):
         with profile_errors():
-            checked, version = edit.save(body.edit(), base=body.base, path=profile_path, banned=banned())
+            checked, version = edit.save(body.edit(), base=body.base, path=profile_path, banned=banned(), avoid=avoid())
         return checked.view() | {"saved": version is not None, "version": version}
 
     @app.get("/profile/prompt/{kind}", dependencies=[Depends(auth)])
@@ -232,7 +237,7 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
         """The text the owner copies into the chat that knows the work: for a new entry, or to update the one named."""
         with profile_errors():
             saved = {} if name is None else edit.for_update(KINDS[kind], name, profile_path)
-            return {"text": prompt(kind, parse_skills(profile_path), **saved)}
+            return {"text": prompt(kind, parse_skills(profile_path), **saved, avoid=avoid().prompt_words())}
 
     @app.get("/profile/history", dependencies=[Depends(auth)])
     def profile_history():
