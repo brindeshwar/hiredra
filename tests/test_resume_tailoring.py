@@ -224,6 +224,34 @@ def test_the_cover_letter_is_checked_and_falls_back_to_plain_words():
         pass
 
 
+def test_the_letter_avoids_the_resume_pages_words():
+    """#93: a warned word sends the letter back once; a refused one is a claim problem, for every job."""
+    from hiredra.resume.words import Avoid
+
+    p = _profile()
+    cv = tailor.tailor(JOB, p, p.candidate, _gate(p), FakeCaller(tailor=[_cv()]), DISPLAY, CFG)
+    avoid = Avoid(refuse=(("full stack", "fields"), ("led a team", "seniority")), warn=(("leveraged", "buzzword"),))
+    gate = replace(_gate(p), avoid=avoid)
+
+    def letter(first):
+        return cover.CoverOut.model_construct(paragraphs=[first, "At Acme I built a FastAPI service for search." * 2,
+                                                          "Thank you for your time and consideration." * 2])  # fmt: skip
+
+    plain = letter("I am applying for the Backend Engineer role at Initech." * 2)
+    buzz = letter("I leveraged Python for the Backend Engineer role at Initech." * 2)
+    out, claims, flags = cover.write_letter(JOB, p, cv.payload, gate, FakeCaller(cover=[buzz, plain]), CFG)
+    assert flags == [] and claims["warnings"] == [] and "leveraged" not in " ".join(out.paragraphs)
+    out, claims, flags = cover.write_letter(JOB, p, cv.payload, gate, FakeCaller(cover=[buzz, buzz]), CFG)
+    assert flags == ["avoid_words"] and claims["pass"] and claims["warnings"][0]["detail"] == "leveraged"
+    assert "leveraged" in out.paragraphs[0]  # flagged, not replaced: a style word is the owner's call
+    full = letter("I would bring full stack work to the Backend Engineer role at Initech." * 2)
+    _, claims, flags = cover.write_letter(JOB, p, cv.payload, gate, FakeCaller(cover=[full, full]), CFG)
+    assert flags == ["critic_unresolved"] and claims["fixed"][0]["rule"] == "refused_word"
+    full_job = {**JOB, "title": "Full Stack Engineer"}  # a full-stack job's letter may not say it either
+    _, claims, flags = cover.write_letter(full_job, p, cv.payload, gate, FakeCaller(cover=[full, full]), CFG)
+    assert flags == ["critic_unresolved"]
+
+
 # ── the caller ────────────────────────────────────────────────────────────────
 def test_the_caller_paces_retries_passing_failures_and_logs_every_call(pg_url):
     import httpx

@@ -300,3 +300,25 @@ button.switch-line:focus-visible { outline: 2px solid var(--ink); outline-offset
 .place-add { position: relative; }
 .place-add .role-results { width: 300px; right: auto; }
 @media (prefers-reduced-motion: reduce) { .switch, .switch::after { transition: none; } }
+
+/* Résumé (pictures 38a, 38b) */
+.number-box { display: inline-flex; align-items: center; gap: 8px; }
+.number-box input { width: 90px; font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+.avoid-head { margin: 28px 0 4px; font-size: 16px; }
+.avoid-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 8px; }
+.avoid-card { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.avoid-card.on { border-color: var(--ink); }
+.avoid-card input { margin-top: 3px; accent-color: var(--ink); }
+.avoid-card > span { display: flex; flex-direction: column; gap: 4px; }
+.avoid-card:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.words-row { align-items: center; }
+button.link-button { border: none; background: none; padding: 3px 4px; font: inherit; font-size: 13px; cursor: pointer; }
+button.link-button:hover { text-decoration: underline; }
+.lines-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(680px, 60vw); overflow-y: auto; z-index: 20; background: var(--bg); border-left: 1px solid var(--line); padding: 18px 24px; box-shadow: -8px 0 24px rgba(0, 0, 0, 0.25); }
+.lines-head { display: flex; justify-content: space-between; align-items: center; }
+.lines-head h2 { margin: 0; }
+.lines-section h3 { margin: 18px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.lines-entry { padding: 8px 0; border-top: 1px solid var(--line); }
+.lines-entry ul { margin: 6px 0 0; padding-left: 18px; }
+.lines-entry li { margin: 3px 0; line-height: 1.45; }
+@media (max-width: 1100px) { .avoid-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

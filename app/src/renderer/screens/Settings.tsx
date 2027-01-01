@@ -5,12 +5,14 @@ import type { ScreenProps } from '.'
 import { savedTheme, setTheme, THEMES, type Theme } from '../theme'
 import { Experience } from './Experience'
 import { Location } from './Location'
+import { Resume } from './Resume'
 import { Roles } from './Roles'
 
 const PAGES = [
   { id: 'roles', title: 'Roles' },
   { id: 'experience', title: 'Experience' },
   { id: 'location', title: 'Location' },
+  { id: 'resume', title: 'Résumé' },
   { id: 'look', title: 'Look' }
 ] as const
 type Page = (typeof PAGES)[number]['id']
@@ -32,6 +34,8 @@ export function SettingsScreen({ api }: ScreenProps) {
         <Experience api={api} />
       ) : page === 'location' ? (
         <Location api={api} />
+      ) : page === 'resume' ? (
+        <Resume api={api} />
       ) : (
         <Look />
       )}

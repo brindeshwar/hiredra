@@ -8,7 +8,7 @@ import { Busy, ErrorLine, fmtWhen, useLoad } from '../ui'
 import type { ScreenProps } from './index'
 import { Rescore } from './Rescore'
 
-type Open = { section: string; name?: string; text: string }
+export type Open = { section: string; name?: string; text: string }
 type Done = (message: string, undo?: string | null) => void
 
 /** The sections a new entry can be added to, with the prompt that asks a chat for one. */
@@ -209,7 +209,7 @@ function History({ api, base, onRestored }: { api: Api; base: string; onRestored
   )
 }
 
-function Editor({ api, base, open, onBack, onSaved }: {
+export function Editor({ api, base, open, onBack, onSaved }: {
   api: Api
   base: string
   open: Open

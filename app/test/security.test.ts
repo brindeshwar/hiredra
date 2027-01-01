@@ -78,11 +78,12 @@ describe('what the page may do', () => {
       'POST /applications/workday:acme:/job/x/take-back', 'POST /applications/greenhouse:1/contacts']
       .every((r) => isAllowedCall(...(r.split(' ') as [string, string])))).toBe(true)
     expect(isAllowedCall('POST', '/applications/greenhouse:1/delete')).toBe(false)
-    expect(['GET /settings/roles', 'GET /library/roles?q=ai%20eng', 'POST /settings/roles', 'POST /settings/roles/reset', 'GET /settings/experience', 'POST /settings/experience', 'POST /settings/experience/reset', 'GET /settings/location', 'POST /settings/location', 'GET /library/places?q=beng', 'GET /library/places?q=ger&countries_only=true']
+    expect(['GET /settings/roles', 'GET /library/roles?q=ai%20eng', 'POST /settings/roles', 'POST /settings/roles/reset', 'GET /settings/experience', 'POST /settings/experience', 'POST /settings/experience/reset', 'GET /settings/location', 'POST /settings/location', 'GET /library/places?q=beng', 'GET /library/places?q=ger&countries_only=true', 'GET /settings/resume', 'POST /settings/resume', 'GET /library/wording?q=lev']
       .every((r) => isAllowedCall(...(r.split(' ') as [string, string])))).toBe(true)
     expect(isAllowedCall('GET', '/library/roles?q=a&limit=999')).toBe(false)
     expect(isAllowedCall('POST', '/settings/roles/delete')).toBe(false)
     expect(isAllowedCall('POST', '/settings/location/reset')).toBe(false)
+    expect(isAllowedCall('POST', '/settings/resume/reset')).toBe(false)
     expect(isAllowedCall('GET', '/library/places?q=x&limit=99')).toBe(false)
     for (const path of ['/profile', '/profile/history', '/profile/rescore', '/profile/prompt/job', '/profile/prompt/job?name=Example%20Labs']) expect(isAllowedCall('GET', path)).toBe(true)
     for (const path of ['check', 'save', 'restore', 'export', 'links']) expect(isAllowedCall('POST', `/profile/${path}`)).toBe(true)

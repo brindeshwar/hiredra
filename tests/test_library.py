@@ -17,7 +17,7 @@ def lib():
 
 
 def test_every_kind_is_there(lib):
-    assert lib.kinds() == ["countries", "places", "roles"]
+    assert lib.kinds() == ["countries", "places", "roles", "wording"]
     for kind in ("levels", "phrases", "wording"):
         lib.scan(kind, "")  # scanned kinds exist too
 

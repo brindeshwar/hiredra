@@ -16,3 +16,4 @@ banned_phrases: [full-stack, full stack, fullstack]
 # Which jobs get a packet.
 first_page: 25                   # a run makes packets for this many of the best jobs it found (#82)
 unchecked_days: 14               # a job that can't be looked up (Indeed, LinkedIn) must have been seen this recently
+# The Résumé page sets max_projects, first_page and unchecked_days when the settings file has a Résumé section (#93).

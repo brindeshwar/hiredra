@@ -12,6 +12,7 @@ from collections.abc import Iterable
 
 from hiredra.resume.claims import numbers
 from hiredra.resume.library import Point
+from hiredra.resume.words import Avoid
 
 MIN_WORDS, MAX_WORDS = 15, 35
 _MILLION = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*million\b", re.IGNORECASE)
@@ -26,6 +27,16 @@ _COUNT = re.compile(
     r"\b\d[\d,]*\+?\s+(?:\w+\s+){0,2}(tests?|checks?|prs?|pull requests?|commits?|ci jobs?)\b", re.IGNORECASE
 )
 _FAILURE = re.compile(r"\b(crash\w*|bugs?|buggy|broke|broken|mistakes?|accidentally|forgot|wrongly)\b", re.IGNORECASE)
+_KIND_SAYS = {
+    "weak": "a weak or overused word",
+    "vague": "a vague duty",
+    "buzzword": "a buzzword",
+    "self_praise": "self-praise",
+    "filler": "filler",
+    "own": "one of your words to avoid",
+    "seniority": "overstated seniority, which is never claimed",
+    "fields": "a field you don't work in, which is never claimed",
+}
 _PRONOUN = re.compile(r"\b(i|my|me|we|our|us)\b", re.IGNORECASE)
 _OXFORD = re.compile(r",\s[^,;:()]{1,60},\s(?:and|or)\s", re.IGNORECASE)
 
@@ -50,24 +61,28 @@ def _unsupported_numbers(line: str, source: str) -> list[str]:
 
 
 def check_line(
-    point: Point, banned: tuple[str, ...] = (), covered: Iterable[Point] = ()
+    point: Point, banned: tuple[str, ...] = (), covered: Iterable[Point] = (), avoid: Avoid | None = None
 ) -> tuple[list[str], list[str]]:
-    """``(problems, warnings)`` for the point's line; ``covered`` are the other points it tells."""
+    """``(problems, warnings)`` for the point's line; ``covered`` are the other points it tells. ``avoid``: the
+    Résumé page's words (#93); without it, ``banned`` is refused and the built-in weak words warn."""
+    avoid = avoid or Avoid.today(banned)
     line = point.fields.get("line", "").replace("**", "")
     problems = [
         f"the number {n} is not in this point's what, proof or how, or in a point it covers"
         for n in _unsupported_numbers(line, facts(point, *covered))
     ]
-    problems += [f"{b!r} may never be claimed" for b in banned if b.casefold() in line.casefold()]
+    problems += [f"{w!r} may never be claimed" if k == "banned" else f"{w!r} is {_KIND_SAYS[k]}"
+                 for w, k in avoid.refused(line)]  # fmt: skip
     warnings = []
     words = len(line.split())
     if not MIN_WORDS <= words <= MAX_WORDS:
         warnings.append(f"{words} words; {MIN_WORDS} to {MAX_WORDS} reads best")
     if re.search(r"[–—]| - ", line):
         warnings.append("has a dash; use a comma or a full stop")
+    if m := _PRONOUN.search(line):
+        warnings.append(f"has a pronoun: {m.group(0)!r}")
+    warnings += [f"has {_KIND_SAYS[k]}: {w!r}" for w, k in avoid.warned(line)]
     for pattern, why in (
-        (_PRONOUN, "a pronoun"),
-        (_WEAK, "a weak or overused word"),
         (_COUNT, "a count of tests or checks, which proves little"),
         (_FAILURE, "a failure; describe what was built instead"),
     ):

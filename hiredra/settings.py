@@ -1,4 +1,4 @@
-"""The user's settings (#86, #90, #91): one file, ``data/settings.yml``, in the order of the Settings pages.
+"""The user's settings (#86, #90, #91, #92, #93): one file, ``data/settings.yml``, in the order of the Settings pages.
 
 **Roles.** The user picks roles from the library; code works out the rest:
 - **the title check:** a title that is a library role is kept when that role was picked; a title that is no
@@ -21,6 +21,11 @@
 countries), hybrid and on-site, each on or off with its places (countries, or cities from the library); only jobs in
 English; the one country Indeed and LinkedIn search in. The places also set the country boards (Amazon, Apple,
 Himalayas, YC, ``hiredra/sourcing/country_boards.py``).
+
+**Résumé** (#93). The limits the résumé obeys (projects, résumés per run, the days an Indeed or LinkedIn job counts)
+and the words it avoids: each library kind ticked or not (the answers tick all but Filler, and overstated seniority
+only up to 2-5), with words taken off, library words added, and the user's own words. The fields none of the roles
+name come from the off-field title words. What the words do is in ``hiredra/resume/words.py``.
 
 Every worked-out list can be changed by hand (``by_hand``), and a hand list is used instead until it is taken out.
 With no file, or no section in it, the starting lists in ``config/`` are used, so nothing changes for a user who has
@@ -240,7 +245,7 @@ def _write_section(name: str, section: dict[str, Any], p: Path | None) -> None:
     p = p or path()
     data = read(p)
     data[name] = section
-    order = ("roles", "experience", "location")
+    order = ("roles", "experience", "location", "resume")
     data = {k: data[k] for k in (*order, *(k for k in data if k not in order)) if k in data}
     p.parent.mkdir(parents=True, exist_ok=True)
     text = HEADER + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=120)
@@ -399,6 +404,124 @@ def location_countries() -> tuple[str, ...]:
     """The country names the country boards read: the places', or India when none is set (the starting rule)."""
     loc = load_location()
     return loc.all_countries() if loc.given else ("India",)
+
+
+# ── Résumé (#93) ────────────────────────────────────────────────────────────
+
+RESUME_LIMITS = {"projects": (1, 6), "resumes_per_run": (1, 100), "days": (1, 60)}
+AVOID_KINDS = ("vague", "buzzword", "self_praise", "seniority", "filler", "fields")
+SENIOR_LEVELS = ("5-8", "8+")  # overstated seniority starts unticked here
+FULL_STACK_WORDS = ("full stack",)
+
+
+@dataclass(frozen=True)
+class Resume:
+    """The Résumé section. ``given`` is False when the file has none: today's limits and checks are used."""
+
+    given: bool = False
+    projects: int = 4
+    resumes_per_run: int = 25
+    days: int = 14
+    avoid: dict[str, bool] | None = None  # None: the ticks follow the experience and roles answers
+    removed: tuple[str, ...] = ()  # library words taken off their kind
+    added: tuple[str, ...] = ()  # library words put on, with their kind's force, also when the kind is unticked
+    own: tuple[str, ...] = ()  # the user's own words: they warn
+    added_fields: tuple[str, ...] = ()  # fields the user added (a library role or any word): always refused
+
+
+def resume(data: dict[str, Any]) -> Resume:
+    raw = data.get("resume")
+    if raw is None:
+        return Resume()
+    if not isinstance(raw, dict):
+        raise SettingsError("resume must be a section")
+    unknown = set(raw) - {*RESUME_LIMITS, "avoid", "removed", "added", "own", "added_fields"}
+    if unknown:
+        raise SettingsError(f"resume: unknown {', '.join(sorted(unknown))}")
+    limits = {k: _whole(raw.get(k, getattr(Resume, k)), f"resume.{k}", lo, hi) for k, (lo, hi) in RESUME_LIMITS.items()}
+    avoid = raw.get("avoid")
+    if avoid is not None:
+        if not isinstance(avoid, dict) or set(avoid) != set(AVOID_KINDS):
+            raise SettingsError(f"resume.avoid must give each of {', '.join(AVOID_KINDS)}")
+        avoid = {k: _bool(avoid[k], f"resume.avoid.{k}") for k in AVOID_KINDS}
+    known = {w.casefold() for w, _ in wording()}
+    added = _names(raw.get("added"), "resume.added")
+    if bad := [w for w in added if w.casefold() not in known]:
+        raise SettingsError(f"resume.added: {bad[0]!r} is not a library word; put it under own")
+    return Resume(
+        given=True,
+        avoid=avoid,
+        removed=_names(raw.get("removed"), "resume.removed"),
+        added=added,
+        own=_names(raw.get("own"), "resume.own"),
+        added_fields=_names(raw.get("added_fields"), "resume.added_fields"),
+        **{k: int(v) for k, v in limits.items() if v is not None},
+    )
+
+
+def load_resume() -> Resume:
+    return resume(read())
+
+
+def write_resume(r: Resume, p: Path | None = None) -> None:
+    section: dict[str, Any] = {"projects": r.projects, "resumes_per_run": r.resumes_per_run, "days": r.days}
+    if r.avoid is not None:
+        section["avoid"] = dict(r.avoid)
+    for k in ("removed", "added", "own", "added_fields"):
+        if getattr(r, k):
+            section[k] = list(getattr(r, k))
+    _write_section("resume", section, p)
+
+
+def wording() -> list[tuple[str, str]]:
+    """(word, kind) from the library's ``wording.tsv``, in its order."""
+    return [(r["name"], r["group"]) for r in _library_rows("wording")]
+
+
+def field_words(r: Roles) -> list[str]:
+    """The software fields none of the user's roles name: the off-field title words (``config/filters.yml``, or the
+    hand list of the Roles page) and "full stack", less any a wanted role's name holds."""
+    from hiredra.filter import load_filter_config
+
+    hand = r.by_hand.get("titles")
+    base = list(hand["off_field"]) if hand else list(load_filter_config().off_bucket)
+
+    def fold(s: str) -> str:
+        return " ".join(s.lower().replace("-", " ").split())
+
+    names = [f" {fold(n)} " for n in r.wanted]
+    out: list[str] = []
+    for w in [*FULL_STACK_WORDS, *base]:
+        f = fold(w)
+        if f not in {fold(o) for o in out} and not any(f" {f} " in n or f" {f.replace(' ', '')} " in n for n in names):
+            out.append(w)
+    return out
+
+
+def avoid_ticks(e: Experience) -> dict[str, bool]:
+    """What the answers tick (#93): every kind but Filler; overstated seniority not at 5-8 and 8+."""
+    return {k: k != "filler" and not (k == "seniority" and e.level in SENIOR_LEVELS) for k in AVOID_KINDS}
+
+
+def resume_words(r: Resume, e: Experience, roles_: Roles) -> dict[str, Any]:
+    """Each kind's tick and the words in use, after the user's removals and additions (an unticked kind keeps only
+    the words added to it), and the own words. ``groups``: (kind, ticked, words)."""
+    ticks = r.avoid if r.avoid is not None else avoid_ticks(e)
+    removed = {w.casefold() for w in r.removed}
+    added = {w.casefold() for w in (*r.added, *r.added_fields)}
+    kinds: dict[str, list[str]] = {k: [] for k in AVOID_KINDS}
+    for w, k in wording():
+        if k in kinds and w.strip() and w.strip() not in kinds[k]:
+            kinds[k].append(w.strip())
+    kinds["fields"] = field_words(roles_)
+    kinds["fields"] += [w for w in r.added_fields if w.casefold() not in {f.casefold() for f in kinds["fields"]}]
+    groups = []
+    for k in AVOID_KINDS:
+        words = [w for w in kinds[k] if w.casefold() not in removed]
+        if not ticks[k]:
+            words = [w for w in words if w.casefold() in added]
+        groups.append((k, ticks[k], words))
+    return {"groups": groups, "own": list(r.own), "ticks": ticks}
 
 
 def _library_list(kind: str) -> list[tuple[str, float]]:

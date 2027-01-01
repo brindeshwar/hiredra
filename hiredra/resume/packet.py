@@ -64,9 +64,11 @@ def build_gate(conn, profile: ProfileText) -> Gate:
     aliases = {fold(r[0]): fold(r[1]) for r in conn.execute("SELECT alias, canonical FROM skill_alias")}
     generic = load_extraction_config().generic_skills
     from hiredra.resume.settings import load_resume_config
+    from hiredra.resume.words import load_avoid
 
     banned = tuple(load_resume_config().banned_phrases)
-    return Gate(profile, names | set(aliases), aliases=aliases, ignore=frozenset(generic), banned=banned)
+    return Gate(profile, names | set(aliases), aliases=aliases, ignore=frozenset(generic), banned=banned,
+                avoid=load_avoid())  # fmt: skip
 
 
 def candidates(conn, apply_line: float | None, unchecked_days: int) -> list[str]:
@@ -260,7 +262,7 @@ def build_packet(
     needs = needs_from_features(
         job["score_features"], title=job.get("title") or "", description=job.get("description") or ""
     )
-    cv_files = fit_choice(choose(library, needs, display), library, folder, name="cv")
+    cv_files = fit_choice(choose(library, needs, display, max_projects=cfg.max_projects), library, folder, name="cv")
     payload = payload_from_choice(cv_files.choice, profile.candidate)
     letter, cover_claims, cover_flags = cover.write_letter(job, profile, payload, gate, caller, cfg)
     cover_files = write_cover(letter, folder)
