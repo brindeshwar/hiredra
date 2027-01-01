@@ -426,6 +426,7 @@ class Resume:
     removed: tuple[str, ...] = ()  # library words taken off their kind
     added: tuple[str, ...] = ()  # library words put on, with their kind's force, also when the kind is unticked
     own: tuple[str, ...] = ()  # the user's own words: they warn
+    added_fields: tuple[str, ...] = ()  # fields the user added (a library role or any word): always refused
 
 
 def resume(data: dict[str, Any]) -> Resume:
@@ -434,7 +435,7 @@ def resume(data: dict[str, Any]) -> Resume:
         return Resume()
     if not isinstance(raw, dict):
         raise SettingsError("resume must be a section")
-    unknown = set(raw) - {*RESUME_LIMITS, "avoid", "removed", "added", "own"}
+    unknown = set(raw) - {*RESUME_LIMITS, "avoid", "removed", "added", "own", "added_fields"}
     if unknown:
         raise SettingsError(f"resume: unknown {', '.join(sorted(unknown))}")
     limits = {k: _whole(raw.get(k, getattr(Resume, k)), f"resume.{k}", lo, hi) for k, (lo, hi) in RESUME_LIMITS.items()}
@@ -453,6 +454,7 @@ def resume(data: dict[str, Any]) -> Resume:
         removed=_names(raw.get("removed"), "resume.removed"),
         added=added,
         own=_names(raw.get("own"), "resume.own"),
+        added_fields=_names(raw.get("added_fields"), "resume.added_fields"),
         **{k: int(v) for k, v in limits.items() if v is not None},
     )
 
@@ -465,7 +467,7 @@ def write_resume(r: Resume, p: Path | None = None) -> None:
     section: dict[str, Any] = {"projects": r.projects, "resumes_per_run": r.resumes_per_run, "days": r.days}
     if r.avoid is not None:
         section["avoid"] = dict(r.avoid)
-    for k in ("removed", "added", "own"):
+    for k in ("removed", "added", "own", "added_fields"):
         if getattr(r, k):
             section[k] = list(getattr(r, k))
     _write_section("resume", section, p)
@@ -506,12 +508,13 @@ def resume_words(r: Resume, e: Experience, roles_: Roles) -> dict[str, Any]:
     the words added to it), and the own words. ``groups``: (kind, ticked, words)."""
     ticks = r.avoid if r.avoid is not None else avoid_ticks(e)
     removed = {w.casefold() for w in r.removed}
-    added = {w.casefold() for w in r.added}
+    added = {w.casefold() for w in (*r.added, *r.added_fields)}
     kinds: dict[str, list[str]] = {k: [] for k in AVOID_KINDS}
     for w, k in wording():
         if k in kinds and w.strip() and w.strip() not in kinds[k]:
             kinds[k].append(w.strip())
     kinds["fields"] = field_words(roles_)
+    kinds["fields"] += [w for w in r.added_fields if w.casefold() not in {f.casefold() for f in kinds["fields"]}]
     groups = []
     for k in AVOID_KINDS:
         words = [w for w in kinds[k] if w.casefold() not in removed]

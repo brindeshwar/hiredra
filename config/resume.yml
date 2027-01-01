@@ -17,13 +17,3 @@ banned_phrases: [full-stack, full stack, fullstack]
 first_page: 25                   # a run makes packets for this many of the best jobs it found (#82)
 unchecked_days: 14               # a job that can't be looked up (Indeed, LinkedIn) must have been seen this recently
 # The Résumé page sets max_projects, first_page and unchecked_days when the settings file has a Résumé section (#93).
-
-# "Full stack" in a cover letter (#93): allowed when the job is full stack and front-end skills are under this share of
-# its required skills. Front-end skills: the skill dictionary's skills found in at least 2% of front-end engineer job
-# texts and at least 4 times as often as in backend engineer ones (measured 2027-01-01 on 1,040 and 2,692 texts).
-full_stack_line: 0.3
-frontend_skills: [
-  Accessibility, Angular, Bootstrap, CSS, Cypress, Data Visualization, Figma, HTML, JavaScript, Jest, MobX, Next.js,
-  NgRx, Npm, Playwright, React, React Native, React Testing Library, Redux, RxJS, SEO, Sass, Scss, Storybook,
-  Svelte, Tailwind, Three.js, Vercel, Vite, Vitest, Vue, WCAG, WebGL, Webpack, Wireframing, Zustand, jQuery
-]

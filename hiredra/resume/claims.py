@@ -120,17 +120,15 @@ class Gate:
         found = self.avoid.warned(text) if self.avoid and not self.avoid.weak else []
         return [{"rule": "avoid_word", "where": where, "detail": w} for w, _ in found]
 
-    def check(self, where: str, text: str, ref: str | None = None, context: str = "",
-              allow: tuple[str, ...] = ()) -> list[dict]:  # fmt: skip
-        """``context`` is text the piece may echo without it being a claim: the job's title and company. ``allow``:
-        refused words this piece may say (a cover letter for a mostly-backend full-stack job: "full stack")."""
+    def check(self, where: str, text: str, ref: str | None = None, context: str = "") -> list[dict]:
+        """``context`` is text the piece may echo without it being a claim: the job's title and company."""
         hits = []
         if ref is not None and ref not in self.headings:
             return [{"rule": "bad_ref", "where": where, "detail": ref}]
         low = text.casefold()
         if self.avoid is not None and not self.avoid.weak:  # without a Résumé section, today's check
             hits += [{"rule": "banned_phrase" if k == "banned" else "refused_word", "where": where, "detail": w}
-                     for w, k in self.avoid.refused(text, allow)]  # fmt: skip
+                     for w, k in self.avoid.refused(text)]  # fmt: skip
         else:
             hits += [{"rule": "banned_phrase", "where": where, "detail": b} for b in self.banned if b.casefold() in low]
         # "Amazon.com" in the context must cover "Amazon" in the text: punctuation splits context words.

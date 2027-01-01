@@ -242,12 +242,15 @@ export type ResumeView = ResumeLimits & {
   removed: string[]
   added: string[]
   own: string[]
+  added_fields: string[]
 }
 export type ResumeSave = ResumeLimits & {
   avoid: Record<AvoidKind, boolean>
   removed: string[]
   added: string[]
   own: string[]
+  /** Fields the user added: a library role or any word, never used. */
+  added_fields: string[]
 }
 export type LibraryWord = { name: string; kind: string }
 

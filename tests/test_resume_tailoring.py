@@ -225,14 +225,12 @@ def test_the_cover_letter_is_checked_and_falls_back_to_plain_words():
 
 
 def test_the_letter_avoids_the_resume_pages_words():
-    """#93: a warned word sends the letter back once; a refused one is a claim problem; "full stack" is allowed for a
-    full-stack job that is mostly backend."""
+    """#93: a warned word sends the letter back once; a refused one is a claim problem, for every job."""
     from hiredra.resume.words import Avoid
 
     p = _profile()
     cv = tailor.tailor(JOB, p, p.candidate, _gate(p), FakeCaller(tailor=[_cv()]), DISPLAY, CFG)
-    avoid = Avoid(refuse=(("full stack", "fields"), ("led a team", "seniority")), warn=(("leveraged", "buzzword"),),
-                  by_job=True, frontend=frozenset({"react", "css"}))  # fmt: skip
+    avoid = Avoid(refuse=(("full stack", "fields"), ("led a team", "seniority")), warn=(("leveraged", "buzzword"),))
     gate = replace(_gate(p), avoid=avoid)
 
     def letter(first):
@@ -249,12 +247,9 @@ def test_the_letter_avoids_the_resume_pages_words():
     full = letter("I would bring full stack work to the Backend Engineer role at Initech." * 2)
     _, claims, flags = cover.write_letter(JOB, p, cv.payload, gate, FakeCaller(cover=[full, full]), CFG)
     assert flags == ["critic_unresolved"] and claims["fixed"][0]["rule"] == "refused_word"
-    _, claims, flags = cover.write_letter(JOB, p, cv.payload, gate, FakeCaller(cover=[full]), CFG, ("full stack",))
-    assert flags == [] and claims["pass"]
-    assert avoid.full_stack_ok("Full-Stack Engineer", ["python", "postgresql", "react", "kafka"])  # 25% front end
-    assert not avoid.full_stack_ok("Full Stack Engineer", ["python", "react", "css"])  # 67%
-    assert not avoid.full_stack_ok("Backend Engineer", ["python"])  # not a full-stack job
-    assert not Avoid.today(["full stack"]).full_stack_ok("Full Stack Engineer", ["python"])  # today: never
+    full_job = {**JOB, "title": "Full Stack Engineer"}  # a full-stack job's letter may not say it either
+    _, claims, flags = cover.write_letter(full_job, p, cv.payload, gate, FakeCaller(cover=[full, full]), CFG)
+    assert flags == ["critic_unresolved"]
 
 
 # ── the caller ────────────────────────────────────────────────────────────────

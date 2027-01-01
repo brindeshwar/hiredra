@@ -13,7 +13,16 @@ const LINE_TYPES = ['job', 'project', 'research']
 /** The page's state as the service saves it. */
 export function resumeBody(v: ResumeView): ResumeSave {
   const avoid = Object.fromEntries(v.groups.map((g) => [g.kind, g.ticked])) as Record<AvoidKind, boolean>
-  return { projects: v.projects, resumes_per_run: v.resumes_per_run, days: v.days, avoid, removed: v.removed, added: v.added, own: v.own }
+  return {
+    projects: v.projects,
+    resumes_per_run: v.resumes_per_run,
+    days: v.days,
+    avoid,
+    removed: v.removed,
+    added: v.added,
+    own: v.own,
+    added_fields: v.added_fields
+  }
 }
 
 /** The line under a kind's tick: a few of its words, and the answer that sets it. */
@@ -32,9 +41,17 @@ export function withWord(b: ResumeSave, word: string, kind: string): ResumeSave 
   return { ...b, added: [...b.added, word] }
 }
 
+/** The body after a field is added: back from the removed ones, or one of the user's own fields. */
+export function withField(b: ResumeSave, word: string, inUse: string[]): ResumeSave {
+  if (b.removed.some((w) => same(w, word))) return { ...b, removed: b.removed.filter((w) => !same(w, word)) }
+  if (inUse.some((w) => same(w, word))) return b
+  return { ...b, added_fields: [...b.added_fields, word] }
+}
+
 /** The body after a word's chip is removed. */
 export function withoutWord(b: ResumeSave, word: string, kind: AvoidKind | 'own'): ResumeSave {
   if (kind === 'own') return { ...b, own: b.own.filter((w) => !same(w, word)) }
+  if (b.added_fields.some((w) => same(w, word))) return { ...b, added_fields: b.added_fields.filter((w) => !same(w, word)) }
   if (b.added.some((w) => same(w, word))) return { ...b, added: b.added.filter((w) => !same(w, word)) }
   return { ...b, removed: [...b.removed, word] }
 }
@@ -63,6 +80,7 @@ export function Resume({ api }: { api: Api }) {
     )
   }
   const limit = (key: keyof ResumeLimits, value: number) => save({ ...b, [key]: value })
+  const searchFields = (q: string) => api.searchRoles(q).then((rs) => rs.map((r) => ({ name: r.name, kind: 'role' })))
 
   return (
     <div className="settings-page">
@@ -107,18 +125,28 @@ export function Resume({ api }: { api: Api }) {
         .filter((g) => g.ticked || g.words.length > 0)
         .map((g) => (
           <div key={g.kind} className="set-row words-row">
-            <div>
-              <div>{g.name}</div>
-              {g.kind === 'fields' && <div className="muted small">"Full stack" may appear in cover letters for mostly backend full-stack jobs.</div>}
-            </div>
-            <Words
-              api={api}
-              words={g.words}
-              name={g.name}
-              onRemove={(w) => save(withoutWord(b, w, g.kind))}
-              onPick={g.kind === 'fields' ? undefined : (w, kind) => save(withWord(b, w, kind))}
-              onOwn={g.kind === 'fields' ? undefined : (w) => save({ ...b, own: [...b.own, w] })}
-            />
+            <div>{g.name}</div>
+            {g.kind === 'fields' ? (
+              <Words
+                api={api}
+                words={g.words}
+                name={g.name}
+                search={searchFields}
+                ownLabel="as a field"
+                onRemove={(w) => save(withoutWord(b, w, g.kind))}
+                onPick={(w) => save(withField(b, w, g.words))}
+                onOwn={(w) => save(withField(b, w, g.words))}
+              />
+            ) : (
+              <Words
+                api={api}
+                words={g.words}
+                name={g.name}
+                onRemove={(w) => save(withoutWord(b, w, g.kind))}
+                onPick={(w, kind) => save(withWord(b, w, kind))}
+                onOwn={(w) => save({ ...b, own: [...b.own, w] })}
+              />
+            )}
           </div>
         ))}
       <div className="set-row words-row">
@@ -183,10 +211,13 @@ function NumberRow({ label, note, value, range, unit, onSave }: {
   )
 }
 
-function Words({ api, words, name, onRemove, onPick, onOwn }: {
+function Words({ api, words, name, search, ownLabel = 'as your own word', onRemove, onPick, onOwn }: {
   api: Api
   words: string[]
   name: string
+  /** Where the Add box looks: the library's wording, unless given (the Fields row looks in the roles). */
+  search?: (q: string) => Promise<LibraryWord[]>
+  ownLabel?: string
   onRemove: (word: string) => void
   onPick?: (word: string, kind: string) => void
   onOwn?: (word: string) => void
@@ -205,7 +236,7 @@ function Words({ api, words, name, onRemove, onPick, onOwn }: {
       return
     }
     const n = ++asked.current
-    api.searchWords(q).then((r) => n === asked.current && (setFound(r), setAt(0)), () => setFound([]))
+    ;(search ?? api.searchWords)(q).then((r) => n === asked.current && (setFound(r), setAt(0)), () => setFound([]))
   }, [api, text])
 
   const close = () => {
@@ -281,7 +312,9 @@ function Words({ api, words, name, onRemove, onPick, onOwn }: {
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => choose(found.length)}
                       >
-                        <span>Add "{typed}" as your own word</span>
+                        <span>
+                          Add "{typed}" {ownLabel}
+                        </span>
                       </button>
                     </li>
                   )}
@@ -304,7 +337,8 @@ const KIND_LABEL: Record<string, string> = {
   buzzword: 'Buzzwords',
   self_praise: 'Self-praise',
   seniority: 'Overstated seniority',
-  filler: 'Filler'
+  filler: 'Filler',
+  role: 'Role'
 }
 
 /** The approved lines as they print, beside the page; Edit opens the Profile editor here. */

@@ -63,6 +63,7 @@ class ResumeBody(BaseModel):
     removed: list[str] = []
     added: list[str] = []
     own: list[str] = []
+    added_fields: list[str] = []
 
 
 class LocationBody(BaseModel):
@@ -171,7 +172,8 @@ def resume_view(data: dict[str, Any]) -> dict[str, Any]:
         r = settings.Resume(projects=cfg.max_projects, resumes_per_run=cfg.first_page, days=cfg.unchecked_days)
     use = settings.resume_words(r, e, settings.roles(data))
     set_by = {"seniority": "experience", "fields": "roles"}
-    examples: dict[str, list[str]] = {"fields": settings.field_words(settings.roles(data))[:3]}
+    in_use = next(w for k, _, w in use["groups"] if k == "fields")
+    examples: dict[str, list[str]] = {"fields": (in_use or settings.field_words(settings.roles(data)))[:3]}
     for w, k in settings.wording():
         if len(examples.setdefault(k, [])) < 3 and w.strip():
             examples[k].append(w.strip())
@@ -198,6 +200,7 @@ def resume_view(data: dict[str, Any]) -> dict[str, Any]:
         "removed": list(r.removed),
         "added": list(r.added),
         "own": list(r.own),
+        "added_fields": list(r.added_fields),
     }
 
 
@@ -331,7 +334,8 @@ def add_settings(app: FastAPI, *, auth) -> None:
         data = current_data()
         avoid = None if body.avoid == settings.avoid_ticks(settings.experience(data)) else body.avoid
         raw = {"resume": {"projects": body.projects, "resumes_per_run": body.resumes_per_run, "days": body.days,
-                          "avoid": avoid, "removed": body.removed, "added": body.added, "own": body.own}}  # fmt: skip
+                          "avoid": avoid, "removed": body.removed, "added": body.added, "own": body.own,
+                          "added_fields": body.added_fields}}  # fmt: skip
         try:
             r = settings.resume(raw)
         except settings.SettingsError as exc:

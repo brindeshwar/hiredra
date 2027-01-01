@@ -448,6 +448,15 @@ def test_the_answers_set_the_words_and_the_page_can_change_them():
 
     assert load_resume_config().max_projects == 3
 
+    write("roles: {picked: [AI Engineer]}\nresume: {removed: [qa], added_fields: [DevOps Engineer, embedded]}\n")
+    data = settings.read()
+    use = settings.resume_words(settings.resume(data), settings.experience(data), settings.roles(data))
+    fields = next(w for k, _, w in use["groups"] if k == "fields")
+    assert "qa" not in fields and fields[-2:] == ["DevOps Engineer", "embedded"]  # a library role, a typed word
+    assert _line("Built embedded firmware tests in Python for recruiters with fast cached search results")[0] == [
+        "'embedded' is a field you don't work in, which is never claimed"]  # fmt: skip
+    assert _line("Built QA checks for a search service in Python for recruiters with fast cached results")[0] == []
+
     for text, why in (
         ("resume: {projects: 9}", "resume.projects must be a whole number from 1 to 6"),
         ("resume: {avoid: {vague: true}}", "resume.avoid must give each of"),
@@ -478,6 +487,9 @@ def test_the_resume_routes(pg_url):
     assert "avoid" not in settings.read()["resume"]  # the answers' ticks: they follow a later answer
     v = client.post("/settings/resume", json={**body, "avoid": {**body["avoid"], "filler": True}}, headers=auth).json()
     assert not v["by_answers"] and next(g for g in v["groups"] if g["kind"] == "filler")["ticked"]
+    v = client.post("/settings/resume", json={**body, "added_fields": ["embedded"]}, headers=auth).json()
+    assert v["added_fields"] == ["embedded"]
+    assert "embedded" in next(g for g in v["groups"] if g["kind"] == "fields")["words"]
     bad = client.post("/settings/resume", json={**body, "days": 0}, headers=auth)
     assert bad.status_code == 422 and "resume.days" in bad.json()["detail"]
     found = client.get("/library/wording?q=lev", headers=auth).json()

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AvoidGroup, ResumeView } from '../src/renderer/api'
-import { cardNote, resumeBody, withoutWord, withWord } from '../src/renderer/screens/Resume'
+import { cardNote, resumeBody, withField, withoutWord, withWord } from '../src/renderer/screens/Resume'
 
 const group = (kind: AvoidGroup['kind'], ticked: boolean, words: string[], set_by: AvoidGroup['set_by'] = null): AvoidGroup => ({
   kind, name: kind, ticked, words, examples: words.slice(0, 3), refused: kind === 'seniority' || kind === 'fields', set_by, answers_tick: ticked
@@ -23,7 +23,8 @@ const view: ResumeView = {
   by_answers: true,
   removed: ['robust'],
   added: [],
-  own: ['delve']
+  own: ['delve'],
+  added_fields: ['DevOps Engineer']
 }
 
 describe('the Résumé page', () => {
@@ -31,7 +32,7 @@ describe('the Résumé page', () => {
     expect(resumeBody(view)).toEqual({
       projects: 4, resumes_per_run: 25, days: 14,
       avoid: { vague: true, buzzword: true, self_praise: true, seniority: true, filler: false, fields: true },
-      removed: ['robust'], added: [], own: ['delve']
+      removed: ['robust'], added: [], own: ['delve'], added_fields: ['DevOps Engineer']
     })
   })
 
@@ -49,5 +50,15 @@ describe('the Résumé page', () => {
     expect(withoutWord(b, 'helped', 'vague').removed).toEqual(['robust', 'helped'])
     expect(withoutWord({ ...b, added: ['very'] }, 'very', 'filler').added).toEqual([])
     expect(withoutWord(b, 'delve', 'own').own).toEqual([])
+  })
+
+  it('adds a field from the roles or as typed, and takes it off again', () => {
+    const b = resumeBody(view)
+    const fields = view.groups[5].words
+    expect(withField(b, 'embedded', fields).added_fields).toEqual(['DevOps Engineer', 'embedded'])
+    expect(withField(b, 'Frontend', fields)).toBe(b) // already in use
+    expect(withField({ ...b, removed: ['qa'] }, 'QA', fields).removed).toEqual([])
+    expect(withoutWord(b, 'devops engineer', 'fields').added_fields).toEqual([])
+    expect(withoutWord(b, 'frontend', 'fields').removed).toEqual(['robust', 'frontend'])
   })
 })

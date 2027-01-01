@@ -185,8 +185,8 @@ no file the starting lists in `config/` are used. The run reads it when it start
   letter avoids, in the library's kinds (vague duties, buzzwords, self-praise, overstated seniority, filler) plus the
   fields none of the user's roles name and their own words. The experience and roles answers set the starting ticks.
   Overstated seniority and field words are refused; the rest warn on a profile line and send a cover letter back once
-  to be rewritten. "Full stack" may appear in a cover letter when the job is full stack and its front-end skills
-  (a measured list in `config/resume.yml`) are under 30% of its required skills (`hiredra/resume/words.py`). With no
+  to be rewritten. The user may add any field word (a library role or their own) or take one off
+  (`hiredra/resume/words.py`). With no
   section, today's checks stay: `banned_phrases` refused, the built-in weak words warned.
 
 ## Planned stages

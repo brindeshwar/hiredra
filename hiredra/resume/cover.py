@@ -45,10 +45,8 @@ def build_prompt(job: dict, profile: ProfileText, cv: CvPayload, cfg: ResumeConf
     return text
 
 
-def _check(gate: Gate, paragraphs: list[str], context: str = "", allow: tuple[str, ...] = ()) -> list[dict]:
-    return [
-        h for i, p in enumerate(paragraphs) for h in gate.check(f"paragraphs[{i}]", p, context=context, allow=allow)
-    ]
+def _check(gate: Gate, paragraphs: list[str], context: str = "") -> list[dict]:
+    return [h for i, p in enumerate(paragraphs) for h in gate.check(f"paragraphs[{i}]", p, context=context)]
 
 
 def _style(gate: Gate, paragraphs: list[str]) -> list[dict]:
@@ -68,24 +66,20 @@ def plain_letter(job: dict, cv: CvPayload) -> list[str]:
 
 
 def write_letter(job: dict, profile: ProfileText, cv: CvPayload, gate: Gate, caller,
-                 cfg: ResumeConfig, allow: tuple[str, ...] = ()) -> tuple[CoverLetter, dict, list[str]]:  # fmt: skip
-    """``allow``: refused words this job's letter may say (#93). A word the Résumé page warns about sends the letter
-    back once, like a claim; one still there after the rewrite stays, shown as a warning (``avoid_words``)."""
+                 cfg: ResumeConfig) -> tuple[CoverLetter, dict, list[str]]:  # fmt: skip
+    """A word the Résumé page warns about sends the letter back once, like a claim (#93); one still there after the
+    rewrite stays, shown as a warning (``avoid_words``)."""
     flags: list[str] = []
     context = f"{job.get('title') or ''} {job.get('company') or ''}"
     out = caller.call(build_prompt(job, profile, cv, cfg), CoverOut, stage="cover", job_id=job["job_id"])
     paragraphs = out.paragraphs[:3] if out is not None else []
-    hits = (
-        _check(gate, paragraphs, context, allow)
-        if paragraphs
-        else [{"rule": "empty", "where": "paragraphs", "detail": ""}]
-    )
+    hits = _check(gate, paragraphs, context) if paragraphs else [{"rule": "empty", "where": "paragraphs", "detail": ""}]
     style = _style(gate, paragraphs)
     if hits or style:
         retry = caller.call(build_prompt(job, profile, cv, cfg, hits + style), CoverOut, stage="cover",
                             job_id=job["job_id"])  # fmt: skip
         if retry is not None and retry.paragraphs:
-            new_hits = _check(gate, retry.paragraphs[:3], context, allow)
+            new_hits = _check(gate, retry.paragraphs[:3], context)
             if not new_hits or hits:  # a rewrite for style alone is kept only when it adds no claim problem
                 paragraphs, hits, style = retry.paragraphs[:3], new_hits, _style(gate, retry.paragraphs[:3])
     if hits:
@@ -101,4 +95,4 @@ def write_letter(job: dict, profile: ProfileText, cv: CvPayload, gate: Gate, cal
         role=job.get("title") or "",
         paragraphs=paragraphs,
     )
-    return letter, {**report(_check(gate, paragraphs, context, allow)), "fixed": hits, "warnings": style}, flags
+    return letter, {**report(_check(gate, paragraphs, context)), "fixed": hits, "warnings": style}, flags

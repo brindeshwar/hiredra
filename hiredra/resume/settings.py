@@ -26,8 +26,6 @@ class ResumeConfig:
     banned_phrases: tuple[str, ...] = ()
     first_page: int = 25
     unchecked_days: int = 14
-    full_stack_line: float = 0.3  # a full-stack job under this share of front-end skills may say "full stack" (#93)
-    frontend_skills: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -57,9 +55,8 @@ def load_resume_config(path: Path | str = RESUME_CONFIG, *, settings_file: bool 
     unknown = set(data) - known
     if unknown:
         raise ValueError(f"{Path(path).name}: unknown key(s) {sorted(unknown)}")
-    for key in ("banned_phrases", "frontend_skills"):
-        if key in data:
-            data[key] = tuple(str(x) for x in data[key] or ())
+    if "banned_phrases" in data:
+        data["banned_phrases"] = tuple(str(x) for x in data["banned_phrases"] or ())
     cfg = ResumeConfig(**data)
     if settings_file:
         from hiredra import settings
