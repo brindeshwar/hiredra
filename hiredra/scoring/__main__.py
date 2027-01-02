@@ -14,6 +14,7 @@
     python -m hiredra.scoring rate --add --tied    # the same, from the jobs tied at the top score
     python -m hiredra.scoring calibrate [--write]  # Step 7: fit the weights to the ratings (dry run unless --write)
     python -m hiredra.scoring calibrate --start design  # the same, the choice rule starting from the owner's design
+    python -m hiredra.scoring learn [--write]      # the numbers the star ratings set (#94; dry run unless --write)
 
 Exit codes: 0 ok, 1 config or input error, 2 stopped (a precondition, or the model failed), 4 lock held.
 """
@@ -29,6 +30,7 @@ from hiredra.graph.overlay import DEFAULT_OVERLAY_PATH
 from hiredra.lock import LockHeld
 from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, parse_skills
 from hiredra.scoring import calibrate as scal
+from hiredra.scoring import learn as slearn
 from hiredra.scoring import rate as srate
 from hiredra.scoring import run as sr
 from hiredra.scoring.score import DEFAULT_WEIGHTS_PATH, load_weights
@@ -237,6 +239,52 @@ def _cmd_calibrate(conn, args, graph_cfg, weights) -> int:
     return 0
 
 
+def _cmd_learn(conn, args, graph_cfg, weights) -> int:
+    """``weights`` are the starting numbers (config/weights.yml): the learning starts from them."""
+    if args.write:
+        return _learn(conn, args, graph_cfg, weights)
+    with conn.transaction(force_rollback=True):  # the dry run may import the sheet to read it; none of it stays
+        return _learn(conn, args, graph_cfg, weights)
+
+
+def _learn(conn, args, graph_cfg, weights) -> int:
+    key = slearn.field_key()
+    added = slearn.import_sheet(conn, key)
+    if added:
+        _log(f"imported {added} rating(s) from {scal.RATINGS_PATH} as stars (Apply 5, Maybe 3, Pass 1), fields {key}")
+    jobs, left_out = slearn.load(conn, key)
+    if not jobs:
+        _log(f"learn: no rated job can teach under the fields {key}; the starting numbers stay in use")
+        return 0
+    got = slearn.learn(jobs, weights, graph_cfg)
+    now = slearn.in_use(conn, weights, graph_cfg, key)
+    have = [int(j.rating) for j in jobs]
+    _log(f"fields {key}: {len(jobs)} rated job(s) can teach, {len(left_out)} cannot; per star 1..5: "
+         f"{[have.count(n) for n in range(1, 6)]}")  # fmt: skip
+    rows = [("field weight", now.w_domain, got.w_domain), ("missing-skill weight", now.w_gap, got.w_gap),
+            ("covered from", now.cover_bar, got.cover_bar), ("nice-to-have", now.good_to_have_factor, got.nice_to_have)]  # fmt: skip
+    for name, a, b in rows:
+        _log(f"  {name:22} in use {a:.6f}   learned {b:.6f}{'' if abs(a - b) < 1e-9 else '   CHANGED'}")
+    _log(f"  star lines 1|2 2|3 3|4 4|5   in use {list(now.star_lines)}   learned {list(got.lines)}")
+    _log(f"  agreement {got.agreement}")
+    combo = scal.Combo(got.w_domain, got.w_gap, got.cover_bar, got.nice_to_have, weights.domain_fit["backend"],
+                       weights.domain_fit["data"], weights.domain_fit["generic_swe"], weights.gap_scope,
+                       weights.gap_per_skill, tuple(weights.level_factor[lv] for lv in ("production", "built-with", "learned")))  # fmt: skip
+    pool = scal.score_all(scal.load_pool(conn), combo, weights, graph_cfg.have, graph_cfg.adj)
+    _log(f"  clean scored jobs per star 1..5: {slearn.per_star(pool, got.lines)}")
+    if args.write:
+        slearn.save(conn, key, got)
+        new = slearn.in_use(conn, weights, graph_cfg, key)
+        same = new.score_version == now.score_version
+        _log(
+            f"saved; score_version {new.score_version}"
+            + ("" if same else " (changed: run `python -m hiredra.scoring run`)")
+        )
+    else:
+        _log("dry run: nothing saved (--write to save)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m hiredra.scoring", description=__doc__.split("\n\n")[0])
     ap.add_argument("--db", default=None, help="database URL (default: HIREDRA_DATABASE_URL)")
@@ -267,6 +315,8 @@ def main(argv: list[str] | None = None) -> int:
     cal_p.add_argument("--adj", type=float, default=None, help="what-if: partial-credit threshold (dry run only)")
     cal_p.add_argument("--start", choices=scal.STARTS, default="current",
                        help="where the choice rule starts: the current weights, or the owner's design (gap on)")  # fmt: skip
+    learn_p = sub.add_parser("learn", help="the numbers the star ratings set (#94)")
+    learn_p.add_argument("--write", action="store_true", help="save them; every score uses them from then on")
     args = ap.parse_args(argv)
 
     try:
@@ -285,10 +335,13 @@ def main(argv: list[str] | None = None) -> int:
         "status": _cmd_status,
         "rate": _cmd_rate,
         "calibrate": _cmd_calibrate,
+        "learn": _cmd_learn,
     }
     conn = connect(args.db)
     try:
         init_db(conn)
+        if args.command not in ("calibrate", "learn", "rate"):  # these start from the numbers in the file
+            weights = slearn.in_use(conn, weights, graph_cfg)
         return handlers[args.command](conn, args, graph_cfg, weights)
     finally:
         conn.close()

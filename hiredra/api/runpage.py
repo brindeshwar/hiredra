@@ -28,9 +28,8 @@ from pydantic import BaseModel
 from hiredra import runlist, why
 from hiredra.api.whole import last_word
 from hiredra.autofill import batch
-from hiredra.graph.config import load_graph_config
 from hiredra.resume.packet import folder_name, new_since, want, wanted_open
-from hiredra.scoring.score import load_weights
+from hiredra.scoring.learn import weights_in_use
 from hiredra.storage import add_note
 
 RETRY = timedelta(minutes=5)
@@ -83,8 +82,8 @@ def thumbnail(pdf: Path, png: Path, width: int = 360) -> Path:
 def add_run_page(app: FastAPI, *, auth, db, whole, packets_dir: Path) -> None:
     runs = app.state.runs
 
-    def apply_line() -> float | None:
-        return load_weights(load_graph_config()).apply_line
+    def apply_line(conn) -> float | None:
+        return weights_in_use(conn).apply_line
 
     def job_id(conn, key: str) -> int:
         row = conn.execute("SELECT id FROM jobs WHERE job_key = %s", (key,)).fetchone()
@@ -118,7 +117,7 @@ def add_run_page(app: FastAPI, *, auth, db, whole, packets_dir: Path) -> None:
     @app.get("/run/jobs", dependencies=[Depends(auth)])
     def run_jobs(section: str = "new", page: int = Query(0, ge=0), found: str = "any", conn=Depends(db)):
         try:
-            got = runlist.page(conn, section, apply_line(), new_since(conn), number=page, found=found)
+            got = runlist.page(conn, section, apply_line(conn), new_since(conn), number=page, found=found)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         got["making"], got["problem"] = keep_making(conn)
@@ -147,7 +146,7 @@ def add_run_page(app: FastAPI, *, auth, db, whole, packets_dir: Path) -> None:
         from hiredra.resume.settings import load_resume_config
 
         days = load_resume_config().unchecked_days
-        ahead = runlist.ahead_of(conn, job_key, apply_line(), new_since(conn), seen_days=days)
+        ahead = runlist.ahead_of(conn, job_key, apply_line(conn), new_since(conn), seen_days=days)
         if ahead:
             want(conn, ahead, ahead=True)
         making, problem = keep_making(conn, again=True)
@@ -177,7 +176,7 @@ def add_run_page(app: FastAPI, *, auth, db, whole, packets_dir: Path) -> None:
         row = conn.execute(
             "SELECT score_features, domain_bucket, years_required FROM jobs WHERE job_key = %s", (job_key,)
         ).fetchone()
-        return why.reasons(dict(row), load_weights(load_graph_config()).domain_fit)
+        return why.reasons(dict(row), weights_in_use(conn).domain_fit)
 
     @app.post("/jobs/{job_key:path}/wrong-line", dependencies=[Depends(auth)])
     def wrong_line(job_key: str, body: WrongLine, conn=Depends(db)):

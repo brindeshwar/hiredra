@@ -104,11 +104,12 @@ class Combo:
 # ─────────────────────────────────────────────────────────────────────────────
 # the metric, the fit, the grid, the choice
 # ─────────────────────────────────────────────────────────────────────────────
-def agreement(scores: list[float], ratings: list[str]) -> tuple[float | None, int]:
-    """(A, number of pairs with different ratings). A is None when no pair differs."""
+def agreement(scores: list[float], ratings: list[str], rank: dict[str, int] = RANK) -> tuple[float | None, int]:
+    """(A, number of pairs with different ratings). A is None when no pair differs. ``rank`` orders the ratings
+    (Apply, Maybe, Pass here; stars in ``hiredra.scoring.learn``)."""
     good = pairs = 0.0
     for i, j in itertools.combinations(range(len(scores)), 2):
-        dr = RANK[ratings[i]] - RANK[ratings[j]]
+        dr = rank[ratings[i]] - rank[ratings[j]]
         if dr == 0:
             continue
         pairs += 1
@@ -404,7 +405,8 @@ def private_report(cal: Calibration) -> str:
 
 
 def write_weights(cal: Calibration, path: Path = DEFAULT_WEIGHTS_PATH, *, today: date | None = None) -> str:
-    """Freeze the chosen values into ``config/weights.yml``, keeping its comments. Returns the calibration id."""
+    """Freeze the chosen values into ``config/weights.yml``, keeping its comments. Returns the calibration id. The
+    star lines become null (the apply line alone): this older rule knows Apply, Maybe and Pass, not stars (#94)."""
     cid = f"step7-{(today or date.today()).isoformat()}"
     c = cal.chosen
     text = path.read_text(encoding="utf-8")
@@ -420,6 +422,7 @@ def write_weights(cal: Calibration, path: Path = DEFAULT_WEIGHTS_PATH, *, today:
         "gap_per_skill": str(c.gap_per_skill).lower(),
         "level_factor": "{" + ", ".join(f"{lvl}: {v}" for lvl, v in zip(LEVELS, c.levels, strict=True)) + "}",
         "apply_line": round(cal.apply_line, 6) if cal.apply_line is not None else "null",
+        "star_lines": "null",
     }  # fmt: skip
     for key, value in subs.items():
         text, n = re.subn(rf"^{key}:[^\n#]*?(\s*#.*)?$", lambda m, k=key, v=value: f"{k}: {v}{m.group(1) or ''}",

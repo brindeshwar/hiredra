@@ -27,10 +27,11 @@ domain_fit 0), so the score can never be NaN.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import math
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import yaml
@@ -59,6 +60,7 @@ _KEYS = {
     "gap_scope",
     "gap_per_skill",
     "level_factor",
+    "star_lines",
 }
 GAP_SCOPES = ("below_bar", "short_of_full")
 LEVELS = ("production", "built-with", "learned")  # Strong / Working / Familiar (D4)
@@ -83,6 +85,28 @@ class Weights:
     gap_scope: str = "below_bar"
     gap_per_skill: bool = False
     level_factor: Mapping[str, float] = field(default_factory=lambda: dict(NO_LEVELS))
+    #: The lines 1|2, 2|3, 3|4 and 4|5 (#94): a job has 1 star plus one for each line it reaches. Not in
+    #: score_version: a line sorts jobs into stars and changes no score. The 4|5 line is ``apply_line``.
+    star_lines: tuple[float, ...] = ()
+
+
+def stars(score: float, lines: Iterable[float]) -> int:
+    """1 to 5: one star, plus one for each line the score reaches."""
+    return 1 + sum(score >= line - _EPS for line in lines)
+
+
+def _star_lines(value, apply_line: float | None) -> tuple[float, ...]:
+    """The four lines a new user starts with. None: the apply line alone, so a job has 5 stars or 1."""
+    if value is None:
+        return (math.inf if apply_line is None else apply_line,) * 4
+    if not isinstance(value, list) or len(value) != 4:
+        raise ValueError("weights config: star_lines must be a list of 4 numbers (1|2, 2|3, 3|4, 4|5)")
+    lines = tuple(_number(v, f"star_lines[{i}]") for i, v in enumerate(value))
+    if any(b < a for a, b in itertools.pairwise(lines)):
+        raise ValueError(f"weights config: star_lines must not go down, got {list(lines)}")
+    if apply_line is not None and abs(lines[3] - apply_line) > 1e-9:
+        raise ValueError(f"weights config: the last star line must be apply_line ({apply_line}), got {lines[3]}")
+    return lines
 
 
 def _number(value, where: str) -> float:
@@ -144,6 +168,7 @@ def load_weights(graph_cfg: GraphConfig, path: Path | str = DEFAULT_WEIGHTS_PATH
         )
 
     apply_line = None if data["apply_line"] is None else _number(data["apply_line"], "apply_line")
+    star_lines = _star_lines(data["star_lines"], apply_line)
 
     min_skills = data["min_skills"]
     if isinstance(min_skills, bool) or not isinstance(min_skills, int) or min_skills < 1:
@@ -164,38 +189,55 @@ def load_weights(graph_cfg: GraphConfig, path: Path | str = DEFAULT_WEIGHTS_PATH
         if not 0.0 < value <= 1.0:
             raise ValueError(f"weights config: level_factor.{lvl} must be in (0, 1], got {value}")
 
-    canonical = {
-        "domain_fit": domain_fit,
-        **w,
-        "cover_bar": cover_bar,
-        "good_to_have_factor": x,
-        "apply_line": apply_line,
-        "min_skills": min_skills,
-        "fit.have": have,
-        "fit.adj": adj,
-    }
-    # The formula options join the hash only when set away from weights v1, so adding the keys kept
-    # every v1 score_version (and no job went stale for a change that changes no score).
-    if gap_scope != "below_bar":
-        canonical["gap_scope"] = gap_scope
-    if gap_per_skill:
-        canonical["gap_per_skill"] = True
-    if level_factor != NO_LEVELS:
-        canonical["level_factor"] = level_factor
-    sha8 = hashlib.sha256(json.dumps(canonical, sort_keys=True).encode("utf-8")).hexdigest()[:8]
-    return Weights(
+    loaded = Weights(
         calibration_id=cid,
         domain_fit=domain_fit,
         cover_bar=cover_bar,
         good_to_have_factor=x,
         apply_line=apply_line,
         min_skills=min_skills,
-        score_version=f"{cid}:{sha8}",
+        score_version="",
         gap_scope=gap_scope,
         gap_per_skill=gap_per_skill,
         level_factor=level_factor,
+        star_lines=star_lines,
         **w,
     )
+    return replace(loaded, score_version=_version(loaded, graph_cfg))
+
+
+def _version(w: Weights, graph_cfg: GraphConfig) -> str:
+    """``<calibration_id>:<sha8>`` over every value that changes a score, and the apply line."""
+    canonical = {
+        "domain_fit": dict(w.domain_fit),
+        "w_domain": w.w_domain,
+        "w_skills": w.w_skills,
+        "w_gap": w.w_gap,
+        "cover_bar": w.cover_bar,
+        "good_to_have_factor": w.good_to_have_factor,
+        "apply_line": w.apply_line,
+        "min_skills": w.min_skills,
+        "fit.have": graph_cfg.have,
+        "fit.adj": graph_cfg.adj,
+    }
+    # The formula options join the hash only when set away from weights v1, so adding the keys kept
+    # every v1 score_version (and no job went stale for a change that changes no score).
+    if w.gap_scope != "below_bar":
+        canonical["gap_scope"] = w.gap_scope
+    if w.gap_per_skill:
+        canonical["gap_per_skill"] = True
+    if dict(w.level_factor) != NO_LEVELS:
+        canonical["level_factor"] = dict(w.level_factor)
+    sha8 = hashlib.sha256(json.dumps(canonical, sort_keys=True).encode("utf-8")).hexdigest()[:8]
+    return f"{w.calibration_id}:{sha8}"
+
+
+def renumbered(w: Weights, graph_cfg: GraphConfig, **changes) -> Weights:
+    """``w`` with some numbers changed and its score_version worked out again (the learned numbers, #94)."""
+    new = replace(w, **changes)
+    if not graph_cfg.adj < new.cover_bar < graph_cfg.have:
+        raise ValueError(f"cover_bar must sit strictly between fit.adj and fit.have (D1), got {new.cover_bar}")
+    return replace(new, score_version=_version(new, graph_cfg))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
