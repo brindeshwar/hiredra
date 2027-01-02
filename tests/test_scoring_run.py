@@ -71,6 +71,7 @@ def _weights(tmp_path, cfg, **over):
         "gap_scope": "below_bar",
         "gap_per_skill": False,
         "level_factor": {"production": 1.0, "built-with": 1.0, "learned": 1.0},
+        "star_lines": None,
         **over,
     }
     p = tmp_path / f"weights-{abs(hash(json.dumps(data, sort_keys=True)))}.yml"

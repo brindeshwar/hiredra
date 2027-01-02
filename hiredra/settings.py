@@ -588,6 +588,14 @@ def _lib():
     return load()
 
 
+def role_fields(r: Roles) -> tuple[str, ...]:
+    """The fields of the picked roles, as the library gives them, sorted. Ratings belong to these: a role in
+    another field is a switch of field (#94)."""
+    if not r.picked:
+        return ()
+    return tuple(sorted({f for _, f, _ in _lib().roles_info(list(r.picked))}))
+
+
 def related(picked: tuple[str, ...]) -> list[tuple[str, str, float]]:
     """The roles related to any picked one, best first: (name, field, how alike)."""
     lib = _lib()

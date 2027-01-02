@@ -27,7 +27,6 @@ from hiredra.api.settings_page import add_settings
 from hiredra.api.whole import WholeRun
 from hiredra.autofill import batch
 from hiredra.graph import overlay
-from hiredra.graph.config import load_graph_config
 from hiredra.profile import DEFAULT_PROFILE_PATH, ProfileError, parse_skills
 from hiredra.resume import edit
 from hiredra.resume.library import read_library
@@ -35,7 +34,7 @@ from hiredra.resume.packet import PACKETS_DIR, folder_name
 from hiredra.resume.page import write_general
 from hiredra.resume.prompts import KINDS, prompt
 from hiredra.resume.settings import load_resume_config, load_skill_display
-from hiredra.scoring.score import load_weights
+from hiredra.scoring.learn import weights_in_use
 from hiredra.storage import artifacts_for, connect, get_job, release_job, set_status, status_counts
 
 VIEWS = {
@@ -283,7 +282,7 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
     @app.get("/run", dependencies=[Depends(auth)])
     def whole_run(conn=Depends(db)):
         """The run from the one button: how far it is, the good new jobs, what went wrong."""
-        return jsonable_encoder(whole.view(conn, load_weights(load_graph_config()).apply_line))
+        return jsonable_encoder(whole.view(conn, weights_in_use(conn).apply_line))
 
     @app.post("/run", dependencies=[Depends(auth)])
     def start_whole_run():

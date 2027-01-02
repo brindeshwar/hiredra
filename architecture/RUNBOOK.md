@@ -138,6 +138,7 @@ and comparing every table's row count. It keeps the newest 8 dated folders.
 | New merges to review | `python -m hiredra.graph merges` (a dry run that writes the plan), then the owner reviews it, then `python -m hiredra.graph merges --apply`, then `python -m hiredra.scoring run --force` |
 | Board list changes | `python -m hiredra.sourcing boards ...` (see `--help`) |
 | Rebuilding the library (roles, related roles, level words, senior phrases, résumé wording, places) | `cargo run --release --features build --bin build-library --manifest-path rust/Cargo.toml` from the repo root: reads the jobs (nothing changes in the database) and the downloaded lists in `data/library/sources/`, writes `library/*.tsv`, about 80 s. Worth running after runs that read many new jobs; the files go in a PR like any change |
+| Learning the score numbers from star ratings | `python -m hiredra.scoring learn` shows what the ratings set beside the numbers in use (nothing saved); `learn --write` saves them. The first time, the old rating sheet comes in as stars. The formula stays as it is: only four weights and the star lines move |
 | Re-calibrating weights | `python -m hiredra.scoring calibrate`: deliberate, dry run first; never part of a routine run |
 
 ## 7. Later stages

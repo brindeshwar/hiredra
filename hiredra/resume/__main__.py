@@ -104,7 +104,6 @@ def _choose(args) -> int:
 def _packets(args) -> int:
     from itertools import islice
 
-    from hiredra.graph.config import load_graph_config
     from hiredra.liveness import JUST_LISTED, BoardCheck
     from hiredra.lock import LockHeld, RunLock
     from hiredra.models import load_models
@@ -113,7 +112,7 @@ def _packets(args) -> int:
     from hiredra.resume.llm import Caller
     from hiredra.resume.pdf import word_kept_open
     from hiredra.resume.settings import load_resume_config, load_skill_display
-    from hiredra.scoring.score import load_weights
+    from hiredra.scoring.learn import weights_in_use
     from hiredra.storage import add_note, connect, init_db
 
     cfg, display = load_resume_config(), load_skill_display()
@@ -127,7 +126,7 @@ def _packets(args) -> int:
         elif args.wanted:
             jobs = []  # only the jobs waiting on the list
         else:
-            apply_line = load_weights(load_graph_config()).apply_line
+            apply_line = weights_in_use(conn).apply_line
             if args.new:
                 since = packet.new_since(conn)
                 if since is None:

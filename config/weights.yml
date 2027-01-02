@@ -49,6 +49,12 @@ good_to_have_factor: 0.4
 # promoted yet (Step 8 refuses to start). Jobs below it stay scored and visible.
 apply_line: 1.326968
 
+# The star lines 1|2, 2|3, 3|4 and 4|5 a new user starts with (#94): a job has one star, plus one for each line
+# it reaches. The last is the apply line. A star level no one has rated yet is empty: its line equals its
+# neighbour's. These are the owner's lines (their 5-, 3- and 1-star ratings); once a user rates jobs, their own
+# lines are learned and kept in the database. null = the apply line alone.
+star_lines: [1.10672, 1.10672, 1.326968, 1.326968]
+
 # A job with fewer extracted skills than this goes to the review list (few_skills) instead of
 # the ranked list: with 1 or 2 skills, coverage is trivially high (1 of 1 cleared = 100%).
 # Owner decision 2026-10-25 (option A; the formula itself is unchanged).

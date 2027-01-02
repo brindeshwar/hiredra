@@ -120,7 +120,9 @@ score = w_domain * domain_fit + w_skills * coverage - w_gap * gap_distance
   grid of weight combinations, tested by cross-validation), then frozen. Version 2 is in
   `config/weights.yml`: the gap counts every skill short of a full match, averaged per skill, and
   the owner's skill levels (Strong, Working, Familiar) scale each match. It was chosen from six
-  versions of the gap and fit rules; see `calibration/reports/weights-v2-summary.md`.
+  versions of the gap and fit rules; see `calibration/reports/weights-v2-summary.md`. Since then the user's
+  star ratings keep four of the numbers up to date (every 10 ratings), with the formula itself locked, and
+  sort jobs into 1 to 5 stars.
 - **The review gate:** a job flagged suspect or ghost by the legitimacy check, or with too few skills,
   goes to a review list, not the ranked list.
 - **The apply line** is a quality floor, not a cap: every job above it is worked through in priority
