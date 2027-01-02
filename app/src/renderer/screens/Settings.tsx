@@ -7,13 +7,15 @@ import { Experience } from './Experience'
 import { Location } from './Location'
 import { Resume } from './Resume'
 import { Roles } from './Roles'
+import { ScoreNumbers } from './ScoreNumbers'
 
 const PAGES = [
   { id: 'roles', title: 'Roles' },
   { id: 'experience', title: 'Experience' },
   { id: 'location', title: 'Location' },
   { id: 'resume', title: 'Résumé' },
-  { id: 'look', title: 'Look' }
+  { id: 'look', title: 'Look' },
+  { id: 'score', title: 'Score numbers' }
 ] as const
 type Page = (typeof PAGES)[number]['id']
 
@@ -36,6 +38,8 @@ export function SettingsScreen({ api }: ScreenProps) {
         <Location api={api} />
       ) : page === 'resume' ? (
         <Resume api={api} />
+      ) : page === 'score' ? (
+        <ScoreNumbers api={api} />
       ) : (
         <Look />
       )}

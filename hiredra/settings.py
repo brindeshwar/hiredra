@@ -5,9 +5,11 @@
   library role is kept when it names a picked one (``rust/library/src/titles.rs``);
 - **the searches** on Indeed (up to 8) and LinkedIn (up to 4): the picked roles first, then the ticked related
   roles with the most jobs, the same budget as the measured ``config/scoring*.yml`` (M0.2);
-- **how much each field counts:** the picked roles' fields fully, the ticked related roles' fields half, software in
-  general at least a little, anything else not at all (picture 34; for AI Engineer alone it gives today's
-  ``config/weights.yml``).
+- **how much each field counts** (#95), as a level: the picked roles' fields Main (the first two; a third is High),
+  the ticked related roles' fields Medium, software in general at least Low; a field not listed, and Other, counts
+  nothing (for AI Engineer alone it gives today's ``config/weights.yml``). The user changes the levels: at least one
+  Main, at most two Main and two High. The Main fields are the ones ratings belong to: changing them is a switch of
+  field (#94).
 
 **Experience.** The user picks one of five levels; code works out from the library's level words and senior phrases
 (each with the median years its jobs ask, ``library/levels.tsv`` and ``phrases.tsv``):
@@ -54,6 +56,9 @@ FIELD_NAMES = {
 }
 SEARCH_CAP = {"indeed": 8, "linkedin": 4}
 POSTED_DEFAULT = {"indeed": 14, "linkedin": 7}
+FIELD_LEVELS = ("main", "high", "medium", "low")
+FIELD_STEP = {"main": 1.0, "high": 0.75, "medium": 0.5, "low": 0.25}  # how much a job in the field counts
+FIELD_MOST = {"main": 2, "high": 2}
 TITLE_LISTS = ("keep", "drop", "off_field", "off_field_unless")
 BY_HAND = ("indeed", "linkedin", "titles", "fields")
 
@@ -119,16 +124,58 @@ def _names(value: Any, where: str) -> tuple[str, ...]:
     return tuple(out)
 
 
-def _fields(value: Any, where: str) -> dict[str, float]:
-    if not isinstance(value, dict) or set(value) != set(FIELDS):
-        raise SettingsError(f"{where} must give each of {', '.join(FIELDS)}")
-    out = {}
-    for k in FIELDS:
-        v = value[k]
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 1:
-            raise SettingsError(f"{where}.{k} must be a number from 0 to 1")
-        out[k] = float(v)
-    return out
+def _fields(value: Any, where: str) -> dict[str, str]:
+    """A level for each field listed (#95). A file written before the levels gives a number for every field; each
+    number is read as its level (0: not listed)."""
+    if not isinstance(value, dict):
+        raise SettingsError(f"{where} must give a level for each field listed")
+    if set(value) == set(FIELDS) and all(
+        isinstance(v, (int, float)) and not isinstance(v, bool) for v in value.values()
+    ):
+        by_step = {s: lvl for lvl, s in FIELD_STEP.items()}
+        if any(float(v) not in by_step and float(v) != 0 for v in value.values()):
+            raise SettingsError(f"{where}: each number must be 1, 0.75, 0.5, 0.25 or 0")
+        value = {k: by_step[float(v)] for k, v in value.items() if float(v) != 0}
+    out: dict[str, str] = {}
+    for k, v in value.items():
+        if k not in FIELDS or k == "other":
+            raise SettingsError(f"{where}: {k} is not a field that can be listed")
+        if v not in FIELD_LEVELS:
+            raise SettingsError(f"{where}.{k} must be one of {', '.join(FIELD_LEVELS)}")
+        out[k] = v
+    problem = field_level_problem(out)
+    if problem:
+        raise SettingsError(f"{where}: {problem}")
+    return {k: out[k] for k in FIELDS if k in out}
+
+
+def field_level_problem(levels: dict[str, str]) -> str | None:
+    """What breaks the limits (at least one Main, at most two Main and two High), or None."""
+    count = {lvl: sum(v == lvl for v in levels.values()) for lvl in FIELD_LEVELS}
+    if count["main"] == 0:
+        return "keep one field as Main"
+    for lvl, most in FIELD_MOST.items():
+        if count[lvl] > most:
+            return f"at most {most} fields can be {lvl.capitalize()}"
+    return None
+
+
+def field_steps(levels: dict[str, str]) -> dict[str, float]:
+    """How much a job in each field counts: its level's step, 0 for a field not listed."""
+    return {k: FIELD_STEP[levels[k]] if k in levels else 0.0 for k in FIELDS}
+
+
+def start_field_levels() -> dict[str, str]:
+    """The levels of the starting table in ``config/weights.yml``."""
+    table = (yaml.safe_load((ROOT / "config" / "weights.yml").read_text(encoding="utf-8")) or {})["domain_fit"]
+    return _fields({k: float(table[k]) for k in FIELDS}, "config/weights.yml domain_fit")
+
+
+def main_fields(r: Roles) -> tuple[str, ...]:
+    """The fields set as Main, in the order of ``FIELDS``: the ones ratings belong to (#95)."""
+    _, levels = in_use(r)["fields"]
+    levels = start_field_levels() if levels is None else levels
+    return tuple(k for k in FIELDS if levels.get(k) == "main")
 
 
 def roles(data: dict[str, Any]) -> Roles:
@@ -245,7 +292,7 @@ def _write_section(name: str, section: dict[str, Any], p: Path | None) -> None:
     p = p or path()
     data = read(p)
     data[name] = section
-    order = ("roles", "experience", "location", "resume")
+    order = ("roles", "experience", "location", "resume", "score")
     data = {k: data[k] for k in (*order, *(k for k in data if k not in order)) if k in data}
     p.parent.mkdir(parents=True, exist_ok=True)
     text = HEADER + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=120)
@@ -588,14 +635,6 @@ def _lib():
     return load()
 
 
-def role_fields(r: Roles) -> tuple[str, ...]:
-    """The fields of the picked roles, as the library gives them, sorted. Ratings belong to these: a role in
-    another field is a switch of field (#94)."""
-    if not r.picked:
-        return ()
-    return tuple(sorted({f for _, f, _ in _lib().roles_info(list(r.picked))}))
-
-
 def related(picked: tuple[str, ...]) -> list[tuple[str, str, float]]:
     """The roles related to any picked one, best first: (name, field, how alike)."""
     lib = _lib()
@@ -624,16 +663,17 @@ def worked_out(r: Roles) -> dict[str, Any] | None:
     info = {n: (f, c) for n, f, c in lib.roles_info(list(r.wanted))}
     also = sorted((n for n in r.wanted if n not in r.picked), key=lambda n: -info.get(n, ("", 0))[1])
     searches = list(r.picked) + also
-    fields = dict.fromkeys(FIELDS, 0.0)
+    listed = [f for f in FIELDS if f != "other"]
+    levels: dict[str, str] = {}
     for n in also:
         f = info.get(n, ("", 0))[0]
-        if f in fields and f != "other":
-            fields[f] = 0.5
-    fields["generic_swe"] = max(fields["generic_swe"], 0.25)
-    for n in r.picked:
-        f = info.get(n, ("", 0))[0]
-        if f in fields:
-            fields[f] = 1.0
+        if f in listed:
+            levels[f] = "medium"
+    levels.setdefault("generic_swe", "low")
+    top = [f for f in dict.fromkeys(info.get(n, ("", 0))[0] for n in r.picked) if f in listed] or ["generic_swe"]
+    for i, f in enumerate(top):
+        levels[f] = "main" if i < FIELD_MOST["main"] else "high" if i < sum(FIELD_MOST.values()) else "medium"
+    fields = {k: levels[k] for k in FIELDS if k in levels}
     return {
         "indeed": searches[: SEARCH_CAP["indeed"]],
         "linkedin": searches[: SEARCH_CAP["linkedin"]],
@@ -655,3 +695,31 @@ def in_use(r: Roles) -> dict[str, Any]:
         else:
             out[key] = ("start", None)
     return out
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Score numbers (#94): only the star levels that get a résumé by themselves. The weights and the star lines are in
+# the database (they are learned; a score file exports them).
+# ─────────────────────────────────────────────────────────────────────────────
+RESUME_FROM = (2, 3, 4, 5)  # 1-star jobs are not offered for applying
+RESUME_FROM_DEFAULT = 4
+
+
+def resume_from(data: dict[str, Any]) -> int:
+    """The lowest star level whose jobs get a résumé by themselves; every level above it does too."""
+    raw = data.get("score") or {}
+    if not isinstance(raw, dict) or set(raw) - {"resume_from"}:
+        raise SettingsError("score takes only resume_from")
+    n = raw.get("resume_from", RESUME_FROM_DEFAULT)
+    if isinstance(n, bool) or n not in RESUME_FROM:
+        raise SettingsError("score.resume_from must be 2, 3, 4 or 5 stars")
+    return n
+
+
+def load_resume_from() -> int:
+    return resume_from(read())
+
+
+def write_resume_from(n: int, p: Path | None = None) -> None:
+    resume_from({"score": {"resume_from": n}})
+    _write_section("score", {"resume_from": n}, p)

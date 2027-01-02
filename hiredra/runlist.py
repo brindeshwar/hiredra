@@ -187,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from hiredra.liveness import JUST_LISTED, BoardCheck
     from hiredra.resume.packet import new_since
-    from hiredra.scoring.learn import weights_in_use
+    from hiredra.scoring.learn import resume_line
     from hiredra.sourcing.config import load_run_config
     from hiredra.sourcing.http import HttpClient
     from hiredra.sourcing.provider import FetchContext
@@ -199,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
     boards = BoardCheck(FetchContext(http=http), trust=JUST_LISTED)
     try:
         init_db(conn)
-        apply_line = weights_in_use(conn).apply_line
+        apply_line = resume_line(conn)
         jobs = earlier_jobs(conn, apply_line, new_since(conn))
         print(f"{len(jobs)} job(s) in Earlier have a company board to look on", flush=True)
         n = check(conn, boards, jobs, at_once=platform_turns(run.belt))

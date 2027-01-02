@@ -4,7 +4,7 @@ import { changed, checkLine, marks, percent, worthSaying } from '../src/renderer
 import { outOfTwo } from '../src/renderer/screens/OpenedJob'
 
 const job = (id: string, ready = false): RunJob => ({
-  job_id: id, title: id, company: null, location: null, score: 1.9, ready, making: false, checkable: true,
+  job_id: id, title: id, company: null, location: null, score: 1.9, ready, making: false, checkable: true, stars: 5,
   first_seen_at: '2026-12-27T00:00:00Z', last_seen_at: '2026-12-27T00:00:00Z'
 })
 

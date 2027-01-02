@@ -144,11 +144,11 @@ def load_weights(graph_cfg: GraphConfig, path: Path | str = DEFAULT_WEIGHTS_PATH
             raise ValueError(f"weights config: domain_fit.{bucket} is fixed at {fixed} (D15), got {domain_fit[bucket]}")
     from hiredra import settings
 
-    # The user's Roles setting says how much each field counts, where it sets it (#86, #90); the file's own table
-    # still has to be valid. A changed table changes score_version below, so every job is scored again.
-    _, by_roles = settings.in_use(settings.load_roles())["fields"]
-    if by_roles is not None:
-        domain_fit = {b: float(by_roles[b]) for b in BUCKETS}
+    # The user's field levels say how much each field counts, where they are set (#86, #90, #95); the file's own
+    # table still has to be valid. A changed table changes score_version below, so every job is scored again.
+    _, levels = settings.in_use(settings.load_roles())["fields"]
+    if levels is not None:
+        domain_fit = {b: settings.field_steps(levels)[b] for b in BUCKETS}
 
     w = {k: _number(data[k], k) for k in ("w_domain", "w_skills", "w_gap")}
     for k, value in w.items():

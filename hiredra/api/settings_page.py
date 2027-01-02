@@ -5,6 +5,9 @@
 - ``POST /settings/roles``: save the page. A role picked now ticks its related roles (``settings.ticked_by_default``);
   a related role no picked role leads to any more is dropped.
 - ``POST /settings/roles/reset``: take a hand-changed list out, so the roles set it again.
+- A save or reset that changes the Main fields (#95) while ratings belong to them is a switch of field (#94): nothing
+  is saved, and the answer is ``{"switch": {"from": [...], "to": [...]}}`` for the warning. Sent again with
+  ``switch_ok``, it is saved; the new Main fields start from the starting numbers, and the old ratings stay.
 - ``GET /library/roles?q=``: the search box.
 - ``GET /settings/experience``, ``POST /settings/experience``, ``POST /settings/experience/reset``: the same for the
   Experience page (the level, internships, and the lists the level sets).
@@ -36,10 +39,12 @@ class RolesBody(BaseModel):
     also: list[str]
     posted: dict[str, int]
     by_hand: dict[str, Any] = {}
+    switch_ok: bool = False
 
 
 class Reset(BaseModel):
     what: str  # one of settings.BY_HAND (or settings.EXPERIENCE_HAND), or "all"
+    switch_ok: bool = False
 
 
 class ExperienceBody(BaseModel):
@@ -78,7 +83,6 @@ def _start() -> dict[str, Any]:
     """The starting lists in ``config/``, shown when no role is picked."""
     jobspy = (yaml.safe_load((CONFIG / "scoring.wide.yml").read_text(encoding="utf-8")) or {}).get("jobspy") or {}
     filters = yaml.safe_load((CONFIG / "filters.yml").read_text(encoding="utf-8")) or {}
-    weights = yaml.safe_load((CONFIG / "weights.yml").read_text(encoding="utf-8")) or {}
     return {
         "indeed": list((jobspy.get("default_query") or {}).get("search_terms") or []),
         "linkedin": list((jobspy.get("linkedin_query") or {}).get("search_terms") or []),
@@ -88,7 +92,7 @@ def _start() -> dict[str, Any]:
             "off_field": list(filters.get("off_bucket") or []),
             "off_field_unless": list(filters.get("off_bucket_exempt") or []),
         },
-        "fields": {k: float(v) for k, v in (weights.get("domain_fit") or {}).items()},
+        "fields": settings.start_field_levels(),
     }
 
 
@@ -113,8 +117,21 @@ def view(r: settings.Roles) -> dict[str, Any]:
         "posted": r.posted,
         "sets": sets,
         "fields": settings.FIELD_NAMES,
+        "field_levels": list(settings.FIELD_LEVELS),
+        "field_most": settings.FIELD_MOST,
         "caps": settings.SEARCH_CAP,
     }
+
+
+def switch(conn, before: settings.Roles, after: settings.Roles) -> dict[str, Any] | None:
+    """The switch of field a change makes, or None: the Main fields change while ratings belong to them."""
+    from hiredra.scoring import learn
+
+    old, new = learn.field_key(before), learn.field_key(after)
+    if old == new or not learn.ratings_under(conn, old):
+        return None
+    names = settings.FIELD_NAMES
+    return {"switch": {"from": [names[f] for f in old.split("+")], "to": [names[f] for f in new.split("+")]}}
 
 
 def _experience_start() -> dict[str, Any]:
@@ -204,7 +221,11 @@ def resume_view(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def add_settings(app: FastAPI, *, auth) -> None:
+def add_settings(app: FastAPI, *, auth, db) -> None:
+    from hiredra.api.score_page import add_score_page
+
+    add_score_page(app, auth=auth, db=db)
+
     def current() -> settings.Roles:
         try:
             return settings.load_roles()
@@ -216,7 +237,7 @@ def add_settings(app: FastAPI, *, auth) -> None:
         return view(current())
 
     @app.post("/settings/roles", dependencies=[Depends(auth)])
-    def put_roles(body: RolesBody):
+    def put_roles(body: RolesBody, conn=Depends(db)):
         before = current()
         also = [a for a in body.also if a not in body.picked]
         for name in body.picked:
@@ -239,16 +260,20 @@ def add_settings(app: FastAPI, *, auth) -> None:
             r = settings.roles(raw)
         except settings.SettingsError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if not body.switch_ok and (warn := switch(conn, before, r)):
+            return warn
         settings.write_roles(r)
         return view(r)
 
     @app.post("/settings/roles/reset", dependencies=[Depends(auth)])
-    def reset(body: Reset):
-        r = current()
+    def reset(body: Reset, conn=Depends(db)):
+        before = current()
         if body.what != "all" and body.what not in settings.BY_HAND:
             raise HTTPException(status_code=422, detail=f"unknown list {body.what}")
-        hand = {} if body.what == "all" else {k: v for k, v in r.by_hand.items() if k != body.what}
-        r = settings.Roles(picked=r.picked, also=r.also, posted=r.posted, by_hand=hand)
+        hand = {} if body.what == "all" else {k: v for k, v in before.by_hand.items() if k != body.what}
+        r = settings.Roles(picked=before.picked, also=before.also, posted=before.posted, by_hand=hand)
+        if not body.switch_ok and (warn := switch(conn, before, r)):
+            return warn
         settings.write_roles(r)
         return view(r)
 

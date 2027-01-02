@@ -41,7 +41,6 @@ def test_a_file_with_the_starting_lists_by_hand_changes_nothing():
         load_weights(load_graph_config()).score_version,
     )
     filters = yaml.safe_load((ROOT / "config" / "filters.yml").read_text(encoding="utf-8"))
-    weights = yaml.safe_load((ROOT / "config" / "weights.yml").read_text(encoding="utf-8"))
     jobspy = yaml.safe_load(RUN.read_text(encoding="utf-8"))["jobspy"]
     r = settings.Roles(
         picked=("AI Engineer",),
@@ -54,7 +53,7 @@ def test_a_file_with_the_starting_lists_by_hand_changes_nothing():
                 "off_field": filters["off_bucket"],
                 "off_field_unless": filters["off_bucket_exempt"],
             },
-            "fields": weights["domain_fit"],
+            "fields": settings.start_field_levels(),
         },
     )
     settings.write_roles(r)
@@ -87,15 +86,10 @@ def test_picked_roles_set_the_searches_and_the_fields():
     out = settings.worked_out(r)
     assert out is not None
     assert out["indeed"][0] == "AI Engineer" and len(out["indeed"]) == 8 and out["linkedin"] == out["indeed"][:4]
-    # AI Engineer alone gives today's config/weights.yml.
-    assert out["fields"] == {
-        "agent_llm": 1.0,
-        "backend": 0.5,
-        "data": 0.5,
-        "ml": 0.5,
-        "generic_swe": 0.25,
-        "other": 0.0,
-    }
+    # AI Engineer alone gives today's config/weights.yml (#95: Main 1, Medium 0.5, Low 0.25, not listed 0).
+    assert out["fields"] == {"agent_llm": "main", "backend": "medium", "data": "medium", "ml": "medium",
+                             "generic_swe": "low"}  # fmt: skip
+    assert out["fields"] == settings.start_field_levels()
     settings.write_roles(r)
     js = load_run_config(RUN).jobspy
     assert js.default_query.search_terms == tuple(out["indeed"]) and js.default_query.hours_old == 240
@@ -105,6 +99,43 @@ def test_picked_roles_set_the_searches_and_the_fields():
     settings.write_roles(replace(r, picked=("AI Engineer", "Backend Engineer")))
     weights = load_weights(load_graph_config())
     assert weights.domain_fit["backend"] == 1.0 and weights.score_version != start
+
+
+def test_field_levels_keep_their_limits_and_old_numbers_read_as_levels():
+    levels = {"agent_llm": "main", "backend": "high"}
+    assert settings.field_steps(levels) == {"agent_llm": 1.0, "backend": 0.75, "data": 0.0, "ml": 0.0,
+                                            "generic_swe": 0.0, "other": 0.0}  # fmt: skip
+    for bad, says in [
+        ({"backend": "high"}, "keep one field as Main"),
+        ({"agent_llm": "main", "backend": "main", "data": "main"}, "at most 2 fields can be Main"),
+        ({"agent_llm": "main", "backend": "high", "data": "high", "ml": "high"}, "at most 2 fields can be High"),
+        ({"agent_llm": "main", "other": "low"}, "other is not a field that can be listed"),
+        ({"agent_llm": "top"}, "must be one of main, high, medium, low"),
+    ]:
+        write(f"roles:\n  by_hand:\n    fields: {bad}\n")
+        with pytest.raises(settings.SettingsError, match=says):
+            settings.load_roles()
+    # A file written before the levels: each number is its level, 0 is not listed.
+    write(
+        "roles:\n  by_hand:\n    fields: {agent_llm: 1, backend: 0.5, data: 0.5, ml: 0.5, generic_swe: 0.25, other: 0}\n"
+    )
+    assert settings.load_roles().by_hand["fields"] == settings.start_field_levels()
+    assert load_weights(load_graph_config()).score_version == "formula-v5-2026-11-30:4018dd88"  # no job is stale
+    write("roles:\n  by_hand:\n    fields: {agent_llm: 1, backend: 0.6, data: 0, ml: 0, generic_swe: 0, other: 0}\n")
+    with pytest.raises(settings.SettingsError, match="1, 0.75, 0.5, 0.25 or 0"):
+        settings.load_roles()
+
+
+def test_the_main_fields_are_the_first_two_picked_and_the_key_of_the_ratings():
+    from hiredra.scoring import learn
+
+    assert settings.main_fields(settings.Roles()) == ("agent_llm",)  # the starting table
+    r = settings.Roles(picked=("AI Engineer", "Backend Engineer", "Data Engineer"))
+    levels = settings.in_use(r)["fields"][1]
+    assert [k for k, v in levels.items() if v == "main"] == ["agent_llm", "backend"] and levels["data"] == "high"
+    assert learn.field_key(r) == "agent_llm+backend"
+    hand = settings.Roles(picked=r.picked, by_hand={"fields": {"data": "main", "agent_llm": "low"}})
+    assert learn.field_key(hand) == "data"
 
 
 def test_a_hand_list_wins_until_it_is_reset():
@@ -154,6 +185,42 @@ def test_the_roles_routes(pg_url):
     assert v["sets"]["indeed"]["from"] == "roles"
     bad = client.post("/settings/roles", json={**body, "posted": {"indeed": 0, "linkedin": 7}}, headers=auth)
     assert bad.status_code == 422 and "posted_within_days.indeed" in bad.json()["detail"]
+    three = {"agent_llm": "main", "backend": "main", "data": "main"}
+    bad = client.post("/settings/roles", json={**body, "by_hand": {"fields": three}}, headers=auth)
+    assert bad.status_code == 422 and "at most 2 fields can be Main" in bad.json()["detail"]
+    client.app.state.runs.stop_all()  # type: ignore[attr-defined]
+
+
+def test_a_change_of_the_main_fields_warns_only_when_ratings_belong_to_them(pg_url):
+    from fastapi.testclient import TestClient
+
+    from hiredra.api.app import create_app
+    from hiredra.api.runs import Runs
+    from hiredra.storage import connect, init_db, upsert_job
+
+    auth = {"Authorization": "Bearer " + "t" * 32}
+    client = TestClient(create_app(token="t" * 32, db_url=pg_url, runs=Runs({}), packets_dir=settings.path().parent))
+    body = {"picked": ["AI Engineer"], "also": [], "posted": {"indeed": 14, "linkedin": 7}, "by_hand": {}}
+    client.post("/settings/roles", json=body, headers=auth)
+    to_backend = {**body, "by_hand": {"fields": {"backend": "main", "agent_llm": "low"}}}
+    v = client.post("/settings/roles", json=to_backend, headers=auth).json()
+    assert v["sets"]["fields"]["from"] == "hand"  # no ratings yet: saved, no warning
+    client.post("/settings/roles/reset", json={"what": "fields"}, headers=auth)
+    conn = connect(pg_url)
+    init_db(conn)
+    upsert_job(conn, {"job_id": "greenhouse:1", "url": "https://x/1", "title": "AI Engineer", "company": "Acme",
+                      "source": "greenhouse", "description": "text"})  # fmt: skip
+    conn.execute("INSERT INTO ratings (job_id, stars, source, field_key) SELECT id, 5, 'form', 'agent_llm' FROM jobs")
+    warn = client.post("/settings/roles", json=to_backend, headers=auth).json()
+    assert warn == {"switch": {"from": ["AI agents and LLMs"], "to": ["Backend"]}}
+    assert settings.load_roles().by_hand == {}  # nothing saved
+    same_main = {**body, "by_hand": {"fields": {"agent_llm": "main", "data": "high"}}}
+    assert "sets" in client.post("/settings/roles", json=same_main, headers=auth).json()  # Main kept: no warning
+    v = client.post("/settings/roles", json={**to_backend, "switch_ok": True}, headers=auth).json()
+    assert v["sets"]["fields"]["value"] == {"backend": "main", "agent_llm": "low"}
+    # Back to what the roles set is a switch too (Backend to AI agents and LLMs), but no rating is under Backend.
+    assert "sets" in client.post("/settings/roles/reset", json={"what": "fields"}, headers=auth).json()
+    conn.close()
     client.app.state.runs.stop_all()  # type: ignore[attr-defined]
 
 

@@ -29,7 +29,8 @@ from hiredra import runlist, why
 from hiredra.api.whole import last_word
 from hiredra.autofill import batch
 from hiredra.resume.packet import folder_name, new_since, want, wanted_open
-from hiredra.scoring.learn import weights_in_use
+from hiredra.scoring.learn import resume_line, weights_in_use
+from hiredra.scoring.score import stars
 from hiredra.storage import add_note
 
 RETRY = timedelta(minutes=5)
@@ -83,7 +84,7 @@ def add_run_page(app: FastAPI, *, auth, db, whole, packets_dir: Path) -> None:
     runs = app.state.runs
 
     def apply_line(conn) -> float | None:
-        return weights_in_use(conn).apply_line
+        return resume_line(conn)
 
     def job_id(conn, key: str) -> int:
         row = conn.execute("SELECT id FROM jobs WHERE job_key = %s", (key,)).fetchone()
@@ -116,10 +117,13 @@ def add_run_page(app: FastAPI, *, auth, db, whole, packets_dir: Path) -> None:
 
     @app.get("/run/jobs", dependencies=[Depends(auth)])
     def run_jobs(section: str = "new", page: int = Query(0, ge=0), found: str = "any", conn=Depends(db)):
+        w = weights_in_use(conn)
         try:
-            got = runlist.page(conn, section, apply_line(conn), new_since(conn), number=page, found=found)
+            got = runlist.page(conn, section, resume_line(conn, w), new_since(conn), number=page, found=found)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        for item in got["items"]:
+            item["stars"] = None if item["score"] is None else stars(item["score"], w.star_lines)
         got["making"], got["problem"] = keep_making(conn)
         return jsonable_encoder(got)
 

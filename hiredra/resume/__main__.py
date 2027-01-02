@@ -112,7 +112,7 @@ def _packets(args) -> int:
     from hiredra.resume.llm import Caller
     from hiredra.resume.pdf import word_kept_open
     from hiredra.resume.settings import load_resume_config, load_skill_display
-    from hiredra.scoring.learn import weights_in_use
+    from hiredra.scoring.learn import resume_line
     from hiredra.storage import add_note, connect, init_db
 
     cfg, display = load_resume_config(), load_skill_display()
@@ -126,7 +126,7 @@ def _packets(args) -> int:
         elif args.wanted:
             jobs = []  # only the jobs waiting on the list
         else:
-            apply_line = weights_in_use(conn).apply_line
+            apply_line = resume_line(conn)
             if args.new:
                 since = packet.new_since(conn)
                 if since is None:

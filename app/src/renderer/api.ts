@@ -25,6 +25,8 @@ export type JobDetail = JobRow & {
   legitimacy: string | null
   date_posted: string | null
   status_detail: string | null
+  /** 1 to 5 by the star lines in use; null with no score. */
+  stars: number | null
 }
 
 export type Run = {
@@ -63,6 +65,8 @@ export type RunJob = {
   ready: boolean
   making: boolean
   checkable: boolean
+  /** 1 to 5 by the star lines in use; null with no score. */
+  stars: number | null
   first_seen_at: string
   last_seen_at: string
 }
@@ -171,8 +175,13 @@ export type Sets = {
   indeed: { from: SetFrom; value: string[] }
   linkedin: { from: SetFrom; value: string[] }
   titles: { from: SetFrom; value: TitleLists | null }
-  fields: { from: SetFrom; value: Record<FieldKey, number> }
+  fields: { from: SetFrom; value: FieldLevels }
 }
+/** How much jobs in a field count (#95); a field not listed counts least. */
+export type FieldLevel = 'main' | 'high' | 'medium' | 'low'
+export type FieldLevels = Partial<Record<FieldKey, FieldLevel>>
+/** A change of the Main fields while ratings belong to them: nothing was saved. */
+export type SwitchWarning = { switch: { from: string[]; to: string[] } }
 export type Site = 'indeed' | 'linkedin'
 export type RolesView = {
   picked: { name: string; field: string | null }[]
@@ -180,9 +189,30 @@ export type RolesView = {
   posted: Record<Site, number>
   sets: Sets
   fields: Record<FieldKey, string>
+  field_levels: FieldLevel[]
+  field_most: Partial<Record<FieldLevel, number>>
   caps: Record<Site, number>
 }
-export type RolesSave = { picked: string[]; also: string[]; posted: Record<Site, number>; by_hand: Partial<Record<keyof Sets, unknown>> }
+export type RolesSave = {
+  picked: string[]
+  also: string[]
+  posted: Record<Site, number>
+  by_hand: Partial<Record<keyof Sets, unknown>>
+  switch_ok?: boolean
+}
+export type ScoreLevel = { stars: number; from: number | null; below: number | null; jobs: number; rated: boolean; resume: boolean }
+export type ScoreView = {
+  fields: string[]
+  ratings: number
+  next_in: number
+  mode: 'auto' | 'manual'
+  levels: ScoreLevel[]
+  learned_lines: (number | null)[]
+  hand_lines: (number | null)[]
+  resume_from: number
+  weights: { field: number; missing_skill: number; covered_from: number; nice_to_have: number }
+}
+export type ScoreSave = { mode: 'auto' | 'manual'; lines?: number[]; resume_from: number }
 export type LibraryRole = { name: string; field: string; jobs: number }
 export type Level = 'student' | '0-2' | '2-5' | '5-8' | '8+'
 export type ExperienceSets = {
@@ -316,8 +346,11 @@ export function makeApi(bridge: Bridge) {
     saveContact: (key: string, c: { name: string; about: string; link: string; id?: number }) =>
       post<Application>(`/applications/${keyPath(key)}/contacts`, c),
     roles: () => get<RolesView>('/settings/roles'),
-    saveRoles: (body: RolesSave) => post<RolesView>('/settings/roles', body),
-    resetRoles: (what: keyof Sets | 'all') => post<RolesView>('/settings/roles/reset', { what }),
+    saveRoles: (body: RolesSave) => post<RolesView | SwitchWarning>('/settings/roles', body),
+    resetRoles: (what: keyof Sets | 'all', switch_ok = false) =>
+      post<RolesView | SwitchWarning>('/settings/roles/reset', { what, switch_ok }),
+    score: () => get<ScoreView>('/settings/score'),
+    saveScore: (body: ScoreSave) => post<ScoreView>('/settings/score', body),
     searchRoles: (q: string) => get<LibraryRole[]>(`/library/roles?q=${encodeURIComponent(q)}`),
     experience: () => get<ExperienceView>('/settings/experience'),
     saveExperience: (body: ExperienceSave) => post<ExperienceView>('/settings/experience', body),

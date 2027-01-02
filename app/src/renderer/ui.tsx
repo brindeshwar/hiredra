@@ -69,3 +69,14 @@ export function percent(score: number | null): string {
   if (score === null || score === undefined) return '-'
   return `${Math.max(0, (score / 2) * 100).toFixed(3)}%`
 }
+
+/** A job's stars, 1 to 5 (#94): filled and empty, read out as "4 stars". */
+export function Stars({ n }: { n: number | null | undefined }) {
+  if (n === null || n === undefined) return null
+  return (
+    <span className="stars" role="img" aria-label={n === 1 ? '1 star' : `${n} stars`}>
+      {'★'.repeat(n)}
+      <span className="stars-off">{'★'.repeat(5 - n)}</span>
+    </span>
+  )
+}

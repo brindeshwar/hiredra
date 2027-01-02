@@ -34,7 +34,8 @@ from hiredra.resume.packet import PACKETS_DIR, folder_name
 from hiredra.resume.page import write_general
 from hiredra.resume.prompts import KINDS, prompt
 from hiredra.resume.settings import load_resume_config, load_skill_display
-from hiredra.scoring.learn import weights_in_use
+from hiredra.scoring.learn import resume_line, weights_in_use
+from hiredra.scoring.score import stars
 from hiredra.storage import artifacts_for, connect, get_job, release_job, set_status, status_counts
 
 VIEWS = {
@@ -128,7 +129,7 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
     # first: its "/jobs/{key}/why" and "/packets/{key}/letter" would otherwise be read as job keys by the routes below
     add_run_page(app, auth=auth, db=db, whole=whole, packets_dir=packets_dir)
     add_home(app, auth=auth, db=db)
-    add_settings(app, auth=auth)
+    add_settings(app, auth=auth, db=db)
 
     @app.get("/health")
     def health():
@@ -192,7 +193,10 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
 
     @app.get("/jobs/{job_key:path}", dependencies=[Depends(auth)])
     def job(job_key: str, conn=Depends(db)):
-        return jsonable_encoder(job_or_404(conn, job_key))
+        got = job_or_404(conn, job_key)
+        score = got.get("score")
+        got["stars"] = None if score is None else stars(score, weights_in_use(conn).star_lines)
+        return jsonable_encoder(got)
 
     @contextmanager
     def profile_errors() -> Iterator[None]:
@@ -282,7 +286,7 @@ def create_app(*, token: str, db_url: str | None = None, runs: Runs | None = Non
     @app.get("/run", dependencies=[Depends(auth)])
     def whole_run(conn=Depends(db)):
         """The run from the one button: how far it is, the good new jobs, what went wrong."""
-        return jsonable_encoder(whole.view(conn, weights_in_use(conn).apply_line))
+        return jsonable_encoder(whole.view(conn, resume_line(conn)))
 
     @app.post("/run", dependencies=[Depends(auth)])
     def start_whole_run():

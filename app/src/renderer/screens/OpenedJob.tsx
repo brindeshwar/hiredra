@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import type { Api, JobDetail, ResumeLine, Run } from '../api'
 import { formatJd } from '../jd'
-import { Busy, ErrorLine, useLoad } from '../ui'
+import { Busy, ErrorLine, Stars, useLoad } from '../ui'
 
 const TABS = ['Job description', 'Why it fits', 'Résumé', 'Letter', 'Answers'] as const
 type Tab = (typeof TABS)[number]
@@ -266,7 +266,9 @@ export function OpenedJob({ api, jobKey, onClose, onChanged }: {
         </div>
         <button className="close" onClick={onClose} aria-label="Close">×</button>
       </header>
-      <p className="score">{outOfTwo(j.score)}</p>
+      <p className="score">
+        <Stars n={j.stars} /> {outOfTwo(j.score)}
+      </p>
       <Decision api={api} job={j} onDone={() => { job.reload(); onChanged() }} />
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
