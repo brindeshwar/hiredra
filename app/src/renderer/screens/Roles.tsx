@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Api, LibraryRole, RolesSave, RolesView, SetFrom, Sets, Site, SwitchWarning, TitleLists } from '../api'
 import { ErrorLine } from '../ui'
 import { FieldLevels } from './FieldLevels'
+import { SwitchDialog } from './SwitchDialog'
 
 const RELATED_SHOWN = 12
 const TITLE_ROWS: [keyof TitleLists, string][] = [
@@ -125,30 +126,9 @@ export function Roles({ api }: { api: Api }) {
       <SetRow label="Fields" note="Set how much you want jobs in each field." from={view.sets.fields.from} onReset={() => reset('fields')}>
         <FieldLevels levels={view.sets.fields.value} names={view.fields} most={view.field_most} onChange={(v) => hand('fields', v)} />
       </SetRow>
-      {asking && <SwitchDialog warning={asking.warning} onContinue={asking.go} onCancel={() => setAsking(null)} />}
+      {asking && <SwitchDialog api={api} warning={asking.warning} onContinue={asking.go} onCancel={() => setAsking(null)} />}
       <ErrorLine error={error} />
       {saved && !error && <p className="muted small" role="status">Saved</p>}
-    </div>
-  )
-}
-
-/** The warning before a switch of field (#94, picture 48). Download files comes with the Settings file page. */
-function SwitchDialog({ warning, onContinue, onCancel }: { warning: SwitchWarning; onContinue: () => void; onCancel: () => void }) {
-  const { from, to } = warning.switch
-  const list = (names: string[]) => names.join(' and ')
-  return (
-    <div className="dialog-back">
-      <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="switch-title">
-        <h2 id="switch-title">This changes your main field</h2>
-        <p>
-          Your main {from.length > 1 ? 'fields are' : 'field is'} {list(from)}. After this change: {list(to)}.
-        </p>
-        <p>Your score weights and star lines go back to the starting numbers. Rate jobs again to set them. Your ratings are kept.</p>
-        <div className="acts">
-          <button className="primary" onClick={onContinue}>Continue</button>
-          <button onClick={onCancel} autoFocus>Cancel</button>
-        </div>
-      </div>
     </div>
   )
 }

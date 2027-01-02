@@ -29,6 +29,7 @@ def test_migrate_applies_each_migration_once(db_url):
             "0012_applications",
             "0013_ratings",
             "0014_score_lines",
+            "0015_rating_copies",
         ]
         assert pg.migrate(conn) == []  # idempotent: nothing pending the second time
         tables = {r[0] for r in conn.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}

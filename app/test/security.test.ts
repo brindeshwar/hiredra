@@ -3,7 +3,9 @@ import { join, resolve } from 'node:path'
 import {
   CONTENT_SECURITY_POLICY,
   DEV_CONTENT_SECURITY_POLICY,
+  fileText,
   isAllowedCall,
+  isFileKind,
   isAllowedPermission,
   isSafeExternal,
   isTheme,
@@ -112,5 +114,16 @@ describe('packet files', () => {
     expect(exportFilePath(root, 'resume.pdf')).toBe(join(root, 'resume.pdf'))
     for (const name of ['../resume.pdf', 'resume.md', '']) expect(exportFilePath(root, name)).toBeNull()
     expect(packetFilePath(root, '../..', 'cv.pdf')).toBe(join(root, '.._..', 'cv.pdf'))
+  })
+})
+
+describe('the settings and score files', () => {
+  it('knows only its two kinds, and saves each as its own text', () => {
+    expect(isFileKind('settings') && isFileKind('score')).toBe(true)
+    expect(isFileKind('profile') || isFileKind(undefined)).toBe(false)
+    expect(fileText('settings', { text: 'roles: {}\n' })).toBe('roles: {}\n')
+    expect(JSON.parse(fileText('score', { kind: 'hiredra-score', version: 1 }))).toEqual({ kind: 'hiredra-score', version: 1 })
+    expect(isAllowedCall('GET', '/settings/file') && isAllowedCall('POST', '/settings/upload')).toBe(true)
+    expect(isAllowedCall('GET', '/settings/score-file')).toBe(false) // only the main process reads it, to save it
   })
 })

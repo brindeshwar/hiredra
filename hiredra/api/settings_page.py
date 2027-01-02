@@ -222,9 +222,11 @@ def resume_view(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def add_settings(app: FastAPI, *, auth, db) -> None:
+    from hiredra.api.file_page import add_file_page
     from hiredra.api.score_page import add_score_page
 
     add_score_page(app, auth=auth, db=db)
+    add_file_page(app, auth=auth, db=db)
 
     def current() -> settings.Roles:
         try:

@@ -15,7 +15,9 @@ const bridge = {
     ipcRenderer.invoke('hiredra:open-packet-file', jobKey, name),
   openExport: (name: string): Promise<void> => ipcRenderer.invoke('hiredra:open-export', name),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hiredra:open-external', url),
-  setTheme: (theme: 'system' | 'light' | 'dark'): Promise<void> => ipcRenderer.invoke('hiredra:theme', theme)
+  setTheme: (theme: 'system' | 'light' | 'dark'): Promise<void> => ipcRenderer.invoke('hiredra:theme', theme),
+  saveFile: (kind: 'settings' | 'score'): Promise<string | null> => ipcRenderer.invoke('hiredra:save-file', kind),
+  pickFile: (): Promise<{ name: string; text: string } | null> => ipcRenderer.invoke('hiredra:pick-file')
 }
 
 contextBridge.exposeInMainWorld('hiredra', bridge)

@@ -1,16 +1,21 @@
 // The main process: one window, the sidecar, and the only bridge between the two.
 
-import { app, BrowserWindow, ipcMain, nativeTheme, session, shell, type IpcMainInvokeEvent } from 'electron'
-import { join, resolve } from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { readFile, stat, writeFile } from 'node:fs/promises'
+import { basename, join, resolve } from 'node:path'
 import { Sidecar } from './sidecar'
 import {
   CONTENT_SECURITY_POLICY,
   DEV_CONTENT_SECURITY_POLICY,
   exportFilePath,
+  FILE_KINDS,
+  fileText,
   isAllowedCall,
+  isFileKind,
   isAllowedPermission,
   isSafeExternal,
   isTheme,
+  MAX_LOAD_BYTES,
   packetFilePath,
   windowOptions
 } from './security'
@@ -84,6 +89,31 @@ app.whenReady().then(() => {
     if (!fromApp(event)) throw new Error('refused: not the app')
     if (!isSafeExternal(url)) throw new Error('refused: not an http(s) link')
     await shell.openExternal(url)
+  })
+  // Save a copy of the settings file or the score file where the user picks (#94). The text comes from the service,
+  // never from the page, so the page cannot write a file of its own.
+  ipcMain.handle('hiredra:save-file', async (event, kind: unknown) => {
+    if (!fromApp(event)) throw new Error('refused: not the app')
+    if (!isFileKind(kind) || !win) throw new Error('refused: not a file kind')
+    const k = FILE_KINDS[kind]
+    const text = fileText(kind, await sidecar.call('GET', k.route))
+    const got = await dialog.showSaveDialog(win, { defaultPath: join(app.getPath('documents'), k.name), filters: [{ name: k.filter.name, extensions: [...k.filter.extensions] }] })
+    if (got.canceled || !got.filePath) return null
+    await writeFile(got.filePath, text, 'utf-8')
+    return basename(got.filePath)
+  })
+  // Pick a file to load: its name and text go to the page, which sends them to the service to be checked.
+  ipcMain.handle('hiredra:pick-file', async (event) => {
+    if (!fromApp(event)) throw new Error('refused: not the app')
+    if (!win) return null
+    const got = await dialog.showOpenDialog(win, {
+      properties: ['openFile'],
+      filters: [{ name: 'Settings or score file', extensions: ['yml', 'yaml', 'json'] }]
+    })
+    const file = got.canceled ? undefined : got.filePaths[0]
+    if (!file) return null
+    if ((await stat(file)).size > MAX_LOAD_BYTES) throw new Error('This file is too large to be a settings or score file.')
+    return { name: basename(file), text: await readFile(file, 'utf-8') }
   })
   ipcMain.handle('hiredra:theme', (event, theme: unknown) => {
     if (!fromApp(event)) throw new Error('refused: not the app')

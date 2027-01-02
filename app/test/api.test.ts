@@ -13,7 +13,9 @@ function fakeBridge() {
     openExport: async () => {},
     openPacketFile: async () => {},
     openExternal: async () => {},
-    setTheme: async () => {}
+    setTheme: async () => {},
+    saveFile: async () => null,
+    pickFile: async () => null
   }
   return { bridge, calls }
 }
@@ -45,5 +47,17 @@ describe('the API client', () => {
   it('escapes only what would break a path', () => {
     expect(keyPath('greenhouse:1')).toBe('greenhouse:1')
     expect(keyPath('x?y#z%')).toBe('x%3Fy%23z%25')
+  })
+})
+
+describe('errors from the service', () => {
+  it('show only the service’s own message', async () => {
+    const bridge = {
+      ...fakeBridge().bridge,
+      call: async () => {
+        throw new Error("Error invoking remote method 'hiredra:call': Error: This is a score file. Nothing was changed.")
+      }
+    }
+    await expect(makeApi(bridge).settingsFile()).rejects.toThrow(/^This is a score file\. Nothing was changed\.$/)
   })
 })
