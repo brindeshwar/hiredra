@@ -47,11 +47,10 @@ class Learned:
 
 
 def field_key(roles=None) -> str:
-    """The fields of the picked roles, joined: the ratings given under them belong to them."""
+    """The Main fields, joined: the ratings given under them belong to them (#95)."""
     from hiredra import settings
 
-    fields = settings.role_fields(settings.load_roles() if roles is None else roles)
-    return "+".join(fields) or "start"
+    return "+".join(settings.main_fields(settings.load_roles() if roles is None else roles))
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -179,11 +178,23 @@ def save(conn, key: str, got: Learned) -> None:
 
 def due(conn, key: str) -> bool:
     """True when there are ``EVERY`` new ratings under ``key`` since the numbers were last learned."""
+    return next_in(conn, key) <= 0
+
+
+def bring_in(conn, key: str, base: Weights, graph_cfg: GraphConfig) -> None:
+    """The rating sheet's ratings, once, and the numbers learned from them: run when the Score numbers page opens."""
+    with conn.transaction():
+        if import_sheet(conn, key) and due(conn, key):
+            learn_now(conn, key, base, graph_cfg)
+
+
+def next_in(conn, key: str) -> int:
+    """How many more ratings until the numbers are learned again."""
     n = conn.execute("SELECT count(*) AS n FROM ratings WHERE field_key = %s", (key,)).fetchone()["n"]
     last = conn.execute(
         "SELECT ratings FROM score_learning WHERE field_key = %s ORDER BY id DESC LIMIT 1", (key,)
     ).fetchone()
-    return n - (last["ratings"] if last else 0) >= EVERY
+    return EVERY - (n - (last["ratings"] if last else 0))
 
 
 def learn_now(conn, key: str, base: Weights, graph_cfg: GraphConfig) -> Learned | None:
@@ -200,22 +211,73 @@ def learn_now(conn, key: str, base: Weights, graph_cfg: GraphConfig) -> Learned 
 # the numbers in use
 # ─────────────────────────────────────────────────────────────────────────────
 def in_use(conn, base: Weights, graph_cfg: GraphConfig, key: str | None = None) -> Weights:
-    """``base`` with the latest learned numbers for the current fields, or ``base`` itself if none are learned."""
-    row = conn.execute(
-        "SELECT * FROM score_learning WHERE field_key = %s ORDER BY id DESC LIMIT 1",
-        (field_key() if key is None else key,),
-    ).fetchone()
+    """``base`` with the latest learned numbers for the current fields (or ``base`` itself if none are learned), and
+    the star lines the user moved by hand while Manual is on. Hand lines change no score, so not the stamp: the apply
+    line stays the learned 4|5 line."""
+    key = field_key() if key is None else key
+    w = learned_numbers(conn, base, graph_cfg, key)
+    hand = hand_lines(conn, key)
+    return w if hand is None else replace(w, star_lines=hand)
+
+
+def learned_numbers(conn, base: Weights, graph_cfg: GraphConfig, key: str) -> Weights:
+    """``base`` with the latest learned numbers and lines for ``key``; ``base`` itself if none are learned."""
+    row = conn.execute("SELECT * FROM score_learning WHERE field_key = %s ORDER BY id DESC LIMIT 1", (key,)).fetchone()
     if row is None:
         return base
-    lines = (row["line_1_2"], row["line_2_3"], row["line_3_4"], row["line_4_5"])
+    lines = _lines(row)
     return renumbered(base, graph_cfg, w_domain=row["w_domain"], w_gap=row["w_gap"], cover_bar=row["cover_bar"],
                       good_to_have_factor=row["nice_to_have"], star_lines=lines, apply_line=lines[3])  # fmt: skip
+
+
+def _lines(row) -> tuple[float, float, float, float]:
+    return row["line_1_2"], row["line_2_3"], row["line_3_4"], row["line_4_5"]
+
+
+def hand_lines(conn, key: str) -> tuple[float, float, float, float] | None:
+    """The lines the user set while Manual is on, or None in Auto."""
+    row = conn.execute("SELECT * FROM score_lines WHERE field_key = %s ORDER BY id DESC LIMIT 1", (key,)).fetchone()
+    return _lines(row) if row is not None and row["manual"] else None
+
+
+def last_hand_lines(conn, key: str) -> tuple[float, float, float, float] | None:
+    """The lines last set by hand, in Auto too: Manual starts from them again."""
+    row = conn.execute(
+        "SELECT * FROM score_lines WHERE field_key = %s AND manual ORDER BY id DESC LIMIT 1", (key,)
+    ).fetchone()
+    return None if row is None else _lines(row)
+
+
+def set_lines(conn, key: str, lines: tuple[float, float, float, float] | None) -> None:
+    """Manual with ``lines``, or back to Auto with None."""
+    if lines is not None and (len(lines) != 4 or any(b < a for a, b in itertools.pairwise(lines))):
+        raise ValueError("star lines must be 4 numbers that do not go down")
+    conn.execute(
+        "INSERT INTO score_lines (field_key, manual, line_1_2, line_2_3, line_3_4, line_4_5) VALUES (%s, %s, %s, %s, %s, %s)",
+        (key, lines is not None, *(lines or (None,) * 4)),
+    )
+
+
+def ratings_under(conn, key: str) -> int:
+    """The jobs rated under ``key`` (a job rated again counts once)."""
+    return conn.execute("SELECT count(DISTINCT job_id) AS n FROM ratings WHERE field_key = %s", (key,)).fetchone()["n"]
 
 
 def weights_in_use(conn) -> Weights:
     """The numbers every score and star uses now."""
     g = load_graph_config()
     return in_use(conn, load_weights(g), g)
+
+
+def resume_line(conn, w: Weights | None = None) -> float | None:
+    """The score from which a job gets its résumé by itself: the line under the lowest star level ticked on the Score
+    numbers page (#94; 4 and 5 stars by default). With no apply line yet, None: nothing is promoted."""
+    from hiredra import settings
+
+    w = weights_in_use(conn) if w is None else w
+    if w.apply_line is None:
+        return None
+    return w.star_lines[settings.load_resume_from() - 2]
 
 
 def per_star(scores: list[float], lines: tuple[float, ...]) -> list[int]:

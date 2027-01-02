@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Found, Run, RunJob, RunPage, Section } from '../api'
-import { Busy, ErrorLine, percent } from '../ui'
+import { Busy, ErrorLine, percent, Stars } from '../ui'
 import { OpenedJob } from './OpenedJob'
 import { RunBox } from './RunBox'
 import { Held, HeldList, Steps } from './RunAdvanced'
@@ -154,6 +154,7 @@ export function RunScreen({ api, arg }: ScreenProps) {
                 {section === 'earlier' && !j.checkable ? ` · not checked, last seen ${seen(j.last_seen_at)}` : ''}
               </span>
             </div>
+            <span><Stars n={j.stars} /></span>
             <span className="pct">{percent(j.score)}</span>
             <span className={j.ready ? 'dot ready' : 'dot'} title={j.ready ? 'Résumé and letter ready' : undefined} />
             <button className="show" onClick={() => setOpen(j.job_id)} aria-busy={j.making || undefined}>

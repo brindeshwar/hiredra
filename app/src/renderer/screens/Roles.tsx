@@ -1,17 +1,13 @@
-// Settings, Roles (pictures 34a, 34b, 35; decisions #86, #90): pick roles from the library; the related ones are
-// ticked under them, and "What your roles set" shows every list the run uses. A list changed here is kept as
-// changed by hand until "Use what my roles set". Every change is saved at once.
+// Settings, Roles (pictures 34a, 34b, 35, 66; decisions #86, #90, #95): pick roles from the library; the related ones
+// are ticked under them, and "What your roles set" shows every list the run uses, the fields with their levels last.
+// A list changed here is kept as changed by hand until "Use what my roles set". Every change is saved at once; a
+// change of the Main fields while ratings belong to them asks first (the switch of field, #94).
 
 import { useEffect, useRef, useState } from 'react'
-import type { Api, FieldKey, LibraryRole, RolesSave, RolesView, SetFrom, Sets, Site, TitleLists } from '../api'
+import type { Api, LibraryRole, RolesSave, RolesView, SetFrom, Sets, Site, SwitchWarning, TitleLists } from '../api'
 import { ErrorLine } from '../ui'
+import { FieldLevels } from './FieldLevels'
 
-const WEIGHTS: [number, string][] = [
-  [1, 'Fully'],
-  [0.5, 'Half'],
-  [0.25, 'A little'],
-  [0, 'Not at all']
-]
 const RELATED_SHOWN = 12
 const TITLE_ROWS: [keyof TitleLists, string][] = [
   ['keep', 'A title must have one of'],
@@ -19,10 +15,6 @@ const TITLE_ROWS: [keyof TitleLists, string][] = [
   ['off_field', 'Other fields dropped'],
   ['off_field_unless', 'Unless the title also has']
 ]
-
-function weightName(w: number): string {
-  return WEIGHTS.find(([v]) => v === w)?.[1] ?? String(w)
-}
 
 /** The page's state as the service saves it: hand lists are the rows marked "hand". */
 export function body(v: RolesView): RolesSave {
@@ -42,24 +34,29 @@ export function Roles({ api }: { api: Api }) {
   const [view, setView] = useState<RolesView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [asking, setAsking] = useState<{ warning: SwitchWarning; go: () => void } | null>(null)
 
   useEffect(() => {
     api.roles().then(setView, (e: Error) => setError(e.message))
   }, [api])
 
+  const got = (again: () => void) => (v: RolesView | SwitchWarning) => {
+    if ('switch' in v) {
+      setAsking({ warning: v, go: again })
+      return
+    }
+    setAsking(null)
+    setView(v)
+    setError(null)
+    setSaved(true)
+  }
+  const failed = (e: Error) => setError(`Roles not saved: ${e.message}`)
   const save = (next: RolesSave) => {
     setSaved(false)
-    api.saveRoles(next).then(
-      (v) => {
-        setView(v)
-        setError(null)
-        setSaved(true)
-      },
-      (e: Error) => setError(`Roles not saved: ${e.message}`)
-    )
+    api.saveRoles(next).then(got(() => save({ ...next, switch_ok: true })), failed)
   }
-  const reset = (what: keyof Sets) =>
-    api.resetRoles(what).then(setView, (e: Error) => setError(`Roles not saved: ${e.message}`))
+  const reset = (what: keyof Sets, switchOk = false) =>
+    api.resetRoles(what, switchOk).then(got(() => reset(what, true)), failed)
 
   if (!view) return <ErrorLine error={error} />
   const b = body(view)
@@ -125,30 +122,33 @@ export function Roles({ api }: { api: Api }) {
           )
         })
       )}
-      <SetRow label="How much each field counts" from={view.sets.fields.from} onReset={() => reset('fields')}>
-        <div className="field-weights">
-          {(Object.keys(view.fields) as FieldKey[]).map((f) => (
-            <label key={f}>
-              <span>{view.fields[f]}</span>
-              <select
-                value={view.sets.fields.value[f]}
-                onChange={(e) => hand('fields', { ...view.sets.fields.value, [f]: Number(e.target.value) })}
-              >
-                {WEIGHTS.some(([w]) => w === view.sets.fields.value[f]) ? null : (
-                  <option value={view.sets.fields.value[f]}>{weightName(view.sets.fields.value[f])}</option>
-                )}
-                {WEIGHTS.map(([w, name]) => (
-                  <option key={w} value={w}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
+      <SetRow label="Fields" note="Set how much you want jobs in each field." from={view.sets.fields.from} onReset={() => reset('fields')}>
+        <FieldLevels levels={view.sets.fields.value} names={view.fields} most={view.field_most} onChange={(v) => hand('fields', v)} />
       </SetRow>
+      {asking && <SwitchDialog warning={asking.warning} onContinue={asking.go} onCancel={() => setAsking(null)} />}
       <ErrorLine error={error} />
       {saved && !error && <p className="muted small" role="status">Saved</p>}
+    </div>
+  )
+}
+
+/** The warning before a switch of field (#94, picture 48). Download files comes with the Settings file page. */
+function SwitchDialog({ warning, onContinue, onCancel }: { warning: SwitchWarning; onContinue: () => void; onCancel: () => void }) {
+  const { from, to } = warning.switch
+  const list = (names: string[]) => names.join(' and ')
+  return (
+    <div className="dialog-back">
+      <div className="dialog" role="alertdialog" aria-modal="true" aria-labelledby="switch-title">
+        <h2 id="switch-title">This changes your main field</h2>
+        <p>
+          Your main {from.length > 1 ? 'fields are' : 'field is'} {list(from)}. After this change: {list(to)}.
+        </p>
+        <p>Your score weights and star lines go back to the starting numbers. Rate jobs again to set them. Your ratings are kept.</p>
+        <div className="acts">
+          <button className="primary" onClick={onContinue}>Continue</button>
+          <button onClick={onCancel} autoFocus>Cancel</button>
+        </div>
+      </div>
     </div>
   )
 }

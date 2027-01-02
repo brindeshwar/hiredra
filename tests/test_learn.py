@@ -158,3 +158,66 @@ def test_the_dry_run_saves_nothing_and_write_saves_the_numbers(pg_url, tmp_path,
     assert conn.execute("SELECT count(*) AS n FROM score_learning").fetchone()["n"] == 1
     assert conn.execute("SELECT count(*) AS n FROM ratings WHERE source = 'imported'").fetchone()["n"] == 1
     conn.close()
+
+
+def test_manual_lines_change_the_stars_but_not_the_stamp_and_auto_brings_the_learned_back(pg_url):
+    from hiredra import settings
+
+    conn = connect(pg_url)
+    init_db(conn)
+    g, base = load_graph_config(), _weights()
+    key = learn.field_key()
+    assert learn.hand_lines(conn, key) is None
+    learn.set_lines(conn, key, (1.0, 1.1, 1.2, 1.4))
+    now = learn.in_use(conn, base, g, key)
+    assert now.star_lines == (1.0, 1.1, 1.2, 1.4) and now.score_version == base.score_version
+    assert now.apply_line == base.apply_line  # hand lines change no score
+    assert learn.resume_line(conn, now) == 1.2  # 4 and 5 stars get a résumé by default
+    settings.write_resume_from(3)
+    assert learn.resume_line(conn, now) == 1.1
+    learn.set_lines(conn, key, None)
+    assert learn.in_use(conn, base, g, key).star_lines == base.star_lines
+    assert learn.last_hand_lines(conn, key) == (1.0, 1.1, 1.2, 1.4)  # Manual starts from them again
+    try:
+        learn.set_lines(conn, key, (1.2, 1.1, 1.2, 1.4))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("lines that go down must be refused")
+    conn.close()
+
+
+def test_the_score_numbers_page(pg_url, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from hiredra import settings
+    from hiredra.api.app import create_app
+    from hiredra.api.runs import Runs
+
+    conn = connect(pg_url)
+    init_db(conn)
+    keys = [_scored(conn, n, "agent_llm", [1.0 - n / 20] * 3) for n in range(12)]
+    conn.execute("UPDATE jobs SET score = 2.0 - id * 0.05, review_reason = NULL")
+    monkeypatch.setattr(cal, "RATINGS_PATH", _sheet(tmp_path, [(k, "apply" if i < 4 else "maybe" if i < 8 else "skip")
+                                                               for i, k in enumerate(keys)]))  # fmt: skip
+    auth = {"Authorization": "Bearer " + "t" * 32}
+    client = TestClient(create_app(token="t" * 32, db_url=pg_url, runs=Runs({}), packets_dir=tmp_path))
+    v = client.get("/settings/score", headers=auth).json()
+    assert v["ratings"] == 12 and v["next_in"] == 10 and v["mode"] == "auto"  # the sheet came in and was learned
+    assert conn.execute("SELECT count(*) AS n FROM score_learning").fetchone()["n"] == 1
+    assert [lv["stars"] for lv in v["levels"]] == [5, 4, 3, 2, 1] and sum(lv["jobs"] for lv in v["levels"]) == 12
+    assert {lv["stars"] for lv in v["levels"] if lv["rated"]} == {5, 3, 1}
+    assert [lv["resume"] for lv in v["levels"]] == [True, True, False, False, False]
+    assert client.get("/settings/score", headers=auth).json()["ratings"] == 12  # the sheet comes in once
+    manual = {"mode": "manual", "lines": [1.0, 1.2, 1.5, 1.8], "resume_from": 3}
+    v = client.post("/settings/score", json=manual, headers=auth).json()
+    assert v["mode"] == "manual" and [lv["from"] for lv in v["levels"][:4]] == [1.8, 1.5, 1.2, 1.0]
+    assert v["resume_from"] == 3 and settings.load_resume_from() == 3
+    bad = client.post("/settings/score", json={**manual, "lines": [1.5, 1.2, 1.5, 1.8]}, headers=auth)
+    assert bad.status_code == 422
+    v = client.post("/settings/score", json={"mode": "auto", "resume_from": 4}, headers=auth).json()
+    assert v["mode"] == "auto" and v["hand_lines"] == [1.0, 1.2, 1.5, 1.8]
+    job = client.get(f"/jobs/{keys[0]}", headers=auth).json()
+    assert job["stars"] == stars(job["score"], learn.weights_in_use(conn).star_lines)
+    conn.close()
+    client.app.state.runs.stop_all()  # type: ignore[attr-defined]
