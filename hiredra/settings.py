@@ -723,3 +723,44 @@ def load_resume_from() -> int:
 def write_resume_from(n: int, p: Path | None = None) -> None:
     resume_from({"score": {"resume_from": n}})
     _write_section("score", {"resume_from": n}, p)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The whole file (#94, the Settings file page): shown, saved as a copy, and loaded back.
+# ─────────────────────────────────────────────────────────────────────────────
+SECTIONS = ("roles", "experience", "location", "resume", "score")
+
+
+def text() -> str:
+    """The file as it is, or "" when nothing is set yet."""
+    p = path()
+    return p.read_text(encoding="utf-8") if p.exists() else ""
+
+
+def check_text(t: str) -> dict[str, Any]:
+    """The file's sections, each checked as its page checks it. A SettingsError names what is wrong."""
+    try:
+        data = yaml.safe_load(t)
+    except yaml.YAMLError as e:
+        raise SettingsError(f"it cannot be read: {e}") from None
+    if not isinstance(data, dict) or not data:
+        raise SettingsError("it has none of the sections")
+    unknown = set(data) - set(SECTIONS)
+    if unknown:
+        raise SettingsError(f"unknown section {', '.join(sorted(unknown))}")
+    roles(data)
+    experience(data)
+    location(data)
+    resume(data)
+    resume_from(data)
+    return data
+
+
+def write_text(t: str) -> None:
+    """Save a whole file the user loaded, as it is (its comments kept), once it checks."""
+    check_text(t)
+    p = path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(t, encoding="utf-8")
+    tmp.replace(p)

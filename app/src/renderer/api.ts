@@ -292,7 +292,13 @@ export type Bridge = {
   openExport: (name: string) => Promise<void>
   openExternal: (url: string) => Promise<void>
   setTheme: (theme: 'system' | 'light' | 'dark') => Promise<void>
+  /** Save a copy of the settings or score file; the file's name, or null when cancelled. */
+  saveFile: (kind: FileKind) => Promise<string | null>
+  /** Pick a file to load: its name and text, or null when cancelled. */
+  pickFile: () => Promise<{ name: string; text: string } | null>
 }
+export type FileKind = 'settings' | 'score'
+export type UploadAnswer = { ok: true; message: string } | SwitchWarning
 
 export const STAGES = ['find', 'filter', 'extraction', 'sync', 'describe', 'scoring', 'audit', 'packets', 'forms'] as const
 export type Stage = (typeof STAGES)[number]
@@ -304,9 +310,16 @@ export function keyPath(jobKey: string): string {
   return jobKey.replace(/[?#%]/g, encodeURIComponent)
 }
 
+/** The service's own message: Electron puts "Error invoking remote method 'hiredra:call': Error: " before it. */
+export function plainError(e: unknown): Error {
+  const text = e instanceof Error ? e.message : String(e)
+  return new Error(text.replace(/^Error invoking remote method '[^']*': (Error: )?/, ''))
+}
+
 export function makeApi(bridge: Bridge) {
-  const get = <T>(path: string) => bridge.call('GET', path) as Promise<T>
-  const post = <T>(path: string, body?: unknown) => bridge.call('POST', path, body) as Promise<T>
+  const get = <T>(path: string) => bridge.call('GET', path).catch((e: unknown) => { throw plainError(e) }) as Promise<T>
+  const post = <T>(path: string, body?: unknown) =>
+    bridge.call('POST', path, body).catch((e: unknown) => { throw plainError(e) }) as Promise<T>
   return {
     status: () => get<Status>('/status'),
     jobs: (view: View, limit = 200, offset = 0) => get<JobList>(`/jobs?view=${view}&limit=${limit}&offset=${offset}`),
@@ -378,6 +391,10 @@ export function makeApi(bridge: Bridge) {
     openExport: (name: string) => bridge.openExport(name),
     openPacketFile: (key: string, name: string) => bridge.openPacketFile(key, name),
     openExternal: (url: string) => bridge.openExternal(url),
+    settingsFile: () => get<{ text: string }>('/settings/file'),
+    upload: (kind: FileKind, text: string, switch_ok = false) => post<UploadAnswer>('/settings/upload', { kind, text, switch_ok }),
+    saveFile: (kind: FileKind) => bridge.saveFile(kind).catch((e: unknown) => { throw plainError(e) }),
+    pickFile: () => bridge.pickFile().catch((e: unknown) => { throw plainError(e) }),
     raw: { get, post }
   }
 }

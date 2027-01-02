@@ -107,11 +107,31 @@ export function exportFilePath(exportsRoot: string, name: string): string | null
 
 /** The sidecar routes the renderer may call, by method. Anything else is refused in the main process. */
 const ROUTES: Record<string, RegExp[]> = {
-  GET: [/^\/status$/, /^\/jobs(\?.*)?$/, /^\/jobs\/.+$/, /^\/run$/, /^\/run\/jobs(\?[a-z0-9=&]*)?$/, /^\/run\/check$/, /^\/runs(\/[a-f0-9]+)?$/, /^\/packets\/.+$/, /^\/apply\/.+$/, /^\/home$/, /^\/applications\/.+$/, /^\/settings\/(roles|experience|location|resume|score)$/, /^\/library\/(roles|wording)\?q=[^&#]*$/, /^\/library\/places\?q=[^&#]*(&countries_only=true)?$/, /^\/profile(\/history|\/rescore|\/prompt\/[a-z]+(\?name=[^&#]+)?)?$/],
-  POST: [/^\/jobs\/.+\/(release|reject|open|decide|back|wrong-line)$/, /^\/run(\/stop|\/check)?$/, /^\/packets\/.+\/letter$/, /^\/runs\/[a-z]+$/, /^\/apply\/.+\/scan$/, /^\/applications\/.+\/(update|take-back|contacts)$/, /^\/settings\/(roles|experience)(\/reset)?$/, /^\/settings\/(location|resume|score)$/, /^\/profile\/(check|save|restore|export|links)$/]
+  GET: [/^\/status$/, /^\/jobs(\?.*)?$/, /^\/jobs\/.+$/, /^\/run$/, /^\/run\/jobs(\?[a-z0-9=&]*)?$/, /^\/run\/check$/, /^\/runs(\/[a-f0-9]+)?$/, /^\/packets\/.+$/, /^\/apply\/.+$/, /^\/home$/, /^\/applications\/.+$/, /^\/settings\/(roles|experience|location|resume|score|file)$/, /^\/library\/(roles|wording)\?q=[^&#]*$/, /^\/library\/places\?q=[^&#]*(&countries_only=true)?$/, /^\/profile(\/history|\/rescore|\/prompt\/[a-z]+(\?name=[^&#]+)?)?$/],
+  POST: [/^\/jobs\/.+\/(release|reject|open|decide|back|wrong-line)$/, /^\/run(\/stop|\/check)?$/, /^\/packets\/.+\/letter$/, /^\/runs\/[a-z]+$/, /^\/apply\/.+\/scan$/, /^\/applications\/.+\/(update|take-back|contacts)$/, /^\/settings\/(roles|experience)(\/reset)?$/, /^\/settings\/(location|resume|score|upload)$/, /^\/profile\/(check|save|restore|export|links)$/]
 }
 
 export function isAllowedCall(method: string, path: string): boolean {
   if (!path.startsWith('/') || path.includes('..') || path.includes('\\')) return false
   return (ROUTES[method] ?? []).some((re) => re.test(path))
+}
+
+/** The two files the Settings file page saves and loads (#94): what the Save dialog offers, by kind. */
+export const FILE_KINDS = {
+  settings: { route: '/settings/file', name: 'hiredra-settings.yml', filter: { name: 'Settings file', extensions: ['yml', 'yaml'] } },
+  score: { route: '/settings/score-file', name: 'hiredra-score.json', filter: { name: 'Score file', extensions: ['json'] } }
+} as const
+export type FileKind = keyof typeof FILE_KINDS
+
+export function isFileKind(kind: unknown): kind is FileKind {
+  return kind === 'settings' || kind === 'score'
+}
+
+/** A file larger than this is not one of ours, and is not read. */
+export const MAX_LOAD_BYTES = 20 * 1024 * 1024
+
+/** The text a saved file holds: the settings file as it is, the score file as indented JSON. */
+export function fileText(kind: FileKind, answer: unknown): string {
+  if (kind === 'settings') return String((answer as { text?: unknown }).text ?? '')
+  return JSON.stringify(answer, null, 2) + '\n'
 }

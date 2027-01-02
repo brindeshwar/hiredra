@@ -285,6 +285,15 @@ button.chip-x:hover:not(:disabled) { opacity: 1; }
 .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px 24px; max-width: 540px; box-shadow: 0 12px 40px rgb(0 0 0 / 40%); }
 .dialog h2 { margin-top: 0; }
 .dialog .acts { display: flex; gap: 8px; margin-top: 16px; }
+.dialog label { display: block; margin: 12px 0 4px; }
+.dialog select { width: 100%; }
+.file-pick { display: flex; gap: 8px; }
+.file-pick input { flex: 1; }
+.file-text { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; max-height: 420px; overflow: auto; font-size: 13px; }
+.file-acts { display: flex; gap: 8px; margin-top: 12px; }
+.file-menu { left: 0; right: auto; min-width: 260px; }
+.file-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; border: none; background: none; text-align: left; padding: 8px 10px; border-radius: 4px; }
+.file-menu button:hover { background: var(--pick); }
 .stars-table { width: 100%; border-collapse: collapse; }
 .stars-table th { text-align: left; font-weight: normal; color: var(--muted); font-size: 13px; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
 .stars-table td { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--line); }

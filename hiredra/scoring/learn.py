@@ -88,11 +88,14 @@ def rate(conn, job_id: int, n: int, source: str, key: str) -> None:
 
 
 def load(conn, key: str) -> tuple[list[cal.RatedJob], list[str]]:
-    """The latest rating per job under ``key``, joined to the job's stored skills. Returns (jobs, left-out notes): a
-    job dropped since, or with no stored score, cannot teach."""
+    """The latest rating per job under ``key``, joined to the job's stored skills (or, for a job only a score file
+    brought, the copy the rating carries, #94). Returns (jobs, left-out notes): a job dropped since, or with no stored
+    score, cannot teach."""
     rows = conn.execute(
-        "SELECT DISTINCT ON (r.job_id) j.job_key, r.stars, j.status, j.status_detail, j.score_features "
-        "FROM ratings r JOIN jobs j ON j.id = r.job_id WHERE r.field_key = %s ORDER BY r.job_id, r.id DESC",
+        "SELECT DISTINCT ON (coalesce(j.job_key, r.job_key)) coalesce(j.job_key, r.job_key) AS job_key, r.stars, "
+        "coalesce(j.status, 'scored') AS status, j.status_detail, coalesce(j.score_features, r.features) AS score_features "
+        "FROM ratings r LEFT JOIN jobs j ON j.id = r.job_id WHERE r.field_key = %s "
+        "ORDER BY coalesce(j.job_key, r.job_key), r.id DESC",
         (key,),
     ).fetchall()
     levels = cal.mine_levels(conn)
@@ -260,7 +263,9 @@ def set_lines(conn, key: str, lines: tuple[float, float, float, float] | None) -
 
 def ratings_under(conn, key: str) -> int:
     """The jobs rated under ``key`` (a job rated again counts once)."""
-    return conn.execute("SELECT count(DISTINCT job_id) AS n FROM ratings WHERE field_key = %s", (key,)).fetchone()["n"]
+    return conn.execute(
+        "SELECT count(DISTINCT coalesce(job_id::text, job_key)) AS n FROM ratings WHERE field_key = %s", (key,)
+    ).fetchone()["n"]
 
 
 def weights_in_use(conn) -> Weights:

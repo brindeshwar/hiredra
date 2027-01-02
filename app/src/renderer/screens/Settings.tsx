@@ -8,12 +8,14 @@ import { Location } from './Location'
 import { Resume } from './Resume'
 import { Roles } from './Roles'
 import { ScoreNumbers } from './ScoreNumbers'
+import { SettingsFile } from './SettingsFile'
 
 const PAGES = [
   { id: 'roles', title: 'Roles' },
   { id: 'experience', title: 'Experience' },
   { id: 'location', title: 'Location' },
   { id: 'resume', title: 'Résumé' },
+  { id: 'file', title: 'Settings file' },
   { id: 'look', title: 'Look' },
   { id: 'score', title: 'Score numbers' }
 ] as const
@@ -40,6 +42,8 @@ export function SettingsScreen({ api }: ScreenProps) {
         <Resume api={api} />
       ) : page === 'score' ? (
         <ScoreNumbers api={api} />
+      ) : page === 'file' ? (
+        <SettingsFile api={api} />
       ) : (
         <Look />
       )}
